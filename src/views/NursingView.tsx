@@ -156,6 +156,22 @@ export default function NursingView() {
   const [marStatus, setMarStatus] = useState("GIVEN");
   const [marReason, setMarReason] = useState("");
   const [prnDetails, setPrnDetails] = useState("");
+  const [isHighAlert, setIsHighAlert] = useState(false);
+  const [witnessNurseName, setWitnessNurseName] = useState("");
+  const [prnPreScore, setPrnPreScore] = useState("7");
+  const [selectedAdminForReassess, setSelectedAdminForReassess] = useState<any>(null);
+  const [reassessPostScore, setReassessPostScore] = useState("2");
+  const [reassessOutcome, setReassessOutcome] = useState("EFFECTIVE");
+  const [reassessAdverse, setReassessAdverse] = useState("");
+  const [vipScores, setVipScores] = useState<any[]>([]);
+  const [vipForm, setVipForm] = useState({
+    cannulaLocation: "Right forearm",
+    cannulaInsertionDate: new Date().toISOString().slice(0, 10),
+    vipScore: "0",
+    siteStatus: "HEALTHY",
+    actionTaken: "CONTINUE_MONITORING",
+    notes: "",
+  });
   const [assessment, setAssessment] = useState(emptyAssessment);
   const [vitals, setVitals] = useState(emptyVitals);
   const [carePlan, setCarePlan] = useState(emptyCarePlan);
@@ -207,20 +223,23 @@ export default function NursingView() {
   const fetchSelectedPatientData = async () => {
     if (!selectedVisit?.id) return;
     try {
-      const [boardRes, prescriptionRes, medAdminRes] = await Promise.all([
+      const [boardRes, prescriptionRes, medAdminRes, vipRes] = await Promise.all([
         selectedPatientId
           ? api.get(`/nursing-notes/patient/${selectedPatientId}/board`).catch(() => ({ data: null }))
           : Promise.resolve({ data: null }),
         api.get(`/prescriptions/visit/${selectedVisit.id}`).catch(() => ({ data: [] })),
         api.get(`/medication-administration/visit/${selectedVisit.id}`).catch(() => ({ data: [] })),
+        api.get(`/medication-administration/vip-score/${selectedVisit.id}`).catch(() => ({ data: [] })),
       ]);
       setPatientBoard(unwrapObject(boardRes.data));
       setPrescriptions(rowsFromResponse(prescriptionRes.data));
       setAdministered(rowsFromResponse(medAdminRes.data));
+      setVipScores(rowsFromResponse(vipRes.data));
     } catch {
       setPatientBoard(null);
       setPrescriptions([]);
       setAdministered([]);
+      setVipScores([]);
     }
   };
 
@@ -487,7 +506,11 @@ export default function NursingView() {
   const administerDose = async (prescription: any, slot: string) => {
     if (!requireVisit()) return;
     if (marStatus !== "GIVEN" && !marReason.trim()) {
-      setNotice("A reason is required when a medication is not given.");
+      setNotice("A reason is required when a medication is not given (held, refused, omitted, or missed).");
+      return;
+    }
+    if (isHighAlert && !witnessNurseName.trim()) {
+      setNotice("Dual-nurse witness name is required for high-alert medications.");
       return;
     }
     setSaving(`${prescription.id}-${slot}`);
@@ -495,22 +518,75 @@ export default function NursingView() {
       await api.post("/medication-administration", {
         visitId: selectedVisit.id,
         prescriptionId: prescription.id,
+        status: marStatus,
+        reason: marReason || undefined,
+        site: doseSite || undefined,
+        isHighAlert,
+        witnessNurseName: isHighAlert ? witnessNurseName.trim() : undefined,
+        prnIndication: prnDetails || undefined,
+        prnPreScore: prnPreScore ? Number(prnPreScore) : undefined,
         notes: [
           `Status: ${marStatus}`,
           `Scheduled: ${slot}`,
           `Actual: ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
           doseSite ? `Site: ${doseSite}` : "",
           marReason ? `Reason: ${marReason}` : "",
-          prnDetails ? `PRN indication/reassessment: ${prnDetails}` : "",
+          isHighAlert ? `High-Alert Witnessed by: ${witnessNurseName}` : "",
+          prnDetails ? `PRN Pre-Score: ${prnPreScore}/10 | Indication: ${prnDetails}` : "",
         ].filter(Boolean).join(" | "),
       });
       setDoseSite("");
       setMarReason("");
       setPrnDetails("");
-      setNotice(`${prescription.drugName || prescription.medication || "Medication"} recorded as given.`);
+      setWitnessNurseName("");
+      setIsHighAlert(false);
+      setNotice(`${prescription.drugName || prescription.medication || "Medication"} recorded as ${marStatus.toLowerCase()}.`);
       await refreshAll();
     } catch (error: any) {
       setNotice(error?.response?.data?.message || "Medication administration could not be recorded.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const submitPrnReassessment = async () => {
+    if (!selectedAdminForReassess?.id) return;
+    setSaving("prn-reassess");
+    try {
+      await api.post(`/medication-administration/${selectedAdminForReassess.id}/reassess`, {
+        postScore: Number(reassessPostScore),
+        effectivenessOutcome: reassessOutcome,
+        adverseEffects: reassessAdverse || undefined,
+        notes: `Post-administration reassessment score: ${reassessPostScore}/10 (${reassessOutcome})`,
+      });
+      setNotice("PRN effectiveness reassessment recorded.");
+      setSelectedAdminForReassess(null);
+      await refreshAll();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Failed to record PRN reassessment.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const submitVipScore = async () => {
+    if (!requireVisit()) return;
+    setSaving("vip-score");
+    try {
+      await api.post("/medication-administration/vip-score", {
+        visitId: selectedVisit.id,
+        cannulaLocation: vipForm.cannulaLocation,
+        cannulaInsertionDate: vipForm.cannulaInsertionDate,
+        vipScore: Number(vipForm.vipScore),
+        siteStatus: vipForm.siteStatus,
+        actionTaken: vipForm.actionTaken,
+        notes: vipForm.notes || undefined,
+      });
+      setNotice("IV Cannula Phlebitis (VIP) score assessment saved.");
+      setVipForm((prev) => ({ ...prev, notes: "" }));
+      await refreshAll();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Failed to record VIP score.");
     } finally {
       setSaving("");
     }
@@ -875,7 +951,18 @@ export default function NursingView() {
                   <label className="nursing-inline-field"><span>Administration status</span><select value={marStatus} onChange={(e) => setMarStatus(e.target.value)}><option value="GIVEN">Given</option><option value="HELD">Held</option><option value="REFUSED">Refused</option><option value="OMITTED">Omitted</option><option value="MISSED">Missed</option><option value="PARTIALLY_ADMINISTERED">Partially administered</option><option value="NOT_AVAILABLE">Not available</option><option value="ERROR">Medication error</option></select></label>
                   <label className="nursing-inline-field"><span>Injection site / note</span><input value={doseSite} onChange={(e) => setDoseSite(e.target.value)} placeholder="e.g. Left deltoid" /></label>
                   {marStatus !== "GIVEN" ? <label className="nursing-inline-field nursing-mar-reason"><span>Exception reason (required)</span><input value={marReason} onChange={(e) => setMarReason(e.target.value)} placeholder="Document why the dose was not given" required /></label> : null}
-                  <label className="nursing-inline-field"><span>PRN indication / reassessment</span><input value={prnDetails} onChange={(e) => setPrnDetails(e.target.value)} placeholder="Indication and response, if PRN" /></label>
+                  <label className="nursing-inline-field"><span>PRN indication / note</span><input value={prnDetails} onChange={(e) => setPrnDetails(e.target.value)} placeholder="Indication, e.g. Post-op pain" /></label>
+                  <label className="nursing-inline-field"><span>PRN baseline score (0-10)</span><input type="number" min="0" max="10" value={prnPreScore} onChange={(e) => setPrnPreScore(e.target.value)} style={{ width: "65px" }} /></label>
+                  <label className="nursing-inline-field" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <input type="checkbox" checked={isHighAlert} onChange={(e) => setIsHighAlert(e.target.checked)} />
+                    <span style={{ color: isHighAlert ? "#dc2626" : "inherit", fontWeight: isHighAlert ? "bold" : "normal" }}>High-Alert Drug</span>
+                  </label>
+                  {isHighAlert ? (
+                    <label className="nursing-inline-field">
+                      <span style={{ color: "#dc2626" }}>Dual witness RN name (required)</span>
+                      <input value={witnessNurseName} onChange={(e) => setWitnessNurseName(e.target.value)} placeholder="Second RN verification signature" required />
+                    </label>
+                  ) : null}
                 </div>
                 <div className="nursing-mar-grid">
                   <div className="nursing-mar-grid-head">Medication</div>
@@ -903,6 +990,134 @@ export default function NursingView() {
                     }),
                   ])}
                 </div>
+
+                <div className="nursing-form-section-title" style={{ marginTop: "20px" }}>PRN Effectiveness Reassessment</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <p style={{ fontSize: "12px", color: "var(--pv-text-muted, #64748b)" }}>
+                    Clinical guidelines require post-dose reassessment of PRN analgesics, sedatives, and antiemetics within 30-60 minutes.
+                  </p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                    {administered.slice(0, 5).map((adm) => (
+                      <button
+                        key={adm.id}
+                        type="button"
+                        onClick={() => setSelectedAdminForReassess(adm)}
+                        style={{
+                          padding: "6px 12px",
+                          borderRadius: "6px",
+                          border: selectedAdminForReassess?.id === adm.id ? "2px solid #2563eb" : "1px solid #cbd5e1",
+                          background: selectedAdminForReassess?.id === adm.id ? "#eff6ff" : "#fff",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          textAlign: "left",
+                        }}
+                      >
+                        <strong>{adm.prescription?.drugName || "Medication"}</strong>
+                        <div style={{ fontSize: "11px", color: "#64748b" }}>Administered: {formatDateTime(adm.administeredAt)}</div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {selectedAdminForReassess ? (
+                    <div style={{ padding: "12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                      <h4 style={{ margin: "0 0 10px 0", fontSize: "13px" }}>Reassess {selectedAdminForReassess.prescription?.drugName || "Medication"}</h4>
+                      <div className="nursing-form-grid">
+                        <label>
+                          <span>Post-dose pain / symptom score (0-10)</span>
+                          <input type="number" min="0" max="10" value={reassessPostScore} onChange={(e) => setReassessPostScore(e.target.value)} />
+                        </label>
+                        <label>
+                          <span>Clinical outcome</span>
+                          <select value={reassessOutcome} onChange={(e) => setReassessOutcome(e.target.value)}>
+                            <option value="EFFECTIVE">Effective (Significant relief / improvement)</option>
+                            <option value="PARTIALLY_EFFECTIVE">Partially Effective (Moderate relief)</option>
+                            <option value="INEFFECTIVE">Ineffective (Unchanged / no relief)</option>
+                            <option value="ADVERSE_EVENT">Adverse Event Reported</option>
+                          </select>
+                        </label>
+                        <label className="wide">
+                          <span>Adverse effects / Observations</span>
+                          <input value={reassessAdverse} onChange={(e) => setReassessAdverse(e.target.value)} placeholder="e.g. Nausea, hypotension, sedation" />
+                        </label>
+                      </div>
+                      <div className="nursing-card-actions" style={{ marginTop: "10px" }}>
+                        <button className="nursing-action-btn" type="button" onClick={submitPrnReassessment} disabled={saving === "prn-reassess"}>
+                          <Save size={15} /> {saving === "prn-reassess" ? "Saving..." : "Save Reassessment"}
+                        </button>
+                        <button type="button" onClick={() => setSelectedAdminForReassess(null)} style={{ padding: "6px 12px", background: "transparent", border: "none", cursor: "pointer" }}>Cancel</button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="nursing-form-section-title" style={{ marginTop: "24px" }}>IV Cannula & Phlebitis Scoring (VIP Score 0-5)</div>
+                <div className="nursing-form-grid">
+                  <label>
+                    <span>Cannula location</span>
+                    <select value={vipForm.cannulaLocation} onChange={(e) => setVipForm({ ...vipForm, cannulaLocation: e.target.value })}>
+                      <option>Right forearm</option>
+                      <option>Left forearm</option>
+                      <option>Right hand dorsum</option>
+                      <option>Left hand dorsum</option>
+                      <option>Right antecubital fossa</option>
+                      <option>Left antecubital fossa</option>
+                      <option>Central Line / PICC</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Insertion date</span>
+                    <input type="date" value={vipForm.cannulaInsertionDate} onChange={(e) => setVipForm({ ...vipForm, cannulaInsertionDate: e.target.value })} />
+                  </label>
+                  <label>
+                    <span>Visual Infusion Phlebitis (VIP) score</span>
+                    <select
+                      value={vipForm.vipScore}
+                      onChange={(e) => {
+                        const score = e.target.value;
+                        let status = "HEALTHY";
+                        let action = "CONTINUE_MONITORING";
+                        if (score === "1") { status = "MILD_PAIN_REDNESS"; action = "CONTINUE_MONITORING"; }
+                        else if (score === "2") { status = "ERYTHEMA_OEDEMA"; action = "RESITE_CANNULA"; }
+                        else if (score === "3") { status = "ERYTHEMA_INDURATION"; action = "RESITE_CANNULA_TREAT"; }
+                        else if (score === "4") { status = "PALPABLE_VENOUS_CORD"; action = "RESITE_CANNULA_TREAT"; }
+                        else if (score === "5") { status = "ADVANCED_THROMBOPHLEBITIS_PYREXIA"; action = "URGENT_MD_ESCALATION"; }
+                        setVipForm({ ...vipForm, vipScore: score, siteStatus: status, actionTaken: action });
+                      }}
+                    >
+                      <option value="0">0 - IV site appears healthy (No signs of phlebitis)</option>
+                      <option value="1">1 - Slight pain or slight redness near IV site</option>
+                      <option value="2">2 - Two signs: Pain, erythema, or swelling (Early phlebitis)</option>
+                      <option value="3">3 - Pain along cannula path, erythema, induration (Medium)</option>
+                      <option value="4">4 - Pain, erythema, induration, palpable venous cord (Advanced)</option>
+                      <option value="5">5 - Frank thrombophlebitis with pyrexia (Severe)</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Recommended clinical action</span>
+                    <input value={vipForm.actionTaken} readOnly style={{ background: "#f1f5f9", fontWeight: "bold" }} />
+                  </label>
+                  <label className="wide">
+                    <span>Inspection notes</span>
+                    <input value={vipForm.notes} onChange={(e) => setVipForm({ ...vipForm, notes: e.target.value })} placeholder="Skin condition, dressing integrity, flush patency" />
+                  </label>
+                </div>
+                <div className="nursing-card-actions" style={{ marginTop: "10px" }}>
+                  <button className="nursing-action-btn" type="button" onClick={submitVipScore} disabled={saving === "vip-score"}>
+                    <Save size={15} /> {saving === "vip-score" ? "Saving..." : "Log VIP Assessment"}
+                  </button>
+                </div>
+                {vipScores.length > 0 ? (
+                  <div style={{ marginTop: "12px" }}>
+                    <div style={{ fontSize: "12px", fontWeight: "bold", marginBottom: "6px" }}>Recent VIP Cannula Inspections:</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                      {vipScores.slice(0, 3).map((v, i) => (
+                        <div key={i} style={{ fontSize: "11px", padding: "6px 8px", background: "#f8fafc", borderRadius: "4px", border: "1px solid #e2e8f0" }}>
+                          <strong>VIP Score: {v.vipScore}/5</strong> ({v.siteStatus}) at {v.cannulaLocation} | Action: {v.actionTaken} | Inspected: {formatDateTime(v.recordedAt)}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

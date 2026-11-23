@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { LoadingSpinner } from "../components/loading/LoadingSpinner";
 
 const unwrapRows = (value: any) => {
   const data = value?.data ?? value;
@@ -652,7 +653,7 @@ export default function OtView() {
                     <td><span className={`ot-status ${statusClass(row.normalizedStatus || row.status)}`}>{String(row.normalizedStatus || row.status || "REQUESTED").replace(/_/g, " ")}</span></td>
                   </tr>
                 ))}
-                {!filtered.length ? <tr><td colSpan={7} className="pv-empty">{loading ? "Loading theatre cases..." : "No OT cases match this filter."}</td></tr> : null}
+                {!filtered.length ? <tr><td colSpan={7} className="pv-empty">{loading ? <><LoadingSpinner size="md" /> Loading theatre cases…</> : "No OT cases match this filter."}</td></tr> : null}
               </tbody>
             </table>
           </div>

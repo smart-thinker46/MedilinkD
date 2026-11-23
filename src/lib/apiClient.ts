@@ -112,6 +112,8 @@ export function getRefreshToken() {
 }
 
 export function setTokens(tokens: TokenResponse) {
+  // Any successful token acquisition means a usable session exists again.
+  if (tokens.accessToken || tokens.refreshToken) refreshCircuitOpen = false;
   if (tokens.accessToken) {
     accessTokenMemory = tokens.accessToken;
     try {
@@ -383,9 +385,25 @@ export async function loginStaff(payload: { email: string; password: string; otp
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
+// Circuit breaker: once we know there is no usable session (no bearer token
+// AND the refresh endpoint rejects us), stop hammering /auth/refresh on every
+// request. This removes the 401 storm that pollutes the console/network when
+// the app is running without a signed-in session (e.g. offline/demo mode).
+// It is reset on any successful token acquisition (login or refresh).
+let refreshCircuitOpen = false;
+
+export function hasSession(): boolean {
+  return Boolean(getAccessToken() || getRefreshToken());
+}
 
 export async function refreshAccessToken(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
+  // If there is no refresh token AND no bearer token, a refresh cannot succeed
+  // unless the browser still carries an HttpOnly refresh cookie. Probe at most
+  // once; after a 401, keep the circuit open until real tokens arrive.
+  if (refreshCircuitOpen && !getAccessToken() && !getRefreshToken()) {
+    return false;
+  }
 
   refreshInFlight = (async () => {
     const refreshToken = getRefreshToken();
@@ -419,6 +437,8 @@ export async function refreshAccessToken(): Promise<boolean> {
       const body = await parseJsonSafe(response);
       if (!response.ok) {
         clearTokens();
+        // No bearer + no refresh token + refresh rejected = no usable session.
+        if (!refreshToken) refreshCircuitOpen = true;
         return false;
       }
 
@@ -426,6 +446,7 @@ export async function refreshAccessToken(): Promise<boolean> {
       return true;
     } catch {
       clearTokens();
+      if (!refreshToken) refreshCircuitOpen = true;
       return false;
     }
   })().finally(() => {
@@ -506,8 +527,10 @@ export async function apiFetch(
   let accessToken = getAccessToken();
   const isAuthRoute = path.startsWith("/auth/") || path.includes("/security/csrf-token");
   
-  // Proactively restore session if token is missing before hitting protected endpoints
-  if (!accessToken && !isAuthRoute) {
+  // Proactively restore session if token is missing before hitting protected
+  // endpoints. Skip entirely when the refresh circuit is open (no usable
+  // session) so we don't emit a 401 on every single API call.
+  if (!accessToken && !isAuthRoute && !refreshCircuitOpen) {
     await refreshAccessToken().catch(() => false);
     accessToken = getAccessToken();
   }

@@ -30,7 +30,7 @@ export default function PortalAppointmentsView() {
       const [apptRes, patRes, docRes] = await Promise.all([
         api.get("/patient-portal/appointments"),
         api.get("/patients"),
-        api.get("/hr/staff?role=DOCTOR") 
+        api.get("/staff?role=DOCTOR") 
       ]);
       setAppointments(apptRes.data || []);
       setPatients(patRes.data?.data || patRes.data || []);

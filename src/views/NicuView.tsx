@@ -169,6 +169,57 @@ const emptyWorkflow = {
   notes: "",
 };
 
+const emptySpell = {
+  admissionId: "",
+  spellType: "APNOEA",
+  durationSeconds: "30",
+  nadirSpO2: "",
+  nadirHr: "",
+  intervention: "STIMULATION",
+  recoveredWithin60s: true,
+  caffeineGiven: false,
+  notes: "",
+};
+
+const emptyKmc = {
+  admissionId: "",
+  provider: "MOTHER",
+  durationMinutes: "60",
+  babyTempPreC: "",
+  babyTempPostC: "",
+  babyHrPost: "",
+  babySpo2Post: "",
+  feedingDuring: false,
+  maternalComfortScore: "3",
+  notes: "",
+};
+
+const emptySepsis = {
+  admissionId: "",
+  riskType: "EOS",
+  maternalFeverIntrapartum: false,
+  chorioamnionitis: false,
+  prom: false,
+  gbs: false,
+  pretermLt35: false,
+  neonatalFever: false,
+  grunting: false,
+  poorPerfusion: false,
+  seizures: false,
+  bloodCultureOrdered: false,
+  cbc: "",
+  crp: "",
+  notes: "",
+};
+
+const emptyRebound = {
+  admissionId: "",
+  phototherapyStopDate: today,
+  scheduledReboundDate: today,
+  gestationalAgeAtBirth: "36",
+  notes: "",
+};
+
 const fmtDate = (value: unknown) => {
   const date = new Date(String(value || ""));
   if (!Number.isFinite(date.getTime())) return "-";
@@ -197,7 +248,7 @@ export default function NicuView() {
   const [growthTrend, setGrowthTrend] = useState<any>({});
   const [search, setSearch] = useState("");
   const [selectedPatientId, setSelectedPatientId] = useState("");
-  const [modal, setModal] = useState<"" | "incubator" | "admission" | "settings" | "telemetry" | "daily" | "jaundice" | "workflow">("");
+  const [modal, setModal] = useState<"" | "incubator" | "admission" | "settings" | "telemetry" | "daily" | "jaundice" | "workflow" | "spells" | "kmc" | "sepsis" | "rebound">("");
   const [incubatorForm, setIncubatorForm] = useState(emptyIncubator);
   const [admissionForm, setAdmissionForm] = useState(emptyAdmission);
   const [settingsForm, setSettingsForm] = useState(emptySettings);
@@ -213,6 +264,13 @@ export default function NicuView() {
   const [waitingListOpen, setWaitingListOpen] = useState(false);
   const [waitingListLoading, setWaitingListLoading] = useState(false);
   const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
+  const [spellForm, setSpellForm] = useState(emptySpell);
+  const [kmcForm, setKmcForm] = useState(emptyKmc);
+  const [sepsisForm, setSepsisForm] = useState(emptySepsis);
+  const [reboundForm, setReboundForm] = useState(emptyRebound);
+  const [spells, setSpells] = useState<any[]>([]);
+  const [kmcSessions, setKmcSessions] = useState<any[]>([]);
+  const [sepsisRisks, setSepsisRisks] = useState<any[]>([]);
 
   const showNotice = (text: string, tone: "success" | "warning" | "error" = "success") => {
     setNotice({ tone, text });
@@ -257,6 +315,18 @@ export default function NicuView() {
     } catch {
       setGrowthTrend({});
       setJaundiceTrend([]);
+    }
+    const admission = admissions.find((a) => a.patientId === patientId);
+    if (admission?.admissionId) {
+      const admId = admission.admissionId;
+      const [spellRes, kmcRes, sepsisRes] = await Promise.all([
+        api.get(`/nicu/admissions/${encodeURIComponent(admId)}/spells`).catch(() => ({ data: { items: [] } })),
+        api.get(`/nicu/admissions/${encodeURIComponent(admId)}/kmc`).catch(() => ({ data: { items: [] } })),
+        api.get(`/nicu/admissions/${encodeURIComponent(admId)}/sepsis-risk`).catch(() => ({ data: { items: [] } })),
+      ]);
+      setSpells(unwrapItems(spellRes.data));
+      setKmcSessions(unwrapItems(kmcRes.data));
+      setSepsisRisks(unwrapItems(sepsisRes.data));
     }
   };
 
@@ -451,6 +521,98 @@ export default function NicuView() {
     }
   };
 
+  const saveSpell = async (event: FormEvent) => {
+    event.preventDefault();
+    const admissionId = spellForm.admissionId || selectedAdmission?.admissionId || "";
+    if (!admissionId) return showNotice("Select an active NICU admission first.", "warning");
+    setSaving("spells");
+    try {
+      await api.post(`/nicu/admissions/${encodeURIComponent(admissionId)}/spells`, {
+        ...spellForm,
+        durationSeconds: Number(spellForm.durationSeconds),
+        nadirSpO2: spellForm.nadirSpO2 ? Number(spellForm.nadirSpO2) : undefined,
+        nadirHr: spellForm.nadirHr ? Number(spellForm.nadirHr) : undefined,
+        maternalComfortScore: undefined,
+      });
+      setSpellForm(emptySpell);
+      setModal("");
+      showNotice("Apnoea/bradycardia spell recorded and caffeine therapy status logged.");
+      await loadPatientTrends(selectedPatientId);
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "Spell could not be recorded.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const saveKmc = async (event: FormEvent) => {
+    event.preventDefault();
+    const admissionId = kmcForm.admissionId || selectedAdmission?.admissionId || "";
+    if (!admissionId) return showNotice("Select an active NICU admission first.", "warning");
+    setSaving("kmc");
+    try {
+      await api.post(`/nicu/admissions/${encodeURIComponent(admissionId)}/kmc`, {
+        ...kmcForm,
+        durationMinutes: Number(kmcForm.durationMinutes),
+        babyTempPreC: kmcForm.babyTempPreC ? Number(kmcForm.babyTempPreC) : undefined,
+        babyTempPostC: kmcForm.babyTempPostC ? Number(kmcForm.babyTempPostC) : undefined,
+        babyHrPost: kmcForm.babyHrPost ? Number(kmcForm.babyHrPost) : undefined,
+        babySpo2Post: kmcForm.babySpo2Post ? Number(kmcForm.babySpo2Post) : undefined,
+        maternalComfortScore: Number(kmcForm.maternalComfortScore),
+      });
+      setKmcForm(emptyKmc);
+      setModal("");
+      showNotice("KMC session logged with pre/post physiological assessment.");
+      await loadPatientTrends(selectedPatientId);
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "KMC session could not be recorded.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const saveSepsisRisk = async (event: FormEvent) => {
+    event.preventDefault();
+    const admissionId = sepsisForm.admissionId || selectedAdmission?.admissionId || "";
+    if (!admissionId) return showNotice("Select an active NICU admission first.", "warning");
+    setSaving("sepsis");
+    try {
+      const res = await api.post(`/nicu/admissions/${encodeURIComponent(admissionId)}/sepsis-risk`, {
+        ...sepsisForm,
+        crp: sepsisForm.crp ? Number(sepsisForm.crp) : undefined,
+      });
+      setSepsisForm(emptySepsis);
+      setModal("");
+      const risk = res.data?.riskLevel || "";
+      showNotice(`Sepsis risk assessed: ${pretty(risk)}. ${res.data?.recommendation || ""}`, risk === "HIGH" ? "warning" : "success");
+      await loadPatientTrends(selectedPatientId);
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "Sepsis risk assessment could not be saved.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const saveReboundBilirubin = async (event: FormEvent) => {
+    event.preventDefault();
+    const admissionId = reboundForm.admissionId || selectedAdmission?.admissionId || "";
+    if (!admissionId) return showNotice("Select an active NICU admission first.", "warning");
+    setSaving("rebound");
+    try {
+      const res = await api.post(`/nicu/admissions/${encodeURIComponent(admissionId)}/rebound-bilirubin`, {
+        ...reboundForm,
+        gestationalAgeAtBirth: Number(reboundForm.gestationalAgeAtBirth),
+      });
+      setReboundForm(emptyRebound);
+      setModal("");
+      showNotice(`Rebound bilirubin scheduled for ${res.data?.scheduledReboundDate || reboundForm.scheduledReboundDate}. ${res.data?.recommendation || ""}`);
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "Rebound bilirubin schedule could not be saved.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
   const saveWorkflow = async (event: FormEvent) => {
     event.preventDefault();
     const admissionId = workflowForm.admissionId || selectedAdmission?.admissionId || "";
@@ -550,6 +712,10 @@ export default function NicuView() {
         <button type="button" onClick={() => setModal("telemetry")}>Telemetry</button>
         <button type="button" onClick={() => setModal("jaundice")}>Bilirubin</button>
         <button type="button" onClick={() => setModal("workflow")}>Care Workflow</button>
+        <button type="button" onClick={() => setModal("spells")}>A/B Spell</button>
+        <button type="button" onClick={() => setModal("kmc")}>KMC Session</button>
+        <button type="button" onClick={() => setModal("sepsis")}>Sepsis Risk</button>
+        <button type="button" onClick={() => setModal("rebound")}>Rebound Bili</button>
       </section>
 
       <section className="nicu-grid">
@@ -849,6 +1015,82 @@ export default function NicuView() {
           </form>
         </NicuModal>
       ) : null}
+
+      {modal === "spells" ? (
+        <NicuModal tone="orange" title="Apnoea / Bradycardia Spell" onClose={() => setModal("")}>
+          <form className="nicu-form" onSubmit={saveSpell}>
+            <Field label="Admission ID"><input value={spellForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setSpellForm({ ...spellForm, admissionId: event.target.value })} /></Field>
+            <Field label="Spell type"><select value={spellForm.spellType} onChange={(event) => setSpellForm({ ...spellForm, spellType: event.target.value })}><option>APNOEA</option><option>BRADYCARDIA</option><option>DESATURATION</option><option>MIXED</option></select></Field>
+            <Field label="Duration (seconds)"><input type="number" min="1" required value={spellForm.durationSeconds} onChange={(event) => setSpellForm({ ...spellForm, durationSeconds: event.target.value })} /></Field>
+            <Field label="Nadir SpO2 (%)"><input type="number" min="0" max="100" value={spellForm.nadirSpO2} onChange={(event) => setSpellForm({ ...spellForm, nadirSpO2: event.target.value })} /></Field>
+            <Field label="Nadir HR (bpm)"><input type="number" min="0" value={spellForm.nadirHr} onChange={(event) => setSpellForm({ ...spellForm, nadirHr: event.target.value })} /></Field>
+            <Field label="Intervention"><select value={spellForm.intervention} onChange={(event) => setSpellForm({ ...spellForm, intervention: event.target.value })}><option>STIMULATION</option><option>OXYGEN</option><option>CPAP_INCREASE</option><option>BAGGING</option><option>INTUBATION</option><option>NONE</option></select></Field>
+            <label className="nicu-check"><input type="checkbox" checked={spellForm.recoveredWithin60s} onChange={(event) => setSpellForm({ ...spellForm, recoveredWithin60s: event.target.checked })} /> Recovered within 60 seconds</label>
+            <label className="nicu-check"><input type="checkbox" checked={spellForm.caffeineGiven} onChange={(event) => setSpellForm({ ...spellForm, caffeineGiven: event.target.checked })} /> Caffeine given / loaded</label>
+            <Field label="Notes" wide><textarea value={spellForm.notes} onChange={(event) => setSpellForm({ ...spellForm, notes: event.target.value })} /></Field>
+            {spells.length > 0 ? <div className="wide" style={{ background: "#fff7ed", borderRadius: 6, padding: "8px 12px", fontSize: 13 }}><strong>Recent spells ({spells.length}):</strong><ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{spells.slice(-3).map((s, i) => <li key={i}>{s.spellType} — {s.durationSeconds}s, intervention: {s.intervention}</li>)}</ul></div> : null}
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "spells"}>Save Spell</button></footer>
+          </form>
+        </NicuModal>
+      ) : null}
+
+      {modal === "kmc" ? (
+        <NicuModal tone="teal" title="Kangaroo Mother Care Session" onClose={() => setModal("")}>
+          <form className="nicu-form" onSubmit={saveKmc}>
+            <Field label="Admission ID"><input value={kmcForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setKmcForm({ ...kmcForm, admissionId: event.target.value })} /></Field>
+            <Field label="Provider"><select value={kmcForm.provider} onChange={(event) => setKmcForm({ ...kmcForm, provider: event.target.value })}><option>MOTHER</option><option>FATHER</option><option>OTHER_CAREGIVER</option></select></Field>
+            <Field label="Duration (minutes)"><input type="number" min="1" required value={kmcForm.durationMinutes} onChange={(event) => setKmcForm({ ...kmcForm, durationMinutes: event.target.value })} /></Field>
+            <Field label="Baby temp pre (°C)"><input type="number" step="0.1" value={kmcForm.babyTempPreC} onChange={(event) => setKmcForm({ ...kmcForm, babyTempPreC: event.target.value })} /></Field>
+            <Field label="Baby temp post (°C)"><input type="number" step="0.1" value={kmcForm.babyTempPostC} onChange={(event) => setKmcForm({ ...kmcForm, babyTempPostC: event.target.value })} /></Field>
+            <Field label="HR post (bpm)"><input type="number" value={kmcForm.babyHrPost} onChange={(event) => setKmcForm({ ...kmcForm, babyHrPost: event.target.value })} /></Field>
+            <Field label="SpO2 post (%)"><input type="number" min="0" max="100" value={kmcForm.babySpo2Post} onChange={(event) => setKmcForm({ ...kmcForm, babySpo2Post: event.target.value })} /></Field>
+            <Field label="Maternal comfort (1–5)"><input type="number" min="1" max="5" value={kmcForm.maternalComfortScore} onChange={(event) => setKmcForm({ ...kmcForm, maternalComfortScore: event.target.value })} /></Field>
+            <label className="nicu-check"><input type="checkbox" checked={kmcForm.feedingDuring} onChange={(event) => setKmcForm({ ...kmcForm, feedingDuring: event.target.checked })} /> Feeding occurred during KMC</label>
+            <Field label="Notes" wide><textarea value={kmcForm.notes} onChange={(event) => setKmcForm({ ...kmcForm, notes: event.target.value })} /></Field>
+            {kmcSessions.length > 0 ? <div className="wide" style={{ background: "#f0fdfa", borderRadius: 6, padding: "8px 12px", fontSize: 13 }}><strong>Total KMC sessions: {kmcSessions.length}</strong> — {kmcSessions.reduce((s, k) => s + Number(k.durationMinutes || 0), 0)} min total</div> : null}
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "kmc"}>Save KMC Session</button></footer>
+          </form>
+        </NicuModal>
+      ) : null}
+
+      {modal === "sepsis" ? (
+        <NicuModal tone="red" title="Neonatal Sepsis Risk Assessment" onClose={() => setModal("")}>
+          <form className="nicu-form" onSubmit={saveSepsisRisk}>
+            <Field label="Admission ID"><input value={sepsisForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setSepsisForm({ ...sepsisForm, admissionId: event.target.value })} /></Field>
+            <Field label="Risk type"><select value={sepsisForm.riskType} onChange={(event) => setSepsisForm({ ...sepsisForm, riskType: event.target.value })}><option>EOS</option><option>LOS</option></select></Field>
+            <p style={{ gridColumn: "1/-1", fontWeight: 600, margin: "4px 0 2px", fontSize: 13 }}>Maternal risk factors</p>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.maternalFeverIntrapartum} onChange={(event) => setSepsisForm({ ...sepsisForm, maternalFeverIntrapartum: event.target.checked })} /> Maternal fever intrapartum</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.chorioamnionitis} onChange={(event) => setSepsisForm({ ...sepsisForm, chorioamnionitis: event.target.checked })} /> Chorioamnionitis</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.prom} onChange={(event) => setSepsisForm({ ...sepsisForm, prom: event.target.checked })} /> PROM &gt;18h</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.gbs} onChange={(event) => setSepsisForm({ ...sepsisForm, gbs: event.target.checked })} /> GBS positive</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.pretermLt35} onChange={(event) => setSepsisForm({ ...sepsisForm, pretermLt35: event.target.checked })} /> Preterm &lt;35 weeks</label>
+            <p style={{ gridColumn: "1/-1", fontWeight: 600, margin: "4px 0 2px", fontSize: 13 }}>Neonatal signs</p>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.neonatalFever} onChange={(event) => setSepsisForm({ ...sepsisForm, neonatalFever: event.target.checked })} /> Fever / hypothermia</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.grunting} onChange={(event) => setSepsisForm({ ...sepsisForm, grunting: event.target.checked })} /> Grunting / respiratory distress</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.poorPerfusion} onChange={(event) => setSepsisForm({ ...sepsisForm, poorPerfusion: event.target.checked })} /> Poor perfusion</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.seizures} onChange={(event) => setSepsisForm({ ...sepsisForm, seizures: event.target.checked })} /> Seizures</label>
+            <label className="nicu-check"><input type="checkbox" checked={sepsisForm.bloodCultureOrdered} onChange={(event) => setSepsisForm({ ...sepsisForm, bloodCultureOrdered: event.target.checked })} /> Blood culture ordered</label>
+            <Field label="CRP (mg/L)"><input type="number" step="0.1" value={sepsisForm.crp} onChange={(event) => setSepsisForm({ ...sepsisForm, crp: event.target.value })} /></Field>
+            <Field label="CBC summary"><input value={sepsisForm.cbc} onChange={(event) => setSepsisForm({ ...sepsisForm, cbc: event.target.value })} placeholder="e.g. WBC 18, bands 20%" /></Field>
+            <Field label="Notes" wide><textarea value={sepsisForm.notes} onChange={(event) => setSepsisForm({ ...sepsisForm, notes: event.target.value })} /></Field>
+            {sepsisRisks.length > 0 ? <div className="wide" style={{ background: "#fff1f2", borderRadius: 6, padding: "8px 12px", fontSize: 13 }}><strong>Latest risk:</strong> {pretty(sepsisRisks[sepsisRisks.length - 1]?.riskLevel || "UNKNOWN")}</div> : null}
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "sepsis"}>Assess Sepsis Risk</button></footer>
+          </form>
+        </NicuModal>
+      ) : null}
+
+      {modal === "rebound" ? (
+        <NicuModal tone="green" title="Schedule Rebound Bilirubin Check" onClose={() => setModal("")}>
+          <form className="nicu-form" onSubmit={saveReboundBilirubin}>
+            <Field label="Admission ID"><input value={reboundForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setReboundForm({ ...reboundForm, admissionId: event.target.value })} /></Field>
+            <Field label="Phototherapy stop date"><input type="date" required value={reboundForm.phototherapyStopDate} onChange={(event) => setReboundForm({ ...reboundForm, phototherapyStopDate: event.target.value })} /></Field>
+            <Field label="Scheduled rebound date"><input type="date" required value={reboundForm.scheduledReboundDate} onChange={(event) => setReboundForm({ ...reboundForm, scheduledReboundDate: event.target.value })} /></Field>
+            <Field label="Gestational age (weeks)"><input type="number" step="0.1" value={reboundForm.gestationalAgeAtBirth} onChange={(event) => setReboundForm({ ...reboundForm, gestationalAgeAtBirth: event.target.value })} /></Field>
+            <Field label="Notes" wide><textarea value={reboundForm.notes} onChange={(event) => setReboundForm({ ...reboundForm, notes: event.target.value })} /></Field>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "rebound"}>Schedule Check</button></footer>
+          </form>
+        </NicuModal>
+      ) : null}
     </main>
   );
 }
@@ -876,6 +1118,8 @@ function NicuModal({
             <span>NICU Workflow</span>
             <h2>{title}</h2>
           </div>
+          <div className="nicu-rail-steps" aria-hidden="true"><div className="nicu-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="nicu-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div>
+          <div className="nicu-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
           <button type="button" className="nicu-modal-close" onClick={onClose} aria-label="Close NICU form" title="Close form"><X size={18} strokeWidth={2.5} /></button>
         </header>
         {children}
@@ -883,4 +1127,3 @@ function NicuModal({
     </div>
   );
 }
-

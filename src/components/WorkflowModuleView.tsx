@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Patient } from "../store/appStore";
+import { ReceiptModal } from "./ReceiptPrinter";
 import {
   WORKFLOW_MODULES,
   type WorkflowField,
@@ -1986,6 +1987,7 @@ export function WorkflowModuleView({
   const [billingStatusFilter, setBillingStatusFilter] = useState("ALL");
   const [billingSearch, setBillingSearch] = useState("");
   const [billingGroupBy, setBillingGroupBy] = useState<"day" | "week" | "month">("day");
+  const [billingReceiptInvoice, setBillingReceiptInvoice] = useState<any | null>(null);
   const [accLoading, setAccLoading] = useState(false);
   const [accError, setAccError] = useState("");
   const [accDashboard, setAccDashboard] = useState<any | null>(null);
@@ -27249,6 +27251,7 @@ export function WorkflowModuleView({
                   <th>Paid</th>
                   <th>Outstanding</th>
                   <th>Created</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -27267,11 +27270,21 @@ export function WorkflowModuleView({
                     <td>{formatKes(Number(row?.totalPaid || 0))}</td>
                     <td>{formatKes(Number(row?.outstanding || 0))}</td>
                     <td>{row?.createdAt ? new Date(row.createdAt).toLocaleString() : "-"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: "3px 8px", fontSize: "11px", whiteSpace: "nowrap" }}
+                        onClick={() => setBillingReceiptInvoice(row)}
+                      >
+                        Receipt
+                      </button>
+                    </td>
                   </tr>
                 ))}
                 {!billingLoading && filteredBillingInvoices.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="pv-empty">
+                    <td colSpan={8} className="pv-empty">
                       No billing invoices found for selected filters.
                     </td>
                   </tr>
@@ -27279,6 +27292,14 @@ export function WorkflowModuleView({
               </tbody>
             </table>
           </section>
+
+          {billingReceiptInvoice && (
+            <ReceiptModal
+              invoice={billingReceiptInvoice}
+              facility={{ name: "Medilink Healthcare Facility", location: "Nairobi, Kenya" }}
+              onClose={() => setBillingReceiptInvoice(null)}
+            />
+          )}
 
           <section className="pv-table-wrap" style={{ marginBottom: 14 }}>
             <table className="pv-table">

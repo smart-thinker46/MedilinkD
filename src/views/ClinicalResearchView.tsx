@@ -47,6 +47,9 @@ export default function ClinicalResearchView() {
   const [crfEntries, setCrfEntries] = useState<any[]>([]);
   const [deviations, setDeviations] = useState<any[]>([]);
   const [visits, setVisits] = useState<any[]>([]);
+  const [queries, setQueries] = useState<any[]>([]);
+  const [delegations, setDelegations] = useState<any[]>([]);
+  const [products, setProducts] = useState<any[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedProtocolId, setSelectedProtocolId] = useState("");
   const [selectedParticipantId, setSelectedParticipantId] = useState("");
@@ -73,6 +76,11 @@ export default function ClinicalResearchView() {
   const [crfForm, setCrfForm] = useState({ participantId: "", crfTemplateId: "", visitName: "Enrolment", valuesJson: '{\n  "weight": 70,\n  "systolicBp": 120,\n  "visitNotes": "Stable"\n}', confirmedOutOfRange: false });
   const [deviationForm, setDeviationForm] = useState({ participantId: "", deviationDate: todayValue(), category: "PROTOCOL_PROCEDURE", severity: "MINOR", description: "", correctiveAction: "" });
   const [visitForm, setVisitForm] = useState({ participantId: "", visitName: "Study visit", scheduledAt: new Date().toISOString().slice(0, 16), procedures: "", billable: false });
+  const [queryForm, setQueryForm] = useState({ participantId: "", crfEntryId: "", fieldName: "Systolic BP", queryText: "Value outside expected range. Verify source chart.", severity: "DISCREPANCY" });
+  const [respondQueryForm, setRespondQueryForm] = useState({ queryId: "", queryResponse: "Source chart re-checked; value confirmed.", resolutionNotes: "" });
+  const [delegationForm, setDelegationForm] = useState({ staffName: "", role: "STUDY_COORDINATOR", delegatedDuties: "Informed Consent, CRF Entry, IP Dispensing", startDate: todayValue(), piSignoffDate: todayValue() });
+  const [dispenseForm, setDispenseForm] = useState({ participantId: "", kitNumber: "KIT-001", drugName: "Investigational Product ML-402", dose: "50mg oral QD", quantityDispensed: "1", expiryDate: addDays(180), storageConditionOk: true });
+  const [returnForm, setReturnForm] = useState({ participantId: "", kitNumber: "KIT-001", quantityReturned: "1", countDiscrepancy: false, discrepancyReason: "", destructionMethod: "RETURN_TO_SPONSOR" });
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -116,15 +124,18 @@ export default function ClinicalResearchView() {
 
   const loadProtocol = async (protocolId: string) => {
     if (!protocolId) return;
-    const [partRes, aeRes, templateRes, crfRes, devRes, visitRes] = await Promise.all([
+    const [partRes, aeRes, templateRes, crfRes, devRes, visitRes, queryRes, delRes, prodRes] = await Promise.all([
       safeGet(`/clinical-research/protocols/${protocolId}/participants`, "participants"),
       safeGet(`/clinical-research/adverse-events?protocolId=${encodeURIComponent(protocolId)}`, "adverse events"),
       safeGet(`/clinical-research/crf-templates?protocolId=${encodeURIComponent(protocolId)}`, "CRF templates"),
       safeGet(`/clinical-research/crf-entries?protocolId=${encodeURIComponent(protocolId)}`, "CRF entries"),
       safeGet(`/clinical-research/deviations?protocolId=${encodeURIComponent(protocolId)}`, "deviations"),
       safeGet(`/clinical-research/visits?protocolId=${encodeURIComponent(protocolId)}`, "study visits"),
+      safeGet(`/clinical-research/queries?protocolId=${encodeURIComponent(protocolId)}`, "data queries"),
+      safeGet(`/clinical-research/delegations?protocolId=${encodeURIComponent(protocolId)}`, "delegation log"),
+      safeGet(`/clinical-research/product-accountability?protocolId=${encodeURIComponent(protocolId)}`, "product accountability"),
     ]);
-    const failed = [partRes, aeRes, templateRes, crfRes, devRes, visitRes].filter((response: any) => response.__error);
+    const failed = [partRes, aeRes, templateRes, crfRes, devRes, visitRes, queryRes, delRes, prodRes].filter((response: any) => response.__error);
     if (failed.length) setToast(`${failed.map((response: any) => `${response.__label}${response.__status ? ` (${response.__status})` : ""}`).join(", ")} could not be loaded.`);
     const participantRows = unwrapRows(partRes.data);
     const templateRows = unwrapRows(templateRes.data);
@@ -134,12 +145,18 @@ export default function ClinicalResearchView() {
     setCrfEntries(unwrapRows(crfRes.data));
     setDeviations(unwrapRows(devRes.data));
     setVisits(unwrapRows(visitRes.data));
+    setQueries(unwrapRows(queryRes.data));
+    setDelegations(unwrapRows(delRes.data));
+    setProducts(unwrapRows(prodRes.data));
     const nextParticipantId = participantRows[0]?.id || "";
     const nextTemplateId = templateRows[0]?.crfTemplateId || "";
     setSelectedParticipantId(nextParticipantId);
     setAeForm((current) => ({ ...current, participantId: nextParticipantId }));
     setCrfForm((current) => ({ ...current, participantId: nextParticipantId, crfTemplateId: nextTemplateId }));
     setVisitForm((current) => ({ ...current, participantId: nextParticipantId }));
+    setQueryForm((current) => ({ ...current, participantId: nextParticipantId }));
+    setDispenseForm((current) => ({ ...current, participantId: nextParticipantId }));
+    setReturnForm((current) => ({ ...current, participantId: nextParticipantId }));
   };
 
   useEffect(() => {
@@ -340,6 +357,86 @@ export default function ClinicalResearchView() {
       .finally(() => setSaving(""));
   };
 
+  const saveQuery = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedProtocol?.id) return;
+    setSaving("query");
+    api.post("/clinical-research/queries", { ...queryForm, protocolId: selectedProtocol.id })
+      .then(() => closeAfter("EDC data query opened."))
+      .catch((error) => setToast(error?.response?.data?.message || "Data query could not be opened."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveRespondQuery = (event: FormEvent) => {
+    event.preventDefault();
+    if (!respondQueryForm.queryId) return;
+    setSaving("respondQuery");
+    api.patch(`/clinical-research/queries/${respondQueryForm.queryId}/respond`, { queryResponse: respondQueryForm.queryResponse })
+      .then(() => closeAfter("Data query response recorded."))
+      .catch((error) => setToast(error?.response?.data?.message || "Query response could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const closeQueryAction = (queryId: string) => {
+    setSaving(`closeQuery-${queryId}`);
+    api.patch(`/clinical-research/queries/${queryId}/close`, { resolutionNotes: "Investigator confirmed correction and closed query." })
+      .then(() => closeAfter("Data query resolved and closed."))
+      .catch((error) => setToast(error?.response?.data?.message || "Query could not be closed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveDelegation = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedProtocol?.id) return;
+    setSaving("delegation");
+    api.post("/clinical-research/delegations", {
+      ...delegationForm,
+      protocolId: selectedProtocol.id,
+      delegatedDuties: delegationForm.delegatedDuties.split(/[,\n;]+/).map((s) => s.trim()).filter(Boolean),
+    })
+      .then(() => closeAfter("Delegation log entry saved with PI sign-off date."))
+      .catch((error) => setToast(error?.response?.data?.message || "Delegation could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveDispense = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedProtocol?.id) return;
+    setSaving("dispense");
+    api.post("/clinical-research/product-dispense", { ...dispenseForm, protocolId: selectedProtocol.id, quantityDispensed: Number(dispenseForm.quantityDispensed) })
+      .then(() => closeAfter("Investigational product kit dispensed with storage check."))
+      .catch((error) => setToast(error?.response?.data?.message || "Dispensing could not be logged."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveReturn = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedProtocol?.id) return;
+    setSaving("return");
+    api.post("/clinical-research/product-return", { ...returnForm, protocolId: selectedProtocol.id, quantityReturned: Number(returnForm.quantityReturned) })
+      .then(() => closeAfter("Investigational product return reconciled."))
+      .catch((error) => setToast(error?.response?.data?.message || "Return could not be logged."))
+      .finally(() => setSaving(""));
+  };
+
+  const exportDeidentified = () => {
+    if (!selectedProtocol?.id) return;
+    setSaving("export");
+    api.post(`/clinical-research/protocols/${selectedProtocol.id}/deidentified-export`, {})
+      .then((res) => {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(res.data, null, 2));
+        const downloadAnchor = document.createElement("a");
+        downloadAnchor.setAttribute("href", dataStr);
+        downloadAnchor.setAttribute("download", `research-export-${selectedProtocol.protocolNumber || "study"}.json`);
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+        closeAfter(`De-identified dataset exported (${res.data?.totalSubjects || 0} participants).`);
+      })
+      .catch((error) => setToast(error?.response?.data?.message || "Export failed."))
+      .finally(() => setSaving(""));
+  };
+
   return (
     <div className="nursing-view research-view">
       <div className="pv-header">
@@ -352,6 +449,7 @@ export default function ClinicalResearchView() {
           <button type="button" className="nursing-action-btn is-primary" onClick={() => setModal("protocol")}><Plus size={15} /> New Protocol</button>
           <button type="button" className="nursing-action-btn is-success" onClick={openEnroll}><UserPlus size={15} /> Screen & Enrol</button>
           <button type="button" className="nursing-action-btn is-danger" onClick={openAe}><AlertTriangle size={15} /> Report AE</button>
+          <button type="button" className="nursing-action-btn is-purple" onClick={exportDeidentified} disabled={saving === "export"}><FlaskConical size={15} /> De-ID Export</button>
         </div>
       </div>
 
@@ -421,6 +519,10 @@ export default function ClinicalResearchView() {
             <button type="button" className="research-action-btn is-warning" onClick={openDeviation}><Activity size={14} /> Deviation</button>
             <button type="button" className="research-action-btn is-blue" onClick={openVisit}><CalendarClock size={14} /> Study Visit</button>
             <button type="button" className="research-action-btn is-purple" onClick={lockStudy} disabled={saving === "lock"}><ShieldCheck size={14} /> Lock Data</button>
+            <button type="button" className="research-action-btn is-blue" onClick={() => requireProtocol() && setModal("query")}><Activity size={14} /> Open Query</button>
+            <button type="button" className="research-action-btn is-purple" onClick={() => requireProtocol() && setModal("delegation")}><ClipboardCheck size={14} /> Delegation Log</button>
+            <button type="button" className="research-action-btn is-success" onClick={() => requireProtocol() && setModal("dispense")}><CheckCircle2 size={14} /> IP Dispense</button>
+            <button type="button" className="research-action-btn is-warning" onClick={() => requireProtocol() && setModal("return")}><TimerReset size={14} /> IP Return</button>
           </div>
 
           <div className="research-protocol-card">
@@ -505,6 +607,59 @@ export default function ClinicalResearchView() {
                 <tbody>
                   {deviations.length === 0 ? <tr><td colSpan={4} className="pv-empty">No protocol deviations documented.</td></tr> : deviations.map((row) => (
                     <tr key={row.deviationId || row.id}><td>{formatDate(row.deviationDate)}</td><td>{row.category}</td><td><span className={`pv-badge ${row.severity === "MAJOR" ? "is-danger" : "is-warning"}`}>{row.severity}</span></td><td>{row.correctiveAction || "-"}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </DataPanel>
+          </div>
+
+          <div className="research-subgrid">
+            <DataPanel title="EDC Data Queries">
+              <table className="pv-table">
+                <thead><tr><th>Query</th><th>Participant</th><th>Field</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {queries.length === 0 ? <tr><td colSpan={5} className="pv-empty">No active data queries.</td></tr> : queries.map((row) => (
+                    <tr key={row.queryId || row.id}>
+                      <td><strong>{row.queryText}</strong><small>{row.severity}</small></td>
+                      <td>{participants.find((p) => p.id === row.participantId)?.participantId || row.participantId}</td>
+                      <td>{row.fieldName}</td>
+                      <td><span className={`pv-badge ${row.status === "CLOSED" ? "is-success" : row.status === "ANSWERED" ? "is-info" : "is-warning"}`}>{row.status}</span></td>
+                      <td className="research-table-actions">
+                        {row.status === "OPEN" ? <button type="button" className="pv-link-btn" onClick={() => { setRespondQueryForm({ queryId: row.queryId || row.id, queryResponse: "", resolutionNotes: "" }); setModal("respondQuery"); }}>Respond</button> : null}
+                        {row.status === "ANSWERED" ? <button type="button" className="pv-link-btn" onClick={() => closeQueryAction(row.queryId || row.id)}>Close</button> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </DataPanel>
+            <DataPanel title="Investigator Delegation Log">
+              <table className="pv-table">
+                <thead><tr><th>Staff</th><th>Role</th><th>Duties</th><th>Status</th></tr></thead>
+                <tbody>
+                  {delegations.length === 0 ? <tr><td colSpan={4} className="pv-empty">No staff delegated for this protocol.</td></tr> : delegations.map((row) => (
+                    <tr key={row.delegationId || row.id}>
+                      <td><strong>{row.staffName}</strong><small>PI sign-off: {formatDate(row.piSignoffDate)}</small></td>
+                      <td>{row.role}</td>
+                      <td>{Array.isArray(row.delegatedDuties) ? row.delegatedDuties.join(", ") : row.delegatedDuties}</td>
+                      <td><span className="pv-badge is-success">{row.status}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </DataPanel>
+            <DataPanel title="IP Accountability">
+              <table className="pv-table">
+                <thead><tr><th>Type</th><th>Kit</th><th>Qty</th><th>Participant</th><th>Verified</th></tr></thead>
+                <tbody>
+                  {products.length === 0 ? <tr><td colSpan={5} className="pv-empty">No product movements recorded.</td></tr> : products.map((row) => (
+                    <tr key={row.transactionId || row.id}>
+                      <td><span className={`pv-badge ${row.type === "DISPENSE" ? "is-success" : "is-warning"}`}>{row.type}</span></td>
+                      <td><strong>{row.kitNumber}</strong><small>{row.drugName || "ML-402"}</small></td>
+                      <td>{row.type === "DISPENSE" ? row.quantityDispensed : row.quantityReturned}</td>
+                      <td>{participants.find((p) => p.id === row.participantId)?.participantId || row.participantId || "Stock"}</td>
+                      <td>{row.pharmacistSignoff || row.verifiedBy || "Signed"}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -644,6 +799,77 @@ export default function ClinicalResearchView() {
           </form>
         </ResearchModal>
       ) : null}
+
+      {modal === "query" ? (
+        <ResearchModal title="Open EDC Data Query" icon={<Activity size={18} />} tone="blue" onClose={() => setModal("")}>
+          <form className="research-form" onSubmit={saveQuery}>
+            <div className="research-form-grid">
+              <Field label="Participant"><select value={queryForm.participantId} onChange={(e) => setQueryForm({ ...queryForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
+              <Field label="Field Name"><input value={queryForm.fieldName} onChange={(e) => setQueryForm({ ...queryForm, fieldName: e.target.value })} required /></Field>
+              <Field label="Severity"><select value={queryForm.severity} onChange={(e) => setQueryForm({ ...queryForm, severity: e.target.value })}><option value="QUERY">Routine Query</option><option value="CLARIFICATION">Clarification</option><option value="DISCREPANCY">Discrepancy</option></select></Field>
+            </div>
+            <Field label="Query Text"><textarea value={queryForm.queryText} onChange={(e) => setQueryForm({ ...queryForm, queryText: e.target.value })} placeholder="Describe the discrepancy or validation issue..." required /></Field>
+            <button type="submit" className="research-submit is-blue" disabled={saving === "query"}><Activity size={15} /> Issue Query</button>
+          </form>
+        </ResearchModal>
+      ) : null}
+
+      {modal === "respondQuery" ? (
+        <ResearchModal title="Respond to Data Query" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")}>
+          <form className="research-form" onSubmit={saveRespondQuery}>
+            <Field label="Response / Source Document Justification"><textarea value={respondQueryForm.queryResponse} onChange={(e) => setRespondQueryForm({ ...respondQueryForm, queryResponse: e.target.value })} placeholder="State source document reference or correction..." required /></Field>
+            <button type="submit" className="research-submit is-purple" disabled={saving === "respondQuery"}><ClipboardCheck size={15} /> Submit Query Response</button>
+          </form>
+        </ResearchModal>
+      ) : null}
+
+      {modal === "delegation" ? (
+        <ResearchModal title="Add to Delegation Log" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")}>
+          <form className="research-form" onSubmit={saveDelegation}>
+            <div className="research-form-grid">
+              <Field label="Staff Member Name"><input value={delegationForm.staffName} onChange={(e) => setDelegationForm({ ...delegationForm, staffName: e.target.value })} required /></Field>
+              <Field label="Study Role"><select value={delegationForm.role} onChange={(e) => setDelegationForm({ ...delegationForm, role: e.target.value })}><option value="SUB_INVESTIGATOR">Sub-Investigator</option><option value="STUDY_COORDINATOR">Study Coordinator</option><option value="RESEARCH_NURSE">Research Nurse</option><option value="DATA_MANAGER">Data Manager</option><option value="PHARMACIST">Research Pharmacist</option></select></Field>
+              <Field label="Start Date"><input type="date" value={delegationForm.startDate} onChange={(e) => setDelegationForm({ ...delegationForm, startDate: e.target.value })} /></Field>
+              <Field label="PI Sign-off Date"><input type="date" value={delegationForm.piSignoffDate} onChange={(e) => setDelegationForm({ ...delegationForm, piSignoffDate: e.target.value })} /></Field>
+            </div>
+            <Field label="Delegated Duties (comma separated)"><textarea value={delegationForm.delegatedDuties} onChange={(e) => setDelegationForm({ ...delegationForm, delegatedDuties: e.target.value })} placeholder="Informed consent, physical exam, IP dispensing, CRF entry..." required /></Field>
+            <button type="submit" className="research-submit is-purple" disabled={saving === "delegation"}><ClipboardCheck size={15} /> Sign & Authorize Delegation</button>
+          </form>
+        </ResearchModal>
+      ) : null}
+
+      {modal === "dispense" ? (
+        <ResearchModal title="Investigational Product Dispense" icon={<CheckCircle2 size={18} />} tone="green" onClose={() => setModal("")}>
+          <form className="research-form" onSubmit={saveDispense}>
+            <div className="research-form-grid">
+              <Field label="Participant"><select value={dispenseForm.participantId} onChange={(e) => setDispenseForm({ ...dispenseForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
+              <Field label="Kit / Bottle Number"><input value={dispenseForm.kitNumber} onChange={(e) => setDispenseForm({ ...dispenseForm, kitNumber: e.target.value })} required /></Field>
+              <Field label="Drug / Compound Name"><input value={dispenseForm.drugName} onChange={(e) => setDispenseForm({ ...dispenseForm, drugName: e.target.value })} required /></Field>
+              <Field label="Dose & Frequency"><input value={dispenseForm.dose} onChange={(e) => setDispenseForm({ ...dispenseForm, dose: e.target.value })} required /></Field>
+              <Field label="Quantity Dispensed"><input type="number" min="1" value={dispenseForm.quantityDispensed} onChange={(e) => setDispenseForm({ ...dispenseForm, quantityDispensed: e.target.value })} required /></Field>
+              <Field label="Kit Expiry Date"><input type="date" value={dispenseForm.expiryDate} onChange={(e) => setDispenseForm({ ...dispenseForm, expiryDate: e.target.value })} /></Field>
+            </div>
+            <Check label="Cold-chain and pharmacy storage condition verified compliant" checked={dispenseForm.storageConditionOk} onChange={(v) => setDispenseForm({ ...dispenseForm, storageConditionOk: v })} />
+            <button type="submit" className="research-submit is-green" disabled={saving === "dispense"}><CheckCircle2 size={15} /> Confirm IP Dispense</button>
+          </form>
+        </ResearchModal>
+      ) : null}
+
+      {modal === "return" ? (
+        <ResearchModal title="Investigational Product Return & Accountability" icon={<TimerReset size={18} />} tone="orange" onClose={() => setModal("")}>
+          <form className="research-form" onSubmit={saveReturn}>
+            <div className="research-form-grid">
+              <Field label="Participant"><select value={returnForm.participantId} onChange={(e) => setReturnForm({ ...returnForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
+              <Field label="Kit Number Returned"><input value={returnForm.kitNumber} onChange={(e) => setReturnForm({ ...returnForm, kitNumber: e.target.value })} required /></Field>
+              <Field label="Quantity Returned (Units)"><input type="number" min="0" value={returnForm.quantityReturned} onChange={(e) => setReturnForm({ ...returnForm, quantityReturned: e.target.value })} required /></Field>
+              <Field label="Accountability Disposition"><select value={returnForm.destructionMethod} onChange={(e) => setReturnForm({ ...returnForm, destructionMethod: e.target.value })}><option value="RETURN_TO_SPONSOR">Return to Sponsor</option><option value="ON_SITE_DESTRUCTION">On-site Destruction (Quarantine)</option></select></Field>
+            </div>
+            <Check label="Pill count / unit discrepancy noted" checked={returnForm.countDiscrepancy} onChange={(v) => setReturnForm({ ...returnForm, countDiscrepancy: v })} />
+            {returnForm.countDiscrepancy ? <Field label="Discrepancy Explanation"><textarea value={returnForm.discrepancyReason} onChange={(e) => setReturnForm({ ...returnForm, discrepancyReason: e.target.value })} placeholder="Subject reported lost doses / dropped..." required /></Field> : null}
+            <button type="submit" className="research-submit is-orange" disabled={saving === "return"}><TimerReset size={15} /> Reconcile Product Return</button>
+          </form>
+        </ResearchModal>
+      ) : null}
     </div>
   );
 }
@@ -682,6 +908,11 @@ function ResearchModal({ title, icon, tone, className = "", onClose, children }:
       <div className={`module-modal research-modal is-${tone} ${className}`}>
         <div className="module-modal-header research-modal-header">
           <div className="research-modal-heading">{icon}<div><span className="research-modal-kicker">Clinical Research</span><h2>{title}</h2></div></div>
+          <div className="research-rail-steps" aria-hidden="true">
+            <div className="research-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div>
+            <div className="research-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div>
+          </div>
+          <div className="research-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
           <button type="button" className="module-modal-close research-modal-close" onClick={onClose} aria-label="Close form"><X size={18} /></button>
         </div>
         <div className="research-modal-body">{children}</div>

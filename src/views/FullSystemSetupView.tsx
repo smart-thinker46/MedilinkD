@@ -1,5 +1,7 @@
 // Ported from Medilink-Frontend/src/app/full-system-setup/page.tsx for desktop parity.
 import { type CSSProperties, type FormEvent, useEffect, useMemo, useState } from "react";
+import { LoadingSpinner } from "../components/loading/LoadingSpinner";
+import { useLoadingContext } from "../components/loading/LoadingContext";
 import {
   BadgeCheck,
   Banknote,
@@ -612,6 +614,7 @@ const normalizePrefill = (values: Record<string, unknown>) => {
 };
 
 export default function FullSystemSetupView() {
+  const { show: showLoader, hide: hideLoader } = useLoadingContext();
   const [activeSection, setActiveSection] = useState<SetupSection | null>(setupSections[0]);
   const [values, setValues] = useState<Record<string, string>>({
     primaryColor: "#1B4FD8",
@@ -674,6 +677,31 @@ export default function FullSystemSetupView() {
   const [backupSlide, setBackupSlide] = useState(0);
   const [backupConfig, setBackupConfig] = useState({ databaseBackupFrequency: "Daily", configurationBackupFrequency: "Daily", backupType: "Encrypted full backup with incremental backups", backupLocation: "Encrypted off-site storage", backupRetentionDays: "2555", backupEncryption: "AES-256 with managed key rotation", backupVerification: "Automatic checksum and restore verification", downtimeFormsReady: "Yes", downtimeProcedure: "Printed forms, manual queue and later reconciliation", downtimeContact: "", testEnvironment: "Enabled", testSchedule: "Monthly restore drill and quarterly disaster recovery test", rpoTarget: "24 hours", rtoTarget: "4 hours", recoveryContact: "", secondaryRecoveryContact: "", disasterRecoveryPlan: "", lastRecoveryTest: "" });
   const [identitySlide, setIdentitySlide] = useState(0);
+
+  // Maps each setup section to its own slide state so the rail can show the
+  // same data steps the body renders (like the Patient Registration rail).
+  const sectionSlideState: Record<number, [number, (slide: number) => void]> = {
+    1: [identitySlide, setIdentitySlide],
+    5: [structureSlide, setStructureSlide],
+    6: [financialSlide, setFinancialSlide],
+    7: [chargeSlide, setChargeSlide],
+    8: [insuranceSlide, setInsuranceSlide],
+    9: [staffSlide, setStaffSlide],
+    10: [notificationSlide, setNotificationSlide],
+    11: [integrationSlide, setIntegrationSlide],
+    12: [readinessSlide, setReadinessSlide],
+    13: [organizationSlide, setOrganizationSlide],
+    14: [physicalSlide, setPhysicalSlide],
+    15: [defaultsSlide, setDefaultsSlide],
+    16: [numberingSlide, setNumberingSlide],
+    17: [clinicalSlide, setClinicalSlide],
+    18: [masterDataSlide, setMasterDataSlide],
+    19: [documentsSlide, setDocumentsSlide],
+    20: [activationSlide, setActivationSlide],
+    21: [changeSlide, setChangeSlide],
+    22: [backupSlide, setBackupSlide],
+  };
+  const [activeSlide, setActiveSlide] = sectionSlideState[activeSection?.id ?? 0] ?? [0, () => undefined];
 
   useEffect(() => {
     if (activeSection?.id !== 5 || !values.departmentsCatalogue || structureDepartments.some((row) => row.name.trim())) return;
@@ -907,11 +935,21 @@ export default function FullSystemSetupView() {
     }
   };
 
-  const recordSignoff = async (role: "CEO" | "IMPLEMENTATION_ENGINEER") => {
+  type SignoffRole = "CEO" | "IMPLEMENTATION_ENGINEER" | "IT_ADMIN" | "CLINICAL_LEAD" | "FINANCE_LEAD" | "MEDICAL_DIRECTOR";
+
+  const recordSignoff = async (role: SignoffRole) => {
     setGoLiveBusy(true);
     try {
       const response = await api.post("/module-actions/full-system-setup/signoff", { role });
-      setNotice(`${role === "CEO" ? "Hospital administration" : "Implementation engineer"} sign-off recorded. State: ${response.data?.state || "READY_FOR_SIGNOFF"}.`);
+      const labels: Record<SignoffRole, string> = {
+        CEO: "Hospital CEO",
+        IMPLEMENTATION_ENGINEER: "Implementation Engineer",
+        IT_ADMIN: "IT Administrator",
+        CLINICAL_LEAD: "Clinical Lead",
+        FINANCE_LEAD: "Finance Lead",
+        MEDICAL_DIRECTOR: "Medical Director",
+      };
+      setNotice(`${labels[role] || role} sign-off recorded. State: ${response.data?.state || "READY_FOR_SIGNOFF"}.`);
     } catch (error: any) {
       setNotice(String(error?.response?.data?.message || "Sign-off could not be recorded."));
     } finally {
@@ -1179,6 +1217,7 @@ export default function FullSystemSetupView() {
       sectionData = { ...backupConfig };
     }
     setSaving(true);
+    showLoader("fss");
     try {
       const validation = await api.post("/module-actions/full-system-setup/validate", {
         section: activeSection.title,
@@ -1211,6 +1250,7 @@ export default function FullSystemSetupView() {
       setNotice(String(error?.response?.data?.message || "Failed to save setup section."));
     } finally {
       setSaving(false);
+      hideLoader("fss");
     }
   };
 
@@ -1310,6 +1350,22 @@ export default function FullSystemSetupView() {
           <button type="button" onClick={() => recordSignoff("CEO")} disabled={goLiveBusy}>
             <ShieldCheck size={16} />
             CEO Sign-off
+          </button>
+          <button type="button" onClick={() => recordSignoff("MEDICAL_DIRECTOR")} disabled={goLiveBusy}>
+            <Stethoscope size={16} />
+            Medical Director
+          </button>
+          <button type="button" onClick={() => recordSignoff("CLINICAL_LEAD")} disabled={goLiveBusy}>
+            <ClipboardCheck size={16} />
+            Clinical Lead
+          </button>
+          <button type="button" onClick={() => recordSignoff("FINANCE_LEAD")} disabled={goLiveBusy}>
+            <Banknote size={16} />
+            Finance Lead
+          </button>
+          <button type="button" onClick={() => recordSignoff("IT_ADMIN")} disabled={goLiveBusy}>
+            <ServerCog size={16} />
+            IT Admin
           </button>
           <button type="button" onClick={() => recordSignoff("IMPLEMENTATION_ENGINEER")} disabled={goLiveBusy}>
             <BadgeCheck size={16} />
@@ -1448,6 +1504,31 @@ export default function FullSystemSetupView() {
                   <h2>{activeSection.id}. {activeSection.title}</h2>
                   <p>{activeSection.subtitle}</p>
                 </div>
+                <div className="fss-form-rail-rule" />
+                <ol className="fss-form-rail-steps" aria-label="Setup steps">
+                  {activeSection.subsections.map((subsection, stepIndex) => {
+                    const isDone = stepIndex < activeSlide;
+                    const isActive = stepIndex === activeSlide;
+                    const canJump = sectionSlideState[activeSection.id] !== undefined;
+                    return (
+                      <li key={subsection} className={isDone ? "done" : isActive ? "active" : ""}>
+                        <button
+                          type="button"
+                          className="fss-form-rail-step"
+                          aria-current={isActive ? "step" : undefined}
+                          disabled={!canJump}
+                          onClick={() => setActiveSlide(stepIndex)}
+                        >
+                          <span className="fss-form-rail-step-num">{isDone ? "✓" : stepIndex + 1}</span>
+                          <span>
+                            <b>{subsection}</b>
+                            <small>Step {stepIndex + 1} of {activeSection.subsections.length}</small>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
               <button type="button" className="modal-close-btn fss-modal-close" onClick={() => setActiveSection(null)} aria-label="Close setup form">
                 <X size={16} />
@@ -1517,7 +1598,7 @@ export default function FullSystemSetupView() {
                 </button>
                 <button type="submit" style={{ background: activeSection.accent }} disabled={saving}>
                   <CheckCircle2 size={16} />
-                  {saving ? "Saving..." : `Save ${activeSection.title}`}
+                  {saving ? <> <LoadingSpinner size="sm" variant="white" /> Saving...</> : `Save ${activeSection.title}`}
                 </button>
               </div>
             </form>

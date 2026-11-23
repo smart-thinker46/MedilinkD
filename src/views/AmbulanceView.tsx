@@ -5,7 +5,7 @@ import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
-type AmbulanceModal = "dispatch" | "scene" | "preArrival" | "gps" | "maintenance" | "fleet" | null;
+type AmbulanceModal = "dispatch" | "scene" | "preArrival" | "gps" | "maintenance" | "fleet" | "refusal" | "noPatient" | "deceased" | null;
 
 const defaultDispatchForm = {
   fleetId: "",
@@ -85,6 +85,68 @@ const defaultMaintenanceForm = {
 };
 
 const localDateTime = () => new Date().toISOString().slice(0, 16);
+
+
+const defaultAbcdeForm = {
+  airwayStatus: "Patent",
+  airwayAdjunct: "None",
+  cCollarApplied: false,
+  suctionUsed: false,
+  breathingEffort: "Normal",
+  respiratoryRate: "16",
+  spo2Percent: "98",
+  supplementalO2Lpm: "0",
+  o2DeliveryDevice: "Room air",
+  breathSounds: "Clear bilaterally",
+  pulseRate: "76",
+  pulseRhythm: "Regular",
+  bpSystolic: "120",
+  bpDiastolic: "80",
+  capRefill: "<2s",
+  bleedingControlled: true,
+  tourniquetApplied: false,
+  ivAccessGauge: "18G Left Forearm",
+  ivFluidsBolus: "Normal Saline 500ml",
+  avpu: "Alert",
+  gcsTotal: "15",
+  pupils: "Equal & Reactive (PERRLA)",
+  bloodGlucoseMmol: "5.5",
+  tempCelsius: "36.8",
+  obviousInjuries: "None noted",
+  pelvicBinderApplied: false,
+  thermalBlanket: true,
+};
+
+const defaultSerialVitals = {
+  scene: { bp: "120/80", hr: "78", rr: "16", spo2: "98", gcs: "15" },
+  departure: { bp: "122/80", hr: "80", rr: "16", spo2: "98", gcs: "15" },
+  enRoute: { bp: "120/82", hr: "76", rr: "16", spo2: "98", gcs: "15" },
+  handover: { bp: "120/80", hr: "76", rr: "16", spo2: "99", gcs: "15" },
+};
+
+const defaultRefusalForm = {
+  assessment: "Patient is alert, oriented x 4, with decision-making capacity intact.",
+  risksExplained: true,
+  patientDecision: "REFUSED_TRANSPORT",
+  reason: "Patient refuses hospital conveyance after assessment",
+  witness: "Bystander / Police Officer",
+  familyGuardian: "",
+  clinicianName: "Lead Paramedic",
+};
+
+const defaultNoPatientForm = {
+  reason: "GONE_ON_ARRIVAL",
+  notes: "Full search of dispatch location completed for 15 minutes. Caller unreachable.",
+};
+
+const defaultDeceasedForm = {
+  injuriesIncompatibleWithLife: true,
+  assessment: "Injuries incompatible with life / Rigor mortis present. Asystole verified on cardiac monitor.",
+  deathTime: "",
+  policeObNumber: "OB-",
+  pronouncedBy: "Lead Paramedic",
+  bodyHandedOverTo: "Police / Medico-legal Mortuary Team",
+};
 
 const defaultFleetForm = {
   vehicleNumber: "",
@@ -198,6 +260,11 @@ export default function AmbulanceView() {
   const [gpsForm, setGpsForm] = useState(defaultGpsForm);
   const [maintenanceForm, setMaintenanceForm] = useState(defaultMaintenanceForm);
   const [fleetForm, setFleetForm] = useState(defaultFleetForm);
+  const [abcdeForm, setAbcdeForm] = useState(defaultAbcdeForm);
+  const [serialVitals, setSerialVitals] = useState(defaultSerialVitals);
+  const [refusalForm, setRefusalForm] = useState(defaultRefusalForm);
+  const [noPatientForm, setNoPatientForm] = useState(defaultNoPatientForm);
+  const [deceasedForm, setDeceasedForm] = useState(defaultDeceasedForm);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -418,6 +485,10 @@ export default function AmbulanceView() {
     try {
       await api.post(`/emergency/ambulance/dispatch/${dispatchIdOf(selectedDispatch)}/scene-report`, {
         ...sceneForm,
+        abcde: abcdeForm,
+        vitalsAtScene: serialVitals.scene,
+        vitalsOnDeparture: serialVitals.departure,
+        serialVitals,
         recordedAt: new Date().toISOString(),
       });
       if (sceneForm.sendPreArrival) {
@@ -436,6 +507,57 @@ export default function AmbulanceView() {
       await loadData();
     } catch (err: any) {
       setNotice(`Scene report failed: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  
+  const submitRefusal = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedDispatch) return;
+    setSaving(true);
+    try {
+      await api.post(`/emergency/ambulance/dispatch/${dispatchIdOf(selectedDispatch)}/patient-refusal`, refusalForm)
+        .catch(() => api.post('/emergency/ambulance/refusals', { dispatchId: dispatchIdOf(selectedDispatch), ...refusalForm }));
+      setNotice("Patient refusal (AMA) documented. Dispatch marked PATIENT_REFUSED_TRANSPORT.");
+      setModal(null);
+      await loadData();
+    } catch (err: any) {
+      setNotice(`Refusal recording failed: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitNoPatient = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedDispatch) return;
+    setSaving(true);
+    try {
+      await api.post(`/emergency/ambulance/dispatch/${dispatchIdOf(selectedDispatch)}/no-patient-found`, noPatientForm)
+        .catch(() => api.post('/emergency/ambulance/no-patient-found', { dispatchId: dispatchIdOf(selectedDispatch), ...noPatientForm }));
+      setNotice("No patient found documented. Dispatch marked NO_PATIENT_FOUND.");
+      setModal(null);
+      await loadData();
+    } catch (err: any) {
+      setNotice(`No patient recording failed: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitDeceased = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedDispatch) return;
+    setSaving(true);
+    try {
+      await api.post(`/emergency/ambulance/dispatch/${dispatchIdOf(selectedDispatch)}/deceased-at-scene`, deceasedForm);
+      setNotice("Deceased at scene documented with police details. Dispatch closed.");
+      setModal(null);
+      await loadData();
+    } catch (err: any) {
+      setNotice(`Deceased recording failed: ${err?.response?.data?.message || err.message}`);
     } finally {
       setSaving(false);
     }
@@ -524,6 +646,15 @@ export default function AmbulanceView() {
           </button>
           <button className="ambulance-row-btn is-alert" onClick={() => openDispatchAction("preArrival", row)} type="button">
             <ModuleIcon name="notifications_active" className="w-3.5 h-3.5" /> Pre-Arrival
+          </button>
+          <button className="ambulance-row-btn" style={{ color: "#dc2626" }} onClick={() => openDispatchAction("refusal", row)} type="button" title="Patient Refused Transport">
+            🚫 Refusal
+          </button>
+          <button className="ambulance-row-btn" style={{ color: "#f59e0b" }} onClick={() => openDispatchAction("noPatient", row)} type="button" title="No Patient Found">
+            ❓ No Patient
+          </button>
+          <button className="ambulance-row-btn" style={{ color: "#475569" }} onClick={() => openDispatchAction("deceased", row)} type="button" title="Deceased at Scene">
+            ✝️ Deceased
           </button>
         </div>
       ),
@@ -692,6 +823,14 @@ export default function AmbulanceView() {
                         <option key={fleetIdOf(unit)} value={fleetIdOf(unit)}>{vehicleNumber(unit)} ({unit?.metadata?.vehicleType || "ALS/BLS"})</option>
                       ))}
                     </select>
+                    {(() => {
+                      const sel = availableFleet.find((u) => fleetIdOf(u) === dispatchForm.fleetId);
+                      const type = sel?.metadata?.vehicleType || "BLS";
+                      if (dispatchPriority({ priority: dispatchForm.priority }) === "HIGH" && type === "BLS") {
+                        return <div className="text-[10px] text-amber-700 font-bold mt-1">⚠️ Acuity Note: ALS / Critical Care unit recommended for High/Critical calls.</div>;
+                      }
+                      return null;
+                    })()}
                   </label>
                   <label className="module-form-field">
                     <span>Call type</span>
@@ -861,27 +1000,329 @@ export default function AmbulanceView() {
             ) : null}
 
             {modal === "scene" ? (
-              <form onSubmit={submitSceneReport} className="module-form-body">
-                <div className="module-form-grid">
-                  {Object.keys(defaultSceneForm).map((key) => (
-                    <label key={key} className={`module-form-field ${key.includes("Assessment") || key.includes("interventions") || key.includes("handover") || key.includes("vitals") || key === "airwayOxygen" || key === "procedures" ? "is-wide" : ""}`}>
-                      <span>{key.replace(/([A-Z])/g, " $1").toLowerCase()}</span>
-                      {key === "sendPreArrival" ? (
-                        <label className="ambulance-checkbox-line">
-                          <input type="checkbox" checked={sceneForm.sendPreArrival} onChange={(e) => setSceneForm((p) => ({ ...p, sendPreArrival: e.target.checked }))} />
-                          Send pre-arrival notification
-                        </label>
-                      ) : key.includes("Assessment") || key.includes("interventions") || key.includes("handover") || key.includes("condition") || key.includes("vitals") || key === "airwayOxygen" || key === "procedures" ? (
-                        <textarea className="module-form-input min-h-[80px]" value={(sceneForm as any)[key]} onChange={(e) => setSceneForm((p) => ({ ...p, [key]: e.target.value }))} />
-                      ) : (
-                        <input className="module-form-input" type={key.endsWith("At") ? "datetime-local" : key === "etaMinutes" ? "number" : "text"} value={(sceneForm as any)[key]} onChange={(e) => setSceneForm((p) => ({ ...p, [key]: e.target.value }))} />
-                      )}
-                    </label>
-                  ))}
+              <form onSubmit={submitSceneReport} className="module-form-body max-h-[75vh] overflow-y-auto space-y-4">
+                {/* 1. Primary Survey ABCDE */}
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl space-y-3">
+                  <div className="font-bold text-xs uppercase tracking-wider text-red-900 flex items-center gap-1.5">
+                    <ModuleIcon name="warning" className="w-4 h-4 text-red-600" /> Primary Survey (ABCDE Framework)
+                  </div>
+
+                  {/* A: Airway */}
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-slate-700">A - Airway Status</span>
+                      <select className="module-form-input mt-1" value={abcdeForm.airwayStatus} onChange={(e) => setAbcdeForm((p) => ({ ...p, airwayStatus: e.target.value }))}>
+                        <option>Patent</option><option>Stridor / Partially Obstructed</option><option>Obstructed / Vomitus</option><option>Intubated (ETT)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">Airway Adjunct</span>
+                      <select className="module-form-input mt-1" value={abcdeForm.airwayAdjunct} onChange={(e) => setAbcdeForm((p) => ({ ...p, airwayAdjunct: e.target.value }))}>
+                        <option>None</option><option>Oropharyngeal (OPA)</option><option>Nasopharyngeal (NPA)</option><option>Supraglottic (iGel/LMA)</option><option>Endotracheal Tube</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center gap-2 pt-4">
+                      <label className="ambulance-checkbox-line">
+                        <input type="checkbox" checked={abcdeForm.cCollarApplied} onChange={(e) => setAbcdeForm((p) => ({ ...p, cCollarApplied: e.target.checked }))} />
+                        C-Spine Collar Applied
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2 pt-4">
+                      <label className="ambulance-checkbox-line">
+                        <input type="checkbox" checked={abcdeForm.suctionUsed} onChange={(e) => setAbcdeForm((p) => ({ ...p, suctionUsed: e.target.checked }))} />
+                        Suction Performed
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* B: Breathing */}
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-2 text-xs border-t pt-2">
+                    <div>
+                      <span className="font-bold text-slate-700">B - Effort</span>
+                      <select className="module-form-input mt-1" value={abcdeForm.breathingEffort} onChange={(e) => setAbcdeForm((p) => ({ ...p, breathingEffort: e.target.value }))}>
+                        <option>Normal</option><option>Labored / Retractions</option><option>Shallow / Agonal</option><option>Apneic (BVM Ventilated)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">Resp Rate (/min)</span>
+                      <input className="module-form-input mt-1" type="number" value={abcdeForm.respiratoryRate} onChange={(e) => setAbcdeForm((p) => ({ ...p, respiratoryRate: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">SpO2 (%)</span>
+                      <input className="module-form-input mt-1" type="number" value={abcdeForm.spo2Percent} onChange={(e) => setAbcdeForm((p) => ({ ...p, spo2Percent: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">O2 Therapy (Lpm)</span>
+                      <input className="module-form-input mt-1" type="number" value={abcdeForm.supplementalO2Lpm} onChange={(e) => setAbcdeForm((p) => ({ ...p, supplementalO2Lpm: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">Breath Sounds</span>
+                      <select className="module-form-input mt-1" value={abcdeForm.breathSounds} onChange={(e) => setAbcdeForm((p) => ({ ...p, breathSounds: e.target.value }))}>
+                        <option>Clear bilaterally</option><option>Wheezing / Bronchospasm</option><option>Crackles / Rales</option><option>Diminished / Absent</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* C: Circulation */}
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-2 text-xs border-t pt-2">
+                    <div>
+                      <span className="font-bold text-slate-700">C - Pulse Rate (bpm)</span>
+                      <input className="module-form-input mt-1" type="number" value={abcdeForm.pulseRate} onChange={(e) => setAbcdeForm((p) => ({ ...p, pulseRate: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">BP Systolic / Diastolic</span>
+                      <div className="flex items-center gap-1 mt-1">
+                        <input className="module-form-input" placeholder="120" value={abcdeForm.bpSystolic} onChange={(e) => setAbcdeForm((p) => ({ ...p, bpSystolic: e.target.value }))} />
+                        <span>/</span>
+                        <input className="module-form-input" placeholder="80" value={abcdeForm.bpDiastolic} onChange={(e) => setAbcdeForm((p) => ({ ...p, bpDiastolic: e.target.value }))} />
+                      </div>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">Capillary Refill</span>
+                      <select className="module-form-input mt-1" value={abcdeForm.capRefill} onChange={(e) => setAbcdeForm((p) => ({ ...p, capRefill: e.target.value }))}>
+                        <option>&lt;2s (Normal)</option><option>&gt;2s (Delayed / Shock)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">Vascular Access</span>
+                      <input className="module-form-input mt-1" placeholder="18G Left Forearm" value={abcdeForm.ivAccessGauge} onChange={(e) => setAbcdeForm((p) => ({ ...p, ivAccessGauge: e.target.value }))} />
+                    </div>
+                    <div className="flex flex-col gap-1 pt-3">
+                      <label className="ambulance-checkbox-line text-[11px]">
+                        <input type="checkbox" checked={abcdeForm.bleedingControlled} onChange={(e) => setAbcdeForm((p) => ({ ...p, bleedingControlled: e.target.checked }))} />
+                        Bleeding Controlled
+                      </label>
+                      <label className="ambulance-checkbox-line text-[11px]">
+                        <input type="checkbox" checked={abcdeForm.tourniquetApplied} onChange={(e) => setAbcdeForm((p) => ({ ...p, tourniquetApplied: e.target.checked }))} />
+                        Tourniquet Applied
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* D & E: Disability & Exposure */}
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-2 text-xs border-t pt-2">
+                    <div>
+                      <span className="font-bold text-slate-700">D - AVPU Score</span>
+                      <select className="module-form-input mt-1 font-bold" value={abcdeForm.avpu} onChange={(e) => setAbcdeForm((p) => ({ ...p, avpu: e.target.value }))}>
+                        <option>Alert</option><option>Voice</option><option>Pain</option><option>Unresponsive</option>
+                      </select>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">GCS Total (3-15)</span>
+                      <input className="module-form-input mt-1" type="number" min="3" max="15" value={abcdeForm.gcsTotal} onChange={(e) => setAbcdeForm((p) => ({ ...p, gcsTotal: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">Blood Glucose (mmol/L)</span>
+                      <input className="module-form-input mt-1" type="number" step="0.1" value={abcdeForm.bloodGlucoseMmol} onChange={(e) => setAbcdeForm((p) => ({ ...p, bloodGlucoseMmol: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-700">E - Core Temp (°C)</span>
+                      <input className="module-form-input mt-1" type="number" step="0.1" value={abcdeForm.tempCelsius} onChange={(e) => setAbcdeForm((p) => ({ ...p, tempCelsius: e.target.value }))} />
+                    </div>
+                    <div className="flex items-center gap-2 pt-4">
+                      <label className="ambulance-checkbox-line">
+                        <input type="checkbox" checked={abcdeForm.thermalBlanket} onChange={(e) => setAbcdeForm((p) => ({ ...p, thermalBlanket: e.target.checked }))} />
+                        Thermal Blanket
+                      </label>
+                    </div>
+                  </div>
                 </div>
-                <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" disabled={saving} type="submit">
-                    {saving ? "Saving..." : "Transmit Scene Report"}
+
+                {/* 2. Serial 4-Point Milestone Vitals */}
+                <div className="p-3 bg-slate-50 border rounded-xl space-y-2">
+                  <div className="font-bold text-xs uppercase tracking-wider text-slate-700">
+                    Serial Timestamped Vitals (4-Point Milestone Tracking)
+                  </div>
+                  <div className="grid grid-cols-4 gap-2 text-xs">
+                    {(["scene", "departure", "enRoute", "handover"] as const).map((col) => (
+                      <div key={col} className="p-2 border rounded-lg bg-white space-y-1">
+                        <div className="font-bold text-slate-800 text-center uppercase tracking-wider text-[11px] border-b pb-1">
+                          {col === "scene" ? "1. Scene Arrival" : col === "departure" ? "2. Departure" : col === "enRoute" ? "3. En-Route" : "4. Handover"}
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-500">BP (mmHg)</span>
+                          <input className="module-form-input text-xs p-1" placeholder="120/80" value={serialVitals[col].bp} onChange={(e) => setSerialVitals((p) => ({ ...p, [col]: { ...p[col], bp: e.target.value } }))} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          <div>
+                            <span className="text-[10px] text-slate-500">HR</span>
+                            <input className="module-form-input text-xs p-1" placeholder="78" value={serialVitals[col].hr} onChange={(e) => setSerialVitals((p) => ({ ...p, [col]: { ...p[col], hr: e.target.value } }))} />
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-500">RR</span>
+                            <input className="module-form-input text-xs p-1" placeholder="16" value={serialVitals[col].rr} onChange={(e) => setSerialVitals((p) => ({ ...p, [col]: { ...p[col], rr: e.target.value } }))} />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          <div>
+                            <span className="text-[10px] text-slate-500">SpO2 %</span>
+                            <input className="module-form-input text-xs p-1" placeholder="98" value={serialVitals[col].spo2} onChange={(e) => setSerialVitals((p) => ({ ...p, [col]: { ...p[col], spo2: e.target.value } }))} />
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-500">GCS</span>
+                            <input className="module-form-input text-xs p-1" placeholder="15" value={serialVitals[col].gcs} onChange={(e) => setSerialVitals((p) => ({ ...p, [col]: { ...p[col], gcs: e.target.value } }))} />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3. Handover & Pre-Arrival Alert */}
+                <div className="p-3 bg-slate-50 border rounded-xl space-y-2">
+                  <div className="font-bold text-xs uppercase tracking-wider text-slate-700">Hospital Handover & Transmission</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="font-semibold text-slate-700">Receiving Clinician</span>
+                      <input className="module-form-input mt-1" placeholder="Dr. / Nurse Name" value={sceneForm.receivingClinician} onChange={(e) => setSceneForm((p) => ({ ...p, receivingClinician: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span className="font-semibold text-slate-700">Handover Completed By</span>
+                      <input className="module-form-input mt-1" placeholder="Paramedic Name" value={sceneForm.handoverCompletedBy} onChange={(e) => setSceneForm((p) => ({ ...p, handoverCompletedBy: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-700 text-xs">Handover Summary Notes</span>
+                    <textarea rows={2} className="module-form-input mt-1 text-xs" placeholder="Summary of clinical status, pre-hospital response, and belongings handed over..." value={sceneForm.handoverNotes} onChange={(e) => setSceneForm((p) => ({ ...p, handoverNotes: e.target.value }))} />
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="ambulance-checkbox-line text-xs font-bold text-blue-900">
+                      <input type="checkbox" checked={sceneForm.sendPreArrival} onChange={(e) => setSceneForm((p) => ({ ...p, sendPreArrival: e.target.checked }))} />
+                      Transmit Real-Time Pre-Arrival Alert to Receiving ED
+                    </label>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="text-slate-600">ETA:</span>
+                      <input type="number" className="module-form-input w-16 p-1 text-xs" value={sceneForm.etaMinutes} onChange={(e) => setSceneForm((p) => ({ ...p, etaMinutes: e.target.value }))} />
+                      <span className="text-slate-600">min</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="module-form-footer pt-2">
+                  <button className="topbar-logout-btn module-form-submit w-full" disabled={saving} type="submit">
+                    {saving ? "Transmitting Pre-Hospital Report..." : "Transmit ABCDE Scene Report"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {/* Special Transport Outcome 1: Patient Refusal (AMA) */}
+            {modal === "refusal" ? (
+              <form onSubmit={submitRefusal} className="module-form-body space-y-3">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl space-y-1">
+                  <div className="font-bold text-xs uppercase text-red-900">Patient Refusal of Transport Against Medical Advice (AMA)</div>
+                  <div className="text-[11px] text-red-700">
+                    Document that the patient has capacity, understands the potential risks (including clinical deterioration and death), and refuses transport.
+                  </div>
+                </div>
+
+                <label className="module-form-field is-wide">
+                  <span>Mental Capacity Assessment</span>
+                  <input className="module-form-input" required value={refusalForm.assessment} onChange={(e) => setRefusalForm((p) => ({ ...p, assessment: e.target.value }))} />
+                </label>
+
+                <label className="module-form-field is-wide">
+                  <span>Reason for Refusing Transport</span>
+                  <input className="module-form-input" required value={refusalForm.reason} onChange={(e) => setRefusalForm((p) => ({ ...p, reason: e.target.value }))} />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="module-form-field">
+                    <span>Witness Name / Relation</span>
+                    <input className="module-form-input" required value={refusalForm.witness} onChange={(e) => setRefusalForm((p) => ({ ...p, witness: e.target.value }))} />
+                  </label>
+                  <label className="module-form-field">
+                    <span>Lead Clinician / Paramedic</span>
+                    <input className="module-form-input" required value={refusalForm.clinicianName} onChange={(e) => setRefusalForm((p) => ({ ...p, clinicianName: e.target.value }))} />
+                  </label>
+                </div>
+
+                <label className="ambulance-checkbox-line text-xs font-bold text-slate-800 pt-2">
+                  <input type="checkbox" checked={refusalForm.risksExplained} onChange={(e) => setRefusalForm((p) => ({ ...p, risksExplained: e.target.checked }))} />
+                  Risks of refusing care (including death/disability) were explained and acknowledged
+                </label>
+
+                <div className="module-form-footer pt-3">
+                  <button className="topbar-logout-btn module-form-submit w-full" style={{ backgroundColor: "#dc2626" }} disabled={saving} type="submit">
+                    {saving ? "Documenting Refusal..." : "Confirm Patient Refusal (Close Dispatch)"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {/* Special Transport Outcome 2: No Patient Found */}
+            {modal === "noPatient" ? (
+              <form onSubmit={submitNoPatient} className="module-form-body space-y-3">
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
+                  <div className="font-bold text-xs uppercase text-amber-900">No Patient Found at Scene</div>
+                  <div className="text-[11px] text-amber-700">
+                    Document search efforts at the dispatch location when no patient is located.
+                  </div>
+                </div>
+
+                <label className="module-form-field">
+                  <span>Reason Category</span>
+                  <select className="module-form-input" value={noPatientForm.reason} onChange={(e) => setNoPatientForm((p) => ({ ...p, reason: e.target.value }))}>
+                    <option value="GONE_ON_ARRIVAL">Gone on Arrival / Left Scene</option>
+                    <option value="FALSE_ALARM">False Alarm / Hoax Call</option>
+                    <option value="INACCURATE_ADDRESS">Inaccurate Address / Unable to Locate</option>
+                    <option value="CANCELLED_BY_CALLER">Cancelled by Caller / Alternate Transport</option>
+                  </select>
+                </label>
+
+                <label className="module-form-field is-wide">
+                  <span>Search Documentation & Area Notes</span>
+                  <textarea rows={3} className="module-form-input" required value={noPatientForm.notes} onChange={(e) => setNoPatientForm((p) => ({ ...p, notes: e.target.value }))} />
+                </label>
+
+                <div className="module-form-footer pt-3">
+                  <button className="topbar-logout-btn module-form-submit w-full" style={{ backgroundColor: "#d97706" }} disabled={saving} type="submit">
+                    {saving ? "Submitting..." : "Confirm No Patient Found (Release Fleet)"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {/* Special Transport Outcome 3: Deceased at Scene */}
+            {modal === "deceased" ? (
+              <form onSubmit={submitDeceased} className="module-form-body space-y-3">
+                <div className="p-3 bg-slate-900 text-white rounded-xl space-y-1">
+                  <div className="font-bold text-xs uppercase text-red-400">Pre-Hospital Pronouncement / Deceased at Scene</div>
+                  <div className="text-[11px] text-slate-300">
+                    Document irreversible cessation of vital signs, legal police notification, and chain of custody.
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="module-form-field">
+                    <span>Pronouncement Time</span>
+                    <input type="datetime-local" className="module-form-input" value={deceasedForm.deathTime} onChange={(e) => setDeceasedForm((p) => ({ ...p, deathTime: e.target.value }))} />
+                  </label>
+                  <label className="module-form-field">
+                    <span>Pronounced By</span>
+                    <input className="module-form-input" required value={deceasedForm.pronouncedBy} onChange={(e) => setDeceasedForm((p) => ({ ...p, pronouncedBy: e.target.value }))} />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="module-form-field">
+                    <span>Police Occurrence Book (OB) No.</span>
+                    <input className="module-form-input" required placeholder="OB 12/23/11/2026" value={deceasedForm.policeObNumber} onChange={(e) => setDeceasedForm((p) => ({ ...p, policeObNumber: e.target.value }))} />
+                  </label>
+                  <label className="module-form-field">
+                    <span>Body Custody Handover</span>
+                    <input className="module-form-input" value={deceasedForm.bodyHandedOverTo} onChange={(e) => setDeceasedForm((p) => ({ ...p, bodyHandedOverTo: e.target.value }))} />
+                  </label>
+                </div>
+
+                <label className="module-form-field is-wide">
+                  <span>Clinical Assessment & Findings</span>
+                  <textarea rows={2} className="module-form-input" value={deceasedForm.assessment} onChange={(e) => setDeceasedForm((p) => ({ ...p, assessment: e.target.value }))} />
+                </label>
+
+                <div className="module-form-footer pt-3">
+                  <button className="topbar-logout-btn module-form-submit w-full" style={{ backgroundColor: "#1e293b" }} disabled={saving} type="submit">
+                    {saving ? "Recording..." : "Record Pre-Hospital Death & Release Fleet"}
                   </button>
                 </div>
               </form>

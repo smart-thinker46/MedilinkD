@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { navigateToPath } from "../lib/navigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { ArrowLeft, BedDouble, Activity, ClipboardList } from "lucide-react";
 
@@ -289,6 +290,8 @@ export default function IpdView() {
     }
   };
 
+  const [bedAllocationMode, setBedAllocationMode] = useState<"occupy" | "reserve">("occupy");
+
   const allocateBed = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedAdmission?.id || !admissionForm.bedId) {
@@ -298,7 +301,15 @@ export default function IpdView() {
     setSaving(true);
     try {
       await api.post(`/ipd/${selectedAdmission.id}/allocate-bed`, { bedId: admissionForm.bedId });
-      setNotice("Bed allocated. Ward map and nursing worklist updated.");
+      if (bedAllocationMode === "reserve") {
+        await api.patch(`/ipd/${selectedAdmission.id}/lifecycle`, {
+          status: "BED_RESERVED",
+          reason: "Bed reserved pending physical patient transfer",
+        });
+        setNotice("Bed reserved successfully. Status marked as BED_RESERVED.");
+      } else {
+        setNotice("Bed allocated. Ward map and nursing worklist updated.");
+      }
       setModal(null);
       await loadData();
     } catch (err: any) {
@@ -625,7 +636,17 @@ export default function IpdView() {
                   </div>
                 </div>
                 <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" onClick={() => setModal(null)} type="button">Close Chart</button>
+                  <button
+                    className="topbar-logout-btn module-form-submit"
+                    type="button"
+                    onClick={() => {
+                      sessionStorage.setItem("hmis_ipd_workspace_admission", String(selectedAdmission.id || ""));
+                      navigateToPath("/ipd/ward-workspace");
+                    }}
+                  >
+                    Open Ward Workspace
+                  </button>
+                  <button className="btn-cancel" onClick={() => setModal(null)} type="button">Close Chart</button>
                 </div>
               </div>
             ) : null}
@@ -758,6 +779,29 @@ export default function IpdView() {
             {modal === "allocate" ? (
               <form onSubmit={allocateBed} className="module-form-body">
                 <label className="module-form-field is-wide">
+                  <span>Allocation Mode</span>
+                  <div className="flex gap-4 p-2 bg-slate-50 dark:bg-slate-800 rounded border">
+                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        name="allocMode"
+                        checked={bedAllocationMode === "occupy"}
+                        onChange={() => setBedAllocationMode("occupy")}
+                      />
+                      Occupy Immediately
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        name="allocMode"
+                        checked={bedAllocationMode === "reserve"}
+                        onChange={() => setBedAllocationMode("reserve")}
+                      />
+                      Temporary Bed Reservation
+                    </label>
+                  </div>
+                </label>
+                <label className="module-form-field is-wide">
                   <span>Select available bed</span>
                   <select className="module-form-input" required value={admissionForm.bedId} onChange={(e) => setAdmissionForm((p) => ({ ...p, bedId: e.target.value }))}>
                     <option value="">Choose bed</option>
@@ -768,7 +812,7 @@ export default function IpdView() {
                 </label>
                 <div className="module-form-footer">
                   <button className="topbar-logout-btn module-form-submit" disabled={saving || availableBeds.length === 0} type="submit">
-                    {saving ? "Allocating..." : "Confirm Bed Allocation"}
+                    {saving ? "Processing..." : bedAllocationMode === "reserve" ? "Confirm Bed Reservation" : "Confirm Bed Allocation"}
                   </button>
                 </div>
               </form>

@@ -10,6 +10,7 @@ import {
   type BackendPatientInput,
 } from "../../lib/apiClient";
 import { useAppStore } from "../../store/appStore";
+import { api } from "../../lib/api";
 
 export interface PatientRegistrationFormProps {
   open?: boolean;
@@ -626,7 +627,7 @@ export function PatientRegistrationForm({
       return {
         ...prev,
         vulnerabilityFlags: exists
-          ? prev.vulnerabilityFlags.filter((f) => f !== flag)
+          ? prev.vulnerabilityFlags.filter((f: string) => f !== flag)
           : [...prev.vulnerabilityFlags, flag],
       };
     });
@@ -635,9 +636,9 @@ export function PatientRegistrationForm({
   const toggleConditionPill = (condition: string) => {
     setDirty(true);
     setForm((prev) => {
-      const currentList = prev.conditions ? prev.conditions.split(",").map((s) => s.trim()).filter(Boolean) : [];
+      const currentList = prev.conditions ? prev.conditions.split(",").map((s: string) => s.trim()).filter(Boolean) : [];
       const exists = currentList.includes(condition);
-      const updated = exists ? currentList.filter((c) => c !== condition) : [...currentList, condition];
+      const updated = exists ? currentList.filter((c: string) => c !== condition) : [...currentList, condition];
       return { ...prev, conditions: updated.join(", ") };
     });
   };
@@ -902,6 +903,26 @@ export function PatientRegistrationForm({
     setTimeout(() => stepTitleRef.current?.focus(), 50);
   };
 
+  const handleQuickUnknown = async (category = "UNKNOWN PATIENT") => {
+    try {
+      setSubmitting(true);
+      const res = await api.post("/patients/unknown", {
+        unknownCategory: category,
+        gender: "OTHER",
+        estimatedAge: 30,
+        arrivalMethod: "Emergency",
+      });
+      if (res.data?.id) {
+        onSaved?.(res.data);
+        onClose();
+      }
+    } catch (err: any) {
+      setErrors({ form: err?.response?.data?.message || "Failed to register unknown patient." });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (!isVisible) return null;
 
   return (
@@ -968,6 +989,27 @@ export function PatientRegistrationForm({
             </div>
             <div className="prf-b-line">{bannerData.demo}</div>
             <div className="prf-b-line">{bannerData.phone}</div>
+            <div style={{ marginTop: "10px", paddingTop: "10px", borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+              <button
+                type="button"
+                className="prf-quick-unknown-btn"
+                onClick={() => handleQuickUnknown("UNKNOWN PATIENT")}
+                title="Immediate temporary identity (TEMP-YYYYMMDD-NNNN) for unconscious or unidentified emergency patients"
+                style={{
+                  width: "100%",
+                  padding: "8px 10px",
+                  borderRadius: "6px",
+                  background: "rgba(239, 68, 68, 0.18)",
+                  border: "1px solid rgba(239, 68, 68, 0.4)",
+                  color: "#fca5a5",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                🚨 Quick Unknown (ER Mode)
+              </button>
+            </div>
             <span className={`prf-chip ${bannerData.chip.cls}`}>{bannerData.chip.text}</span>
           </div>
         </aside>

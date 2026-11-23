@@ -1,0 +1,954 @@
+/* ==========================================================================
+   Medilink HMIS - Universal Multi-Template Receipt & Billing Printing System
+   Supports: 
+   1. Classic Executive (HMIS Standard A4)
+   2. Thermal Cash Slip (80mm POS Roll)
+   3. Modern Clinical Statement (Medical Emerald / Teal A4)
+   ========================================================================== */
+
+/* Modal & Container Styles */
+.receipt-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+  animation: receiptFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes receiptFadeIn {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.receipt-modal-container {
+  position: relative;
+  width: min(980px, 100%);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+  border-radius: 20px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 25px 60px -12px rgba(15, 23, 42, 0.35);
+  overflow: hidden;
+}
+
+/* Modal Header & Navigation */
+.receipt-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.receipt-modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.receipt-modal-icon-badge {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.receipt-modal-title-group h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.receipt-modal-title-group p {
+  margin: 2px 0 0;
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.receipt-modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.receipt-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.25);
+}
+
+.receipt-btn-primary:hover {
+  background: linear-gradient(135deg, #15803d, #166534);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.32);
+}
+
+.receipt-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.receipt-btn-secondary:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.receipt-btn-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.receipt-btn-close:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+/* Template Selector Bar */
+.receipt-template-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 24px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.receipt-template-tabs-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.receipt-template-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.receipt-template-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.receipt-template-pill:hover {
+  background: #ffffff;
+  border-color: #2563eb;
+  color: #1e3a8a;
+}
+
+.receipt-template-pill.is-active {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25);
+}
+
+.receipt-template-pill.is-active.is-thermal {
+  background: #0f172a;
+  border-color: #0f172a;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+}
+
+.receipt-template-pill.is-active.is-clinical {
+  background: #0f766e;
+  border-color: #0f766e;
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25);
+}
+
+.receipt-template-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 850;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  text-transform: uppercase;
+}
+
+.receipt-template-pill:not(.is-active) .receipt-template-badge {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+/* Modal Body / Scrollable Preview Area */
+.receipt-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 24px;
+  background: #64748b15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.receipt-preview-container {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   TEMPLATE 1: Classic Executive (HMIS Standard A4)
+   ========================================================================== */
+.receipt-classic-sheet {
+  width: 100%;
+  max-width: 840px;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #dbe4ef;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  padding: 36px 32px;
+  color: #0f172a;
+  box-sizing: border-box;
+}
+
+.receipt-classic-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding-bottom: 20px;
+  border-bottom: 3px solid #1e3a8a;
+}
+
+.receipt-classic-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.receipt-classic-logo,
+.receipt-classic-logo-fallback {
+  width: 68px;
+  height: 68px;
+  border-radius: 12px;
+  border: 1px solid #dbe4ef;
+  object-fit: contain;
+  padding: 6px;
+  background: #ffffff;
+}
+
+.receipt-classic-logo-fallback {
+  display: grid;
+  place-items: center;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.receipt-classic-brand h1 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.receipt-classic-brand p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.receipt-classic-stamp {
+  text-align: right;
+}
+
+.receipt-classic-stamp span {
+  color: #1e3a8a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.receipt-classic-stamp strong {
+  display: block;
+  margin-top: 4px;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.receipt-classic-status {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.receipt-classic-status.is-open {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.receipt-classic-status.is-partial {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.receipt-classic-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.receipt-classic-box {
+  border: 1px solid #dbe4ef;
+  border-radius: 12px;
+  padding: 14px;
+  background: #ffffff;
+}
+
+.receipt-classic-box h3 {
+  margin: 0;
+  color: #1e3a8a;
+  font-size: 11.5px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.receipt-classic-box dl {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.receipt-classic-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 6px;
+}
+
+.receipt-classic-line dt {
+  color: #64748b;
+  font-size: 11.5px;
+}
+
+.receipt-classic-line dd {
+  margin: 0;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 750;
+  text-align: right;
+}
+
+.receipt-classic-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.receipt-classic-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  padding: 10px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.receipt-classic-table td {
+  border-bottom: 1px solid #f1f5f9;
+  padding: 10px;
+  font-size: 11.5px;
+  vertical-align: top;
+}
+
+.receipt-classic-table td strong {
+  display: block;
+  color: #0f172a;
+}
+
+.receipt-classic-table td span {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 10.5px;
+}
+
+.receipt-classic-totals {
+  width: min(340px, 100%);
+  margin: 18px 0 0 auto;
+  border: 1px solid #dbe4ef;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.receipt-classic-totals .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 11.5px;
+}
+
+.receipt-classic-totals .row:last-child {
+  border-bottom: 0;
+}
+
+.receipt-classic-totals .grand {
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.receipt-classic-totals .grand strong {
+  color: #ffffff;
+}
+
+.receipt-classic-payments-title {
+  margin: 24px 0 10px;
+  color: #1e3a8a;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.receipt-classic-footer {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid #dbe4ef;
+  color: #64748b;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   TEMPLATE 2: Thermal Cash Slip (80mm POS Roll)
+   ========================================================================== */
+.receipt-thermal-wrapper {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.receipt-thermal-sheet {
+  width: 320px;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  padding: 24px 18px;
+  font-family: 'Courier New', Courier, monospace, monospace;
+  font-size: 11px;
+  color: #111827;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+
+.receipt-thermal-center {
+  text-align: center;
+}
+
+.receipt-thermal-hname {
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.receipt-thermal-contact {
+  font-size: 10px;
+  color: #4b5563;
+  margin: 2px 0 0;
+}
+
+.receipt-thermal-divider {
+  border-top: 1px dashed #6b7280;
+  margin: 10px 0;
+}
+
+.receipt-thermal-double-divider {
+  border-top: 1px double #111827;
+  border-bottom: 1px double #111827;
+  height: 3px;
+  margin: 10px 0;
+}
+
+.receipt-thermal-title {
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-align: center;
+  margin: 4px 0;
+}
+
+.receipt-thermal-meta-row {
+  display: flex;
+  justify-content: space-between;
+  margin: 3px 0;
+}
+
+.receipt-thermal-meta-row span:first-child {
+  color: #4b5563;
+}
+
+.receipt-thermal-meta-row strong {
+  font-weight: 800;
+  text-align: right;
+}
+
+.receipt-thermal-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+
+.receipt-thermal-table th {
+  border-bottom: 1px dashed #6b7280;
+  padding: 4px 0;
+  font-size: 10px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.receipt-thermal-table td {
+  padding: 4px 0;
+  font-size: 10.5px;
+  vertical-align: top;
+}
+
+.receipt-thermal-table .text-right {
+  text-align: right;
+}
+
+.receipt-thermal-calc {
+  margin-top: 6px;
+}
+
+.receipt-thermal-calc-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  font-size: 11px;
+}
+
+.receipt-thermal-calc-row.is-total {
+  font-weight: 900;
+  font-size: 12px;
+  border-top: 1px dashed #111827;
+  padding-top: 5px;
+  margin-top: 4px;
+}
+
+.receipt-thermal-calc-row.is-grand {
+  font-weight: 900;
+  font-size: 13px;
+  border-top: 1px solid #111827;
+  border-bottom: 1px solid #111827;
+  padding: 4px 0;
+  margin: 5px 0;
+}
+
+.receipt-thermal-barcode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 14px 0 8px;
+}
+
+.receipt-thermal-barcode-bars {
+  font-size: 19px;
+  letter-spacing: 2.5px;
+  font-family: monospace;
+  font-weight: 900;
+  user-select: none;
+}
+
+.receipt-thermal-barcode-label {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #4b5563;
+}
+
+.receipt-thermal-signature {
+  margin-top: 12px;
+  padding-top: 6px;
+  border-top: 1px dotted #9ca3af;
+  font-size: 9.5px;
+  color: #4b5563;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ==========================================================================
+   TEMPLATE 3: Modern Clinical Statement (Medical Emerald / Teal A4)
+   ========================================================================== */
+.receipt-clinical-sheet {
+  width: 100%;
+  max-width: 860px;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #ccfbf1;
+  box-shadow: 0 12px 36px rgba(15, 118, 110, 0.08);
+  padding: 36px 32px;
+  color: #0f172a;
+  box-sizing: border-box;
+}
+
+.receipt-clinical-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding-bottom: 18px;
+  border-bottom: 3px solid #0f766e;
+}
+
+.receipt-clinical-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.receipt-clinical-crest {
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0f766e, #14b8a6);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 900;
+  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.25);
+}
+
+.receipt-clinical-brand h1 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 850;
+}
+
+.receipt-clinical-accredit {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #0f766e;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.receipt-clinical-brand p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 11.5px;
+}
+
+.receipt-clinical-right {
+  text-align: right;
+}
+
+.receipt-clinical-right-badge {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #f0fdfa;
+  border: 1px solid #5eead4;
+  color: #0f766e;
+  font-size: 10px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.receipt-clinical-inv-num {
+  margin-top: 6px;
+  font-size: 19px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.receipt-clinical-banner {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.receipt-clinical-col h4 {
+  margin: 0 0 8px;
+  color: #0f766e;
+  font-size: 10.5px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.receipt-clinical-col dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.receipt-clinical-col .item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.receipt-clinical-col dt {
+  color: #64748b;
+}
+
+.receipt-clinical-col dd {
+  margin: 0;
+  color: #0f172a;
+  font-weight: 750;
+  text-align: right;
+}
+
+.receipt-clinical-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 20px;
+  border: 1px solid #ccfbf1;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.receipt-clinical-table th {
+  background: #f0fdfa;
+  color: #0f766e;
+  font-size: 10.5px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 10px 12px;
+  border-bottom: 1px solid #99f6e4;
+  text-align: left;
+}
+
+.receipt-clinical-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 11.5px;
+}
+
+.receipt-clinical-cat-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.receipt-clinical-bottom-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.receipt-clinical-ledger-box,
+.receipt-clinical-summary-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  background: #ffffff;
+}
+
+.receipt-clinical-ledger-box h4,
+.receipt-clinical-summary-box h4 {
+  margin: 0 0 10px;
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.receipt-clinical-summary-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 11.5px;
+  border-bottom: 1px solid #f8fafc;
+}
+
+.receipt-clinical-summary-row.is-grand {
+  border-top: 2px solid #0f766e;
+  border-bottom: 0;
+  padding-top: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f766e;
+}
+
+.receipt-clinical-stamp-box {
+  margin-top: 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.receipt-clinical-stamp-seal {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 140px;
+  height: 64px;
+  border: 2px dashed #0f766e;
+  border-radius: 8px;
+  color: #0f766e;
+  font-size: 9px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: #f0fdfa;
+}
+
+.receipt-clinical-auth-line {
+  text-align: right;
+  font-size: 11px;
+  color: #475569;
+}
+
+.receipt-clinical-auth-line strong {
+  display: block;
+  color: #0f172a;
+}
+
+/* Quick Receipt Row Action Button in Billing Tables */
+.billing-receipt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid #93c5fd;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.74rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.billing-receipt-btn:hover {
+  background: #dbeafe;
+  border-color: #60a5fa;
+  color: #1e40af;
+}
+
+/* Responsive Rules */
+@media (max-width: 768px) {
+  .receipt-classic-grid,
+  .receipt-clinical-banner,
+  .receipt-clinical-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+  .receipt-template-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .receipt-modal-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+

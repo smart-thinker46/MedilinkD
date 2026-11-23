@@ -49,6 +49,7 @@ const defaultConsultation = {
   radiologyTestName: "",
   followUpInstructions: "",
   clinicalJustification: "",
+  disposition: "Discharge home",
 };
 
 const consultationFieldMeta: Record<string, { label: string; hint: string }> = {
@@ -166,6 +167,7 @@ export function OpdDashboardView() {
   const [waitingSearch, setWaitingSearch] = useState("");
   const [search, setSearch] = useState("");
   const [activeStat, setActiveStat] = useState<string | null>(null);
+  const [patientContext, setPatientContext] = useState<any>(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -331,6 +333,14 @@ export function OpdDashboardView() {
     patientCode: checkedInPatient?.patientCode || checkedInPatient?.mrn,
     status: "IN_SERVICE",
   } : null);
+
+  useEffect(() => {
+    if (modal === "consultation" && activeToken?.patientId) {
+      api.get(`/patients/${activeToken.patientId}`).then((res) => {
+        setPatientContext(res.data);
+      }).catch(() => setPatientContext(null));
+    }
+  }, [modal, activeToken]);
 
   const icdSuggestions = useMemo(() => {
     const context = `${consultForm.assessment} ${consultForm.history} ${consultForm.examination}`.toLowerCase();
@@ -581,7 +591,8 @@ export function OpdDashboardView() {
         radiologyTestName: consultForm.radiologyTestName || "General Imaging",
         followUpDateTime: orderFlags.followUp ? isoFollowUpFromText(consultForm.followUpInstructions) : "",
         followUpNotes: consultForm.followUpInstructions,
-        nextQueueRoute: orderFlags.lab ? "LAB" : orderFlags.radiology ? "RADIOLOGY" : "COMPLETED",
+        disposition: consultForm.disposition || "Discharge home",
+        nextQueueRoute: orderFlags.lab ? "LAB" : orderFlags.radiology ? "RADIOLOGY" : consultForm.disposition === "Admit to Inpatient" ? "INPATIENT" : "COMPLETED",
       });
       setNotice("Consultation completed. Orders and follow-up request were routed.");
       setModal(null);
@@ -1162,14 +1173,22 @@ export function OpdDashboardView() {
             {/* Consultation Workbench Modal */}
             {modal === "consultation" && (
               <div className="module-form-body opd-consult-workbench">
-                <aside className="pv-section">
-                  <h4 className="text-sm font-bold">Patient Context</h4>
-                  <p className="pv-subtitle">
-                    Vitals: SpO2 {activeToken?.spo2 || "—"} · Priority {activeToken?.priority || "—"}
-                  </p>
-                  <p className="pv-subtitle">
-                    Allergies, current meds, previous visits, and triage history load here from the patient record.
-                  </p>
+                <aside className="pv-section" style={{ minWidth: "260px", background: "#f8fafc", padding: "16px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
+                  <h4 className="text-sm font-bold" style={{ color: "#0f172a", marginBottom: "8px" }}>Patient Clinical Context</h4>
+                  <div style={{ fontSize: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <p><strong>Name:</strong> {patientContext ? `${patientContext.firstName || ""} ${patientContext.lastName || ""}` : (activeToken?.patientName || "Patient")}</p>
+                    <p><strong>MRN:</strong> {patientContext?.patientCode || activeToken?.mrn || "—"}</p>
+                    <p><strong>Age/Gender:</strong> {patientContext?.gender || "—"} · DOB: {patientContext?.dateOfBirth ? new Date(patientContext.dateOfBirth).toLocaleDateString() : "—"}</p>
+                    <p style={{ color: "#b91c1c" }}><strong>Allergies:</strong> {patientContext?.allergies || "No known allergies documented"}</p>
+                    <p><strong>Blood Group:</strong> {patientContext?.bloodGroup || "—"}</p>
+                    <div style={{ borderTop: "1px solid #cbd5e1", paddingTop: "6px", marginTop: "4px" }}>
+                      <strong>Triage Vitals:</strong>
+                      <p>BP: {activeToken?.bloodPressure || triageForm.blood_pressure || "—"}</p>
+                      <p>Pulse: {activeToken?.pulse || triageForm.pulse_bpm || "—"} bpm · SpO2: {activeToken?.spo2 || triageForm.spo2 || "—"}%</p>
+                      <p>Temp: {triageForm.temperature_c || "—"} °C · Pain: {triageForm.pain_score || "—"}/10</p>
+                      <p>Priority: <span style={{ fontWeight: 700, color: activeToken?.priorityColor || "#16a34a" }}>{activeToken?.priority || "NORMAL"}</span></p>
+                    </div>
+                  </div>
                 </aside>
                 <section className="pv-section">
                   {(
@@ -1199,6 +1218,26 @@ export function OpdDashboardView() {
                       />
                     </label>
                   ))}
+                  <label className="module-form-field is-wide" style={{ borderTop: "2px solid #e2e8f0", paddingTop: "14px", marginTop: "14px" }}>
+                    <span className="opd-consult-label" style={{ fontWeight: 700, color: "#1e3a8a", fontSize: "14px" }}>Encounter Disposition (Mandatory)</span>
+                    <small className="opd-consult-hint">Document final ambulatory outcome before closing encounter.</small>
+                    <select
+                      className="module-form-input"
+                      value={consultForm.disposition || "Discharge home"}
+                      onChange={(e) => setConsultForm((p) => ({ ...p, disposition: e.target.value }))}
+                      required
+                      style={{ padding: "8px 12px", borderRadius: "6px", border: "1px solid #94a3b8", fontWeight: 600 }}
+                    >
+                      <option value="Discharge home">Discharge home (Complete visit)</option>
+                      <option value="Follow-up in OPD">Follow-up in OPD clinic</option>
+                      <option value="Refer internally">Refer internally to Specialist</option>
+                      <option value="Refer externally">Refer externally to another hospital</option>
+                      <option value="Admit to Inpatient">Admit to Inpatient (IPD admission request)</option>
+                      <option value="Emergency escalation">Emergency escalation (Transfer to ER)</option>
+                      <option value="Await investigation">Await investigation results</option>
+                      <option value="Procedure required">Procedure required</option>
+                    </select>
+                  </label>
                   {icdSuggestions.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {icdSuggestions.map((item) => (

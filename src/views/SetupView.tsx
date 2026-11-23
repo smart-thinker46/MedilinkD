@@ -14,6 +14,8 @@ import {
   UserRoundPlus,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { LoadingSpinner } from "../components/loading/LoadingSpinner";
+import { useLoadingContext } from "../components/loading/LoadingContext";
 
 type LandingTheme = "enterprise" | "clinical" | "luxury";
 type FieldType = "text" | "email" | "tel" | "number" | "password" | "select" | "textarea" | "file" | "checkboxes";
@@ -130,6 +132,7 @@ const setupSteps: Step[] = [
 
 export default function SetupView() {
   const router = useRouter();
+  const { show: showLoader, hide: hideLoader } = useLoadingContext();
   const [landingTheme, setLandingTheme] = useState<LandingTheme>("clinical");
   const [activeStep, setActiveStep] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
@@ -267,6 +270,7 @@ export default function SetupView() {
     }
 
     setSubmitting(true);
+    showLoader("setup");
     try {
       const formData = new FormData();
       Object.entries(values).forEach(([key, value]) => formData.append(key, value));
@@ -299,6 +303,7 @@ export default function SetupView() {
       );
     } finally {
       setSubmitting(false);
+      hideLoader("setup");
     }
   };
 
@@ -373,7 +378,7 @@ export default function SetupView() {
             <div className="setup-field-grid">{step.fields.map(renderField)}</div>
             {error ? <div className="auth-error" role="alert">{error}</div> : null}
 
-            <div className="setup-actions"><button type="button" className="splash-btn-secondary" onClick={() => setActiveStep((value) => Math.max(0, value - 1))} disabled={activeStep === 0 || submitting}><ChevronLeft size={17} />Back</button><button type="submit" className="splash-btn-primary" disabled={submitting}>{submitting ? "Saving Setup..." : activeStep === setupSteps.length - 1 ? "Finish Setup" : "Continue"}<ChevronRight size={17} /></button></div>
+            <div className="setup-actions"><button type="button" className="splash-btn-secondary" onClick={() => setActiveStep((value) => Math.max(0, value - 1))} disabled={activeStep === 0 || submitting}><ChevronLeft size={17} />Back</button><button type="submit" className="splash-btn-primary" disabled={submitting}>{submitting ? (<> <LoadingSpinner size="sm" variant="white" /> Saving Setup...</>) : activeStep === setupSteps.length - 1 ? "Finish Setup" : "Continue"}<ChevronRight size={17} /></button></div>
           </form>
         </div>
       </main>

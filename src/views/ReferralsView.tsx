@@ -506,6 +506,7 @@ function ReferralModal({ title, tone, onClose, children }: { title: string; tone
       <section className={`referrals-modal ${tone}`}>
         <header>
           <div><span>Referral Management</span><h2>{title}</h2></div>
+          <div className="referrals-rail-steps" aria-hidden="true"><div className="referrals-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="referrals-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="referrals-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
           <button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </header>
         {children}
@@ -513,4 +514,3 @@ function ReferralModal({ title, tone, onClose, children }: { title: string; tone
     </div>
   );
 }
-

@@ -1,7 +1,7 @@
 // Ported from Medilink-Frontend/src/app/settings/page.tsx for desktop parity with enhanced dark mode, password reset, and session management.
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Bell, KeyRound, RefreshCw, Settings, Shield, UserCircle, X } from "lucide-react";
-import { useRouter, useSearchParams } from "../lib/navigation";
+import { useRouter, useSearchParams, HMIS_HISTORY_BACK_EVENT } from "../lib/navigation";
 import { api } from "../lib/api";
 import { useAppStore } from "../store/appStore";
 
@@ -308,7 +308,17 @@ export default function AccountSettingsView() {
           <h1>Settings</h1>
           <p>Manage your HMIS account, preferences, security, and active sessions.</p>
         </div>
-        <button type="button" className="settings-close" onClick={() => router.back()} aria-label="Close settings">
+        <button
+          type="button"
+          className="settings-close"
+          onClick={() => {
+            // Exit the settings screen entirely. `router.back()` would only
+            // walk the in-page section history (?section=...) in the desktop
+            // navigation shim, so dispatch the shell-level back event instead.
+            window.dispatchEvent(new CustomEvent(HMIS_HISTORY_BACK_EVENT));
+          }}
+          aria-label="Close settings"
+        >
           <X size={18} />
         </button>
       </header>

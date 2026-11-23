@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { LoadingSpinner } from "../components/loading/LoadingSpinner";
 
 const unwrapRows = (value: any) => {
   const data = value?.data ?? value;
@@ -112,6 +113,11 @@ export default function IcuView() {
   const [infusionForm, setInfusionForm] = useState({ medication: "", infusionType: "VASOPRESSOR", rate: "0", unit: "ml/hr", doseChangeReason: "", pumpType: "", notes: "" });
   const [noteForm, setNoteForm] = useState({ progressNote: "", labSummary: "", organReview: "", medicationChanges: "", nutritionPlan: "", codeStatus: "FULL_CODE" });
   const [dispositionForm, setDispositionForm] = useState({ outcome: "WARD", conditionAtDischarge: "", finalDiagnosis: "", transferDestination: "", notes: "" });
+  const [fluidForm, setFluidForm] = useState({ hourInterval: "12:00 - 13:00", intakeOralNgMl: "0", intakeIvMl: "100", intakeBloodProductsMl: "0", intakeInfusionsMl: "20", outputUrineMl: "60", outputDrainsMl: "0", outputNgAspirateMl: "0", outputStoolMl: "0", outputDialysisMl: "0", insensibleLossMl: "30", notes: "" });
+  const [procForm, setProcForm] = useState({ procedureType: "CENTRAL_LINE", operatorName: "", supervisorName: "", indication: "", anatomicalSite: "Right Internal Jugular", ultrasoundGuidance: true, sterileChecklistVerified: true, attempts: "1", complications: "NONE", verificationNotes: "", notes: "" });
+  const [deviceForm, setDeviceForm] = useState({ deviceType: "CVC", anatomicalSite: "Right Internal Jugular", insertedBy: "", insertionDate: todayValue(), bundleCompliance: true, dressingStatus: "CLEAN_INTACT", notes: "" });
+  const [resuscForm, setResuscForm] = useState({ cprStartTime: `${todayValue()}T${nowTime()}:00`, cprEndTime: `${todayValue()}T${nowTime()}:00`, durationMinutes: "12", initialRhythm: "VF", shocksDeliveredCount: "2", adrenalineRoundsCount: "2", amiodaroneGiven: true, airwaySecuredType: "ETT", reversibleCausesConsidered: "4Hs and 4Ts reviewed", outcome: "ROSC_ACHIEVED", postRoscPupils: "EQUAL_REACTIVE", teamLeaderName: "", notes: "" });
+  const [devices, setDevices] = useState<any[]>([]);
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -199,6 +205,9 @@ export default function IcuView() {
       setTimeline([]);
       setToast(apiErrorMessage(error, "ICU timeline could not be loaded."));
     });
+    api.get("/icu/invasive-devices", { params: { icuAdmissionId: selectedId } }).then((res) => {
+      setDevices(Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : []);
+    }).catch(() => setDevices([]));
   }, [selectedId]);
 
   const filtered = useMemo(() => {
@@ -326,6 +335,46 @@ export default function IcuView() {
       .finally(() => setSaving(""));
   };
 
+  const saveFluidBalance = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("fluid");
+    api.post("/icu/fluid-balance", { icuAdmissionId: selectedId, recordedAt: new Date().toISOString(), ...Object.fromEntries(Object.entries(fluidForm).map(([k, v]) => [k, typeof v === "string" && k !== "hourInterval" && k !== "notes" ? Number(v) : v])) })
+      .then((res: any) => closeAfter(`Fluid balance recorded. Net balance: ${res.data?.netBalanceMl ?? ""}ml. ${res.data?.status === "POSITIVE_FLUID_OVERLOAD_RISK" ? "⚠ Positive balance — fluid overload risk." : res.data?.status === "NEGATIVE_DEFICIT_RISK" ? "⚠ Negative balance — deficit risk." : "Balance within normal range."}`))
+      .catch((error: any) => setToast(error?.response?.data?.message || "Fluid balance record failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveProcedure = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("procedure");
+    api.post("/icu/procedures", { icuAdmissionId: selectedId, performedAt: new Date().toISOString(), ...procForm, attempts: Number(procForm.attempts) })
+      .then((res: any) => closeAfter(res.data?.safetyFlag ? "Procedure recorded — safety flag raised. Review complications." : "Bedside procedure documented with sterile checklist."))
+      .catch((error: any) => setToast(error?.response?.data?.message || "Procedure record failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveDevice = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("device");
+    api.post("/icu/invasive-devices", { icuAdmissionId: selectedId, ...deviceForm })
+      .then(() => closeAfter("Invasive device registered with bundle compliance tracking."))
+      .catch((error: any) => setToast(error?.response?.data?.message || "Device registration failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveResuscitation = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("resuscitation");
+    api.post("/icu/resuscitation", { icuAdmissionId: selectedId, ...resuscForm, shocksDeliveredCount: Number(resuscForm.shocksDeliveredCount), adrenalineRoundsCount: Number(resuscForm.adrenalineRoundsCount), durationMinutes: Number(resuscForm.durationMinutes) })
+      .then((res: any) => closeAfter(`CPR event documented. Outcome: ${res.data?.outcome || resuscForm.outcome}.`))
+      .catch((error: any) => setToast(error?.response?.data?.message || "Resuscitation record failed."))
+      .finally(() => setSaving(""));
+  };
+
   const modalTitle: Record<string, string> = {
     admission: "ICU Admission",
     score: "APACHE II / SOFA Score",
@@ -336,6 +385,10 @@ export default function IcuView() {
     infusion: "Infusion / Sedation",
     note: "Progress Note",
     disposition: "Disposition",
+    fluid: "Fluid Balance (Hourly)",
+    procedure: "Bedside Procedure Record",
+    device: "Invasive Device Registry",
+    resuscitation: "Resuscitation / CPR Event",
   };
 
   return (
@@ -399,7 +452,7 @@ export default function IcuView() {
                   <td><span className={`icu-status ${statusClass(row.status)}`}>{row.status || "ACTIVE"}</span></td>
                   <td>{fmt(row.admittedAt || row.createdAt)}</td>
                 </tr>)}
-                {!filtered.length ? <tr><td colSpan={6} className="pv-empty">{loading ? "Loading ICU admissions..." : "No ICU admissions match this filter."}</td></tr> : null}
+                {!filtered.length ? <tr><td colSpan={6} className="pv-empty">{loading ? <><LoadingSpinner size="md" /> Loading ICU admissions…</> : "No ICU admissions match this filter."}</td></tr> : null}
               </tbody>
             </table>
           </div>
@@ -419,11 +472,17 @@ export default function IcuView() {
             <button onClick={() => requireSelected() && setModal("infusion")} type="button"><Activity size={16} /> Infusion</button>
             <button onClick={() => requireSelected() && setModal("note")} type="button"><FileText size={16} /> Note</button>
             <button onClick={() => requireSelected() && setModal("disposition")} type="button"><Stethoscope size={16} /> Disposition</button>
+            <button onClick={() => requireSelected() && setModal("fluid")} type="button"><Activity size={16} /> Fluid Balance</button>
+            <button onClick={() => requireSelected() && setModal("procedure")} type="button"><Plus size={16} /> Procedure</button>
+            <button onClick={() => requireSelected() && setModal("device")} type="button"><HeartPulse size={16} /> Inv. Device</button>
+            <button onClick={() => requireSelected() && setModal("resuscitation")} type="button"><AlertTriangle size={16} /> CPR / Resus</button>
           </div>
           <div className="icu-safety-strip">
             <div><span>SAT/SBT Due</span><strong>{(dashboard?.satSbtDue || []).some((row: any) => row.icuAdmissionId === selectedId) ? "YES" : "NO"}</strong></div>
             <div><span>CAM Due</span><strong>{(dashboard?.camIcuDue || []).some((row: any) => row.icuAdmissionId === selectedId) ? "YES" : "NO"}</strong></div>
             <div><span>Alerts</span><strong>{(dashboard?.recentAlerts || []).filter((row: any) => row.icuAdmissionId === selectedId).length}</strong></div>
+            <div><span>Devices</span><strong>{devices.filter((d) => d.icuAdmissionId === selectedId || !d.icuAdmissionId).length}</strong></div>
+            <div><span>Device &gt;72h</span><strong style={{ color: devices.some((d) => (d.daysInPlace || 0) >= 3) ? "#dc2626" : "inherit" }}>{devices.some((d) => (d.daysInPlace || 0) >= 3) ? "REVIEW" : "OK"}</strong></div>
           </div>
           <div className="icu-timeline">
             <h3><Activity size={16} /> ICU Timeline</h3>
@@ -441,7 +500,7 @@ export default function IcuView() {
       {modal ? (
         <div className="module-form-overlay" role="dialog" aria-modal="true">
           <div className="module-form-panel icu-modal">
-            <div className="module-form-header"><div className="module-form-icon"><HeartPulse size={20} /></div><div><p className="module-form-kicker">ICU</p><h3 className="module-form-title">{modalTitle[modal]}</h3></div><button type="button" className="module-form-close" onClick={() => setModal("")}><X size={18} /></button></div>
+            <div className="module-form-header"><div className="module-form-icon"><HeartPulse size={20} /></div><div><p className="module-form-kicker">ICU</p><h3 className="module-form-title">{modalTitle[modal]}</h3></div><div className="icu-rail-steps" aria-hidden="true"><div className="icu-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="icu-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="icu-rail-banner"><small>ACTIVE ACTION</small><b>{modalTitle[modal]}</b><span>In progress</span></div><button type="button" className="module-form-close" onClick={() => setModal("")}><X size={18} /></button></div>
 
             {modal === "admission" ? <form className="module-form-body icu-form-grid" onSubmit={saveAdmission}>
               <label><span>Patient</span><select required value={admissionForm.patientId} onChange={(e) => setAdmissionForm({ ...admissionForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((row) => <option key={row.id} value={row.id}>{patientName(row)} {row.patientCode ? `(${row.patientCode})` : ""}</option>)}</select></label>
@@ -526,10 +585,69 @@ export default function IcuView() {
               <label className="wide"><span>Notes</span><textarea value={dispositionForm.notes} onChange={(e) => setDispositionForm({ ...dispositionForm, notes: e.target.value })} /></label>
               <button className="icu-submit" disabled={Boolean(saving)}><Stethoscope size={16} /> Save Disposition</button>
             </form> : null}
+
+            {modal === "fluid" ? <form className="module-form-body icu-form-grid" onSubmit={saveFluidBalance}>
+              <label><span>Hour interval</span><input required value={fluidForm.hourInterval} onChange={(e) => setFluidForm({ ...fluidForm, hourInterval: e.target.value })} placeholder="e.g. 08:00 - 09:00" /></label>
+              <label><span>Oral / NG intake (ml)</span><input type="number" min="0" value={fluidForm.intakeOralNgMl} onChange={(e) => setFluidForm({ ...fluidForm, intakeOralNgMl: e.target.value })} /></label>
+              <label><span>IV intake (ml)</span><input type="number" min="0" value={fluidForm.intakeIvMl} onChange={(e) => setFluidForm({ ...fluidForm, intakeIvMl: e.target.value })} /></label>
+              <label><span>Blood products (ml)</span><input type="number" min="0" value={fluidForm.intakeBloodProductsMl} onChange={(e) => setFluidForm({ ...fluidForm, intakeBloodProductsMl: e.target.value })} /></label>
+              <label><span>Infusions (ml)</span><input type="number" min="0" value={fluidForm.intakeInfusionsMl} onChange={(e) => setFluidForm({ ...fluidForm, intakeInfusionsMl: e.target.value })} /></label>
+              <label><span>Urine output (ml)</span><input type="number" min="0" value={fluidForm.outputUrineMl} onChange={(e) => setFluidForm({ ...fluidForm, outputUrineMl: e.target.value })} /></label>
+              <label><span>Drain output (ml)</span><input type="number" min="0" value={fluidForm.outputDrainsMl} onChange={(e) => setFluidForm({ ...fluidForm, outputDrainsMl: e.target.value })} /></label>
+              <label><span>NG aspirate (ml)</span><input type="number" min="0" value={fluidForm.outputNgAspirateMl} onChange={(e) => setFluidForm({ ...fluidForm, outputNgAspirateMl: e.target.value })} /></label>
+              <label><span>Stool (ml)</span><input type="number" min="0" value={fluidForm.outputStoolMl} onChange={(e) => setFluidForm({ ...fluidForm, outputStoolMl: e.target.value })} /></label>
+              <label><span>Dialysis output (ml)</span><input type="number" min="0" value={fluidForm.outputDialysisMl} onChange={(e) => setFluidForm({ ...fluidForm, outputDialysisMl: e.target.value })} /></label>
+              <label><span>Insensible loss (ml)</span><input type="number" min="0" value={fluidForm.insensibleLossMl} onChange={(e) => setFluidForm({ ...fluidForm, insensibleLossMl: e.target.value })} /></label>
+              <label className="wide"><span>Notes</span><textarea value={fluidForm.notes} onChange={(e) => setFluidForm({ ...fluidForm, notes: e.target.value })} /></label>
+              <button className="icu-submit" disabled={Boolean(saving)}><Activity size={16} /> Save Fluid Balance</button>
+            </form> : null}
+
+            {modal === "procedure" ? <form className="module-form-body icu-form-grid" onSubmit={saveProcedure}>
+              <label><span>Procedure type</span><select value={procForm.procedureType} onChange={(e) => setProcForm({ ...procForm, procedureType: e.target.value })}><option>CENTRAL_LINE</option><option>ARTERIAL_LINE</option><option>THORACOCENTESIS</option><option>PARACENTESIS</option><option>INTUBATION</option><option>TRACHEOSTOMY</option><option>LUMBAR_PUNCTURE</option><option>PERICARDIOCENTESIS</option><option>OTHER</option></select></label>
+              <label><span>Operator name</span><input required value={procForm.operatorName} onChange={(e) => setProcForm({ ...procForm, operatorName: e.target.value })} /></label>
+              <label><span>Supervisor name</span><input value={procForm.supervisorName} onChange={(e) => setProcForm({ ...procForm, supervisorName: e.target.value })} /></label>
+              <label><span>Anatomical site</span><input value={procForm.anatomicalSite} onChange={(e) => setProcForm({ ...procForm, anatomicalSite: e.target.value })} /></label>
+              <label className="wide"><span>Indication</span><textarea required value={procForm.indication} onChange={(e) => setProcForm({ ...procForm, indication: e.target.value })} /></label>
+              <label><span>Attempts</span><input type="number" min="1" value={procForm.attempts} onChange={(e) => setProcForm({ ...procForm, attempts: e.target.value })} /></label>
+              <label><span>Complications</span><select value={procForm.complications} onChange={(e) => setProcForm({ ...procForm, complications: e.target.value })}><option>NONE</option><option>ARTERIAL_PUNCTURE</option><option>HAEMATOMA</option><option>PNEUMOTHORAX</option><option>INFECTION</option><option>HAEMORRHAGE</option><option>CARDIAC_ARREST</option><option>OTHER</option></select></label>
+              <label className="icu-check"><input type="checkbox" checked={procForm.ultrasoundGuidance} onChange={(e) => setProcForm({ ...procForm, ultrasoundGuidance: e.target.checked })} /> Ultrasound guidance used</label>
+              <label className="icu-check"><input type="checkbox" checked={procForm.sterileChecklistVerified} onChange={(e) => setProcForm({ ...procForm, sterileChecklistVerified: e.target.checked })} /> Sterile checklist verified</label>
+              <label className="wide"><span>Verification notes</span><textarea value={procForm.verificationNotes} onChange={(e) => setProcForm({ ...procForm, verificationNotes: e.target.value })} /></label>
+              <label className="wide"><span>Notes</span><textarea value={procForm.notes} onChange={(e) => setProcForm({ ...procForm, notes: e.target.value })} /></label>
+              <button className="icu-submit" disabled={Boolean(saving)}><Plus size={16} /> Save Procedure Record</button>
+            </form> : null}
+
+            {modal === "device" ? <form className="module-form-body icu-form-grid" onSubmit={saveDevice}>
+              <label><span>Device type</span><select value={deviceForm.deviceType} onChange={(e) => setDeviceForm({ ...deviceForm, deviceType: e.target.value })}><option>CVC</option><option>ARTERIAL_LINE</option><option>URINARY_CATHETER</option><option>PERIPHERAL_IV</option><option>PICC</option><option>DIALYSIS_CATHETER</option><option>CHEST_DRAIN</option><option>ETT</option><option>OTHER</option></select></label>
+              <label><span>Anatomical site</span><input value={deviceForm.anatomicalSite} onChange={(e) => setDeviceForm({ ...deviceForm, anatomicalSite: e.target.value })} /></label>
+              <label><span>Inserted by</span><input required value={deviceForm.insertedBy} onChange={(e) => setDeviceForm({ ...deviceForm, insertedBy: e.target.value })} /></label>
+              <label><span>Insertion date</span><input type="date" value={deviceForm.insertionDate} onChange={(e) => setDeviceForm({ ...deviceForm, insertionDate: e.target.value })} /></label>
+              <label><span>Dressing status</span><select value={deviceForm.dressingStatus} onChange={(e) => setDeviceForm({ ...deviceForm, dressingStatus: e.target.value })}><option>CLEAN_INTACT</option><option>SOILED</option><option>CHANGED</option><option>DUE_FOR_CHANGE</option></select></label>
+              <label className="icu-check"><input type="checkbox" checked={deviceForm.bundleCompliance} onChange={(e) => setDeviceForm({ ...deviceForm, bundleCompliance: e.target.checked })} /> Bundle compliance verified</label>
+              <label className="wide"><span>Notes</span><textarea value={deviceForm.notes} onChange={(e) => setDeviceForm({ ...deviceForm, notes: e.target.value })} /></label>
+              {devices.length > 0 ? <div className="wide" style={{ background: "#f8fafc", borderRadius: 6, padding: "8px 12px", fontSize: 13 }}><strong>Active devices:</strong><ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{devices.slice(0, 5).map((d, i) => <li key={i}>{d.deviceType} — {d.anatomicalSite} ({d.daysInPlace ?? "?"}d){(d.daysInPlace || 0) >= 3 ? " ⚠ Review" : ""}</li>)}</ul></div> : null}
+              <button className="icu-submit" disabled={Boolean(saving)}><HeartPulse size={16} /> Register Device</button>
+            </form> : null}
+
+            {modal === "resuscitation" ? <form className="module-form-body icu-form-grid" onSubmit={saveResuscitation}>
+              <label><span>CPR start time</span><input type="datetime-local" value={resuscForm.cprStartTime} onChange={(e) => setResuscForm({ ...resuscForm, cprStartTime: e.target.value })} /></label>
+              <label><span>CPR end time</span><input type="datetime-local" value={resuscForm.cprEndTime} onChange={(e) => setResuscForm({ ...resuscForm, cprEndTime: e.target.value })} /></label>
+              <label><span>Duration (minutes)</span><input type="number" min="1" value={resuscForm.durationMinutes} onChange={(e) => setResuscForm({ ...resuscForm, durationMinutes: e.target.value })} /></label>
+              <label><span>Initial rhythm</span><select value={resuscForm.initialRhythm} onChange={(e) => setResuscForm({ ...resuscForm, initialRhythm: e.target.value })}><option>VF</option><option>VT</option><option>PEA</option><option>ASYSTOLE</option></select></label>
+              <label><span>Shocks delivered</span><input type="number" min="0" value={resuscForm.shocksDeliveredCount} onChange={(e) => setResuscForm({ ...resuscForm, shocksDeliveredCount: e.target.value })} /></label>
+              <label><span>Adrenaline rounds</span><input type="number" min="0" value={resuscForm.adrenalineRoundsCount} onChange={(e) => setResuscForm({ ...resuscForm, adrenalineRoundsCount: e.target.value })} /></label>
+              <label className="icu-check"><input type="checkbox" checked={resuscForm.amiodaroneGiven} onChange={(e) => setResuscForm({ ...resuscForm, amiodaroneGiven: e.target.checked })} /> Amiodarone given</label>
+              <label><span>Airway secured</span><select value={resuscForm.airwaySecuredType} onChange={(e) => setResuscForm({ ...resuscForm, airwaySecuredType: e.target.value })}><option>ETT</option><option>LMA</option><option>BAGMASK</option><option>NONE</option></select></label>
+              <label><span>Outcome</span><select value={resuscForm.outcome} onChange={(e) => setResuscForm({ ...resuscForm, outcome: e.target.value })}><option>ROSC_ACHIEVED</option><option>DIED</option><option>ONGOING</option><option>TRANSFERRED</option></select></label>
+              {resuscForm.outcome === "ROSC_ACHIEVED" ? <label><span>Post-ROSC pupils</span><select value={resuscForm.postRoscPupils} onChange={(e) => setResuscForm({ ...resuscForm, postRoscPupils: e.target.value })}><option>EQUAL_REACTIVE</option><option>UNEQUAL</option><option>FIXED_DILATED</option><option>PINPOINT</option></select></label> : null}
+              <label><span>Team leader</span><input required value={resuscForm.teamLeaderName} onChange={(e) => setResuscForm({ ...resuscForm, teamLeaderName: e.target.value })} /></label>
+              <label className="wide"><span>Reversible causes considered (4Hs / 4Ts)</span><textarea value={resuscForm.reversibleCausesConsidered} onChange={(e) => setResuscForm({ ...resuscForm, reversibleCausesConsidered: e.target.value })} /></label>
+              <label className="wide"><span>Notes</span><textarea value={resuscForm.notes} onChange={(e) => setResuscForm({ ...resuscForm, notes: e.target.value })} /></label>
+              <button className="icu-submit" disabled={Boolean(saving)}><AlertTriangle size={16} /> Save CPR / Resuscitation Record</button>
+            </form> : null}
           </div>
         </div>
       ) : null}
     </div>
   );
 }
-

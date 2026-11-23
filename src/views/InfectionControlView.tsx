@@ -73,6 +73,11 @@ export default function InfectionControlView() {
   const [antibiogramForm, setAntibiogramForm] = useState({ organism: "E. coli", periodStart: todayValue(), periodEnd: todayValue(), isolateCount: "30", ciprofloxacin: "67", ceftriaxone: "72", meropenem: "94", vancomycin: "0", notes: "" });
   const [outbreakForm, setOutbreakForm] = useState({ organism: "MRSA", syndrome: "MRSA cluster", wardId: "GENERAL", threshold: "3" });
   const [actionForm, setActionForm] = useState({ outbreakId: "", actionType: "Enhanced cleaning", responsiblePerson: "", actionDate: todayValue(), notes: "", closeOutbreak: false });
+  const [cssdForm, setCssdForm] = useState({ trayBarcode: "", trayName: "Major Surgery Set", stage: "PACKAGING", department: "THEATRE", operator: "", cycleNumber: "", notes: "" });
+  const [recallForm, setRecallForm] = useState({ cycleNumber: "", reason: "Biological indicator failed after distribution", urgency: "CRITICAL", affectedTrays: "TRAY-01, TRAY-02" });
+  const [exposureForm, setExposureForm] = useState({ staffName: "", staffRole: "Nurse", department: "Emergency", exposureType: "NEEDLESTICK_INJURY", sourcePatientId: "", sourceHivStatus: "UNKNOWN", pepInitiated: true, notes: "" });
+  const [contactQuery, setContactQuery] = useState({ ward: "GENERAL", organism: "MRSA" });
+  const [contactResults, setContactResults] = useState<any>(null);
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -289,6 +294,43 @@ export default function InfectionControlView() {
       .finally(() => setSaving(""));
   };
 
+  const saveCssdProcessing = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("cssd-processing");
+    api.post("/infection-control/cssd-processing", cssdForm)
+      .then(() => closeAfter(`CSSD Tray ${cssdForm.trayBarcode || "tray"} updated to ${cssdForm.stage}.`))
+      .catch((error) => setToast(error?.response?.data?.message || "CSSD processing could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveRecall = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("recall");
+    api.post("/infection-control/recalls", recallForm)
+      .then(() => closeAfter("CSSD Recall initiated. Affected clinical areas and wards notified."))
+      .catch((error) => setToast(error?.response?.data?.message || "Recall could not be initiated."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveExposure = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("exposure");
+    api.post("/infection-control/exposures", exposureForm)
+      .then(() => closeAfter("Occupational exposure incident logged with post-exposure prophylaxis tracking."))
+      .catch((error) => setToast(error?.response?.data?.message || "Exposure incident could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const runContactTracing = async () => {
+    try {
+      const res = await api.get("/infection-control/contact-tracing", { params: contactQuery });
+      setContactResults(res.data);
+      setToast(`Contact tracing complete: ${res.data?.exposedContactsCount || 0} exposed patient contacts mapped.`);
+    } catch {
+      setToast("Failed to run contact tracing query.");
+    }
+  };
+
   const queueSelectedPatient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!queuePatientId) {
@@ -338,6 +380,10 @@ export default function InfectionControlView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={load}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("cssd")}><Sparkles size={14} /> CSSD Trays</button>
+          <button type="button" className="nursing-secondary-btn text-red-600 border-red-300 hover:bg-red-50" onClick={() => setModal("recall")}><AlertTriangle size={14} /> CSSD Recall</button>
+          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("exposure")}><Biohazard size={14} /> Needlestick Exposure</button>
+          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("contactTracing")}><Hand size={14} /> Contact Tracing</button>
           <button type="button" className="nursing-action-btn" onClick={openHai}><Plus size={15} /> HAI Flag</button>
           <button type="button" className="nursing-action-btn is-blue" onClick={openIsolation}><ShieldAlert size={15} /> Isolation</button>
         </div>
@@ -521,6 +567,44 @@ export default function InfectionControlView() {
         <Check label="Close outbreak" checked={actionForm.closeOutbreak} onChange={(checked) => setActionForm({ ...actionForm, closeOutbreak: checked })} />
         <Field label="Notes" wide><textarea value={actionForm.notes} onChange={(e) => setActionForm({ ...actionForm, notes: e.target.value })} /></Field>
       </div></InfectionModal> : null}
+
+      {modal === "cssd" ? <InfectionModal tone="purple" title="CSSD Tray Processing" subtitle="Tracks instrument decontamination, cleaning, inspection, packaging, and distribution." onSubmit={saveCssdProcessing} onClose={() => setModal("")} saving={saving === "cssd-processing"} saveText="Save Processing Step"><div className="infection-form-grid">
+        <Field label="Tray Barcode"><input required value={cssdForm.trayBarcode} onChange={(e) => setCssdForm({ ...cssdForm, trayBarcode: e.target.value })} placeholder="TRAY-2026-081" /></Field>
+        <Field label="Tray / Set Name"><input value={cssdForm.trayName} onChange={(e) => setCssdForm({ ...cssdForm, trayName: e.target.value })} /></Field>
+        <Field label="CSSD Stage"><select value={cssdForm.stage} onChange={(e) => setCssdForm({ ...cssdForm, stage: e.target.value })}><option>DECONTAMINATION</option><option>CLEANING</option><option>INSPECTION</option><option>ASSEMBLY</option><option>PACKAGING</option><option>STERILE_STORAGE</option><option>ISSUED</option></select></Field>
+        <Field label="Destination Department"><select value={cssdForm.department} onChange={(e) => setCssdForm({ ...cssdForm, department: e.target.value })}><option>THEATRE</option><option>LABOUR_WARD</option><option>SURGICAL_WARD</option><option>DENTAL</option><option>EMERGENCY</option></select></Field>
+        <Field label="Cycle Number"><input value={cssdForm.cycleNumber} onChange={(e) => setCssdForm({ ...cssdForm, cycleNumber: e.target.value })} placeholder="CYCLE-0041" /></Field>
+        <Field label="Notes" wide><textarea value={cssdForm.notes} onChange={(e) => setCssdForm({ ...cssdForm, notes: e.target.value })} placeholder="All instruments checked, sharpness verified..." /></Field>
+      </div></InfectionModal> : null}
+
+      {modal === "recall" ? <InfectionModal tone="danger" title="CSSD Recall Enforcement" subtitle="Instantly alerts clinical areas and enforces quarantine on distributed trays from a failed cycle." onSubmit={saveRecall} onClose={() => setModal("")} saving={saving === "recall"} saveText="Enforce Immediate Recall"><div className="infection-form-grid">
+        <Field label="Compromised Cycle Number"><input required value={recallForm.cycleNumber} onChange={(e) => setRecallForm({ ...recallForm, cycleNumber: e.target.value })} placeholder="e.g. CYCLE-1082" /></Field>
+        <Field label="Urgency"><select value={recallForm.urgency} onChange={(e) => setRecallForm({ ...recallForm, urgency: e.target.value })}><option>CRITICAL</option><option>URGENT</option></select></Field>
+        <Field label="Affected Trays" wide><input required value={recallForm.affectedTrays} onChange={(e) => setRecallForm({ ...recallForm, affectedTrays: e.target.value })} placeholder="TRAY-01, TRAY-02, TRAY-03" /></Field>
+        <Field label="Recall Reason" wide><textarea required value={recallForm.reason} onChange={(e) => setRecallForm({ ...recallForm, reason: e.target.value })} /></Field>
+      </div></InfectionModal> : null}
+
+      {modal === "exposure" ? <InfectionModal tone="warning" title="Occupational Needlestick / Sharps Exposure" subtitle="Logs staff exposure, source patient status, and initiates post-exposure prophylaxis tracking." onSubmit={saveExposure} onClose={() => setModal("")} saving={saving === "exposure"} saveText="Save Exposure Record"><div className="infection-form-grid">
+        <Field label="Staff Member Name"><input required value={exposureForm.staffName} onChange={(e) => setExposureForm({ ...exposureForm, staffName: e.target.value })} /></Field>
+        <Field label="Staff Role"><input value={exposureForm.staffRole} onChange={(e) => setExposureForm({ ...exposureForm, staffRole: e.target.value })} /></Field>
+        <Field label="Department"><input value={exposureForm.department} onChange={(e) => setExposureForm({ ...exposureForm, department: e.target.value })} /></Field>
+        <Field label="Exposure Type"><select value={exposureForm.exposureType} onChange={(e) => setExposureForm({ ...exposureForm, exposureType: e.target.value })}><option value="NEEDLESTICK_INJURY">Needlestick Injury</option><option value="SHARP_INJURY">Sharps / Suture Needle</option><option value="MUCOUS_MEMBRANE_SPLASH">Blood/Body Fluid Splash</option><option value="CUT">Scalpel Cut</option></select></Field>
+        <Field label="Source Patient ID"><input value={exposureForm.sourcePatientId} onChange={(e) => setExposureForm({ ...exposureForm, sourcePatientId: e.target.value })} placeholder="Optional or unknown" /></Field>
+        <Field label="Source HIV Status"><select value={exposureForm.sourceHivStatus} onChange={(e) => setExposureForm({ ...exposureForm, sourceHivStatus: e.target.value })}><option value="UNKNOWN">Unknown</option><option value="NEGATIVE">Negative</option><option value="POSITIVE">Positive</option></select></Field>
+        <Check label="Post-Exposure Prophylaxis (PEP) initiated within 2 hours" checked={exposureForm.pepInitiated} onChange={(checked) => setExposureForm({ ...exposureForm, pepInitiated: checked })} />
+        <Field label="Clinical Notes" wide><textarea value={exposureForm.notes} onChange={(e) => setExposureForm({ ...exposureForm, notes: e.target.value })} /></Field>
+      </div></InfectionModal> : null}
+
+      {modal === "contactTracing" ? <InfectionModal tone="info" title="Ward Contact Tracing & Exposure Generator" subtitle="Reconstructs room and bay sharing to generate contact screening line lists." onSubmit={(e) => { e.preventDefault(); void runContactTracing(); }} onClose={() => setModal("")} saving={false} saveText="Generate Line List"><div className="infection-form-grid">
+        <Field label="Ward / Unit"><input value={contactQuery.ward} onChange={(e) => setContactQuery({ ...contactQuery, ward: e.target.value })} /></Field>
+        <Field label="Alert Organism"><input value={contactQuery.organism} onChange={(e) => setContactQuery({ ...contactQuery, organism: e.target.value })} /></Field>
+        {contactResults && (
+          <div className="wide text-xs bg-muted/40 p-3 rounded border border-border mt-2">
+            <p><strong>Mapped Contacts:</strong> {contactResults.exposedContactsCount} active contacts in {contactResults.ward}</p>
+            <p className="text-muted-foreground mt-1">Recommended: Nasal/axillary screening swab and contact precautions until cleared.</p>
+          </div>
+        )}
+      </div></InfectionModal> : null}
     </div>
   );
 }
@@ -545,6 +629,7 @@ function InfectionModal({ tone = "success", title, subtitle, onClose, onSubmit, 
       <form className={`module-modal infection-modal tone-${tone}${expanded ? " is-expanded" : ""}`} onSubmit={onSubmit} onClick={(event) => event.stopPropagation()}>
         <div className="module-modal-header">
           <div><h3><Biohazard size={18} /> {title}</h3><p>{subtitle}</p></div>
+          <FormRailDetails action={title} />
           <div className="infection-modal-header-tools"><button type="button" className="infection-modal-expand" aria-label={expanded ? `Restore ${title}` : `Expand ${title}`} title={expanded ? "Restore form size" : "Expand form"} onClick={() => setExpanded((current) => !current)}>{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" className="module-modal-close" aria-label={`Close ${title}`} onClick={onClose}><X size={18} /></button></div>
         </div>
         {children}
@@ -557,3 +642,4 @@ function InfectionModal({ tone = "success", title, subtitle, onClose, onSubmit, 
   );
 }
 
+function FormRailDetails({ action }: { action: string }) { return <div className="unified-rail-details tone-purple" aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{action}</b><span>In progress</span></div></div>; }

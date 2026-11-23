@@ -55,7 +55,7 @@ export default function PatientPortalView() {
         api.get("/patient-portal/requests").catch(() => ({ data: [] })),
         api.get("/patient-portal/notifications").catch(() => ({ data: [] })),
         api.get("/patient-portal/appointments").catch(() => ({ data: [] })),
-        api.get("/hr/staff?role=DOCTOR").catch(() => ({ data: [] }))
+        api.get("/staff?role=DOCTOR").catch(() => ({ data: [] }))
       ]);
       setDashboard(dashRes.data || {});
       setAccounts(accRes.data || []);

@@ -6,6 +6,9 @@ export interface Patient {
   nationalId: string;
   name: string;
   phone: string;
+  /** Optional split-name fields used by the registration duplicate check. */
+  firstName?: string;
+  lastName?: string;
   gender: "Male" | "Female";
   age: number;
   queueStatus: "WAITING" | "TRIAGE" | "CONSULTATION" | "LAB" | "PHARMACY" | "BILLING" | "COMPLETED";

@@ -515,7 +515,7 @@ export default function PharmacyView() {
       {workflow ? (
         <div className="module-form-overlay" onClick={() => setWorkflow(null)}>
           <section className="module-form-panel modal-panel pharmacy-workflow-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><Pill size={20} /></div><div><div className="module-form-kicker">Pharmacy workflow</div><h2 className="module-form-title">{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setWorkflow(null)}>×</button></div>
+            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><Pill size={20} /></div><div><div className="module-form-kicker">Pharmacy workflow</div><h2 className="module-form-title">{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2></div></div><WorkflowRail action="Pharmacy workflow" tone="green" /><button type="button" className="modal-close-btn" onClick={() => setWorkflow(null)}>×</button></div>
             <div className="module-form-body">
               {workflow === "waiting" ? <label className="workflow-waiting-date">Check-in date<input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label> : null}
               {workflow === "monitor" ? <div className="lab-workflow-list">{prescriptions.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.medication} · {statusLabel(row)}</span></button>)}{!prescriptions.length ? <p className="pv-empty">No pharmacy patients are currently active.</p> : null}</div> : null}
@@ -639,7 +639,7 @@ export default function PharmacyView() {
           <form className={`module-form-panel modal-panel pharmacy-modal is-${modal}`} onSubmit={formSubmit} onClick={(event) => event.stopPropagation()}>
             <div className="module-form-header">
               <div className="module-form-heading"><div className="module-form-icon"><Pill size={20} /></div><div><div className="module-form-kicker">Pharmacy</div><h2 className="module-form-title">{modalTitle(modal)}</h2></div></div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)}>×</button>
+              <WorkflowRail action={modalTitle(modal)} tone="green" /><button type="button" className="modal-close-btn" onClick={() => setModal(null)}>×</button>
             </div>
             <div className="module-form-body">
               <div className="module-form-grid">
@@ -659,6 +659,8 @@ export default function PharmacyView() {
     </div>
   );
 }
+
+function WorkflowRail({ action, tone }: { action: string; tone: string }) { return <div className={`unified-rail-details tone-${tone}`} aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{action}</b><span>In progress</span></div></div>; }
 
 function modalTitle(modal: PharmacyModal) {
   if (modal === "prescription") return "New Prescription";

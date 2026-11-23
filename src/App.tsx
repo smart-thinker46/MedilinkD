@@ -30,6 +30,8 @@ import { MigrationCenterView } from "./components/MigrationCenterView";
 import { DesktopSidebar } from "./components/layout/DesktopSidebar";
 import { DesktopTopbar } from "./components/layout/DesktopTopbar";
 import { DesktopAppShell } from "./components/layout/DesktopAppShell";
+import { LoadingSpinner } from "./components/loading/LoadingSpinner";
+import { useLoadingContext } from "./components/loading/LoadingContext";
 import { PatientDrawer } from "./components/patients/PatientDrawer";
 import { PatientRegistrationForm } from "./components/patients/PatientRegistrationForm";
 import { OpdDashboardView } from "./views/OpdDashboardView";
@@ -50,6 +52,7 @@ import PharmacyView from "./views/PharmacyView";
 import PharmacyPosView from "./views/PharmacyPosView";
 import WardView from "./views/WardView";
 import IpdView from "./views/IpdView";
+import InpatientWardWorkspaceView from "./views/InpatientWardWorkspaceView";
 import NursingView from "./views/NursingView";
 import BillingView from "./views/BillingView";
 import InsuranceView from "./views/InsuranceView";
@@ -334,6 +337,7 @@ const iconByModuleId: Record<number, string> = {
   62: "shield2",
   63: "support",
   64: "upload",
+  71: "call",
 };
 
 const MODULES = WORKFLOW_MODULES.map((mod) => ({
@@ -1248,6 +1252,7 @@ type HelpAssistantContext = {
 /* ── Patients View ── */
 
 function PatientsView() {
+  const { show: showLoader, hide: hideLoader } = useLoadingContext();
   const createEmptyPatientForm = () => ({
     registrationMode: "STANDARD",
     estimatedAge: "",
@@ -1561,6 +1566,7 @@ function PatientsView() {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
+      showLoader("patients");
       try {
         const backendPatients = await fetchTenantPatients(search.trim() || undefined, facility?.id);
         if (!cancelled) {
@@ -1575,6 +1581,7 @@ function PatientsView() {
       } finally {
         if (!cancelled) {
           setLoading(false);
+          hideLoader("patients");
         }
       }
     };
@@ -3022,6 +3029,7 @@ function PatientsView() {
 }
 
 function AppointmentsView() {
+  const { show: showLoader, hide: hideLoader } = useLoadingContext();
   const { patients, facility } = useAppStore();
   const [appointments, setAppointments] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
@@ -3083,6 +3091,7 @@ function AppointmentsView() {
 
   const loadAppointments = useCallback(async () => {
     setLoading(true);
+    showLoader("appointments");
     try {
       const [response, statsResponse] = await Promise.all([
         apiFetch("/appointments"),
@@ -3101,6 +3110,7 @@ function AppointmentsView() {
       setAppointmentStats({});
     } finally {
       setLoading(false);
+      hideLoader("appointments");
     }
   }, []);
 
@@ -5534,7 +5544,7 @@ function HospitalLoginScreen({
             <code>{mfaSecret}</code>
             {mfaUrl ? <a href={mfaUrl}>Open authenticator setup link</a> : null}
             <button type="button" className="splash-btn-secondary" onClick={confirmMfa} disabled={submittingMfa}>
-              Confirm MFA Code
+              {submittingMfa ? <LoadingSpinner size="sm" variant="white" /> : "Confirm MFA Code"}
             </button>
           </div>
         ) : null}
@@ -5547,7 +5557,7 @@ function HospitalLoginScreen({
             Set up MFA
           </button>
           <button type="submit" className="splash-btn-primary" disabled={loading}>
-            {loading ? "Logging in..." : "Login"}
+            {loading ? <LoadingSpinner size="sm" variant="white" /> : "Login"}
           </button>
         </div>
       </form>
@@ -5704,7 +5714,7 @@ function StaffLoginScreen({
             <code>{mfaSecret}</code>
             {mfaUrl ? <a href={mfaUrl}>Open authenticator setup link</a> : null}
             <button type="button" className="splash-btn-secondary" onClick={confirmMfa} disabled={submittingMfa}>
-              Confirm MFA Code
+              {submittingMfa ? <LoadingSpinner size="sm" variant="white" /> : "Confirm MFA Code"}
             </button>
           </div>
         ) : null}
@@ -5717,7 +5727,7 @@ function StaffLoginScreen({
             Set up MFA
           </button>
           <button type="submit" className="splash-btn-primary" disabled={loading}>
-            {loading ? "Logging in..." : "Login"}
+            {loading ? <LoadingSpinner size="sm" variant="white" /> : "Login"}
           </button>
         </div>
       </form>
@@ -5779,7 +5789,13 @@ function LicenseActivationScreen({
             Back
           </button>
           <button type="submit" className="splash-btn-primary" disabled={loading}>
-            {loading ? "Verifying..." : "Verify License"}
+            {loading ? (
+              <>
+                <LoadingSpinner size="sm" variant="white" /> Verifying...
+              </>
+            ) : (
+              "Verify License"
+            )}
           </button>
         </div>
         <div className="auth-link-row">
@@ -6238,6 +6254,7 @@ function SubscriptionPlansView() {
 }
 
 function SuperAdminDashboardView() {
+  const { show: showLoader, hide: hideLoader } = useLoadingContext();
   type FacilityStatus = "ACTIVE" | "PENDING" | "SUSPENDED" | "INACTIVE";
   type SubscriptionPlan = "FREE" | "PREMIUM_DAILY" | "PREMIUM_MONTHLY" | "PREMIUM_YEARLY";
   type SupportStatus = "OPEN" | "PENDING" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
@@ -6427,6 +6444,7 @@ function SuperAdminDashboardView() {
 
   const loadDashboard = async () => {
     setLoading(true);
+    showLoader("dashboard");
     setError("");
     try {
       const [overviewData, supportData, pricingData] = await Promise.all([
@@ -6492,6 +6510,7 @@ function SuperAdminDashboardView() {
       setError(String(err?.message || "Failed to load super admin dashboard"));
     } finally {
       setLoading(false);
+      hideLoader("dashboard");
     }
   };
 
@@ -8031,6 +8050,7 @@ export default function App() {
     activeModuleCategory,
     setActiveModuleCategory,
   } = useAppStore();
+  const { show: showLoader, hide: hideLoader } = useLoadingContext();
   const [authScreen, setAuthScreen] = useState<AuthScreen>("splash");
   const [authError, setAuthError] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
@@ -8119,6 +8139,13 @@ export default function App() {
     return Number.isFinite(stored) && stored >= 5 ? stored : 10;
   });
   const [helpWidgetOpen, setHelpWidgetOpen] = useState(false);
+  // Statistic card detail — opened when any module statistic card is clicked.
+  const [statCardDetail, setStatCardDetail] = useState<{
+    label: string;
+    value: string;
+    note: string;
+    rows: string[];
+  } | null>(null);
   const [helpInput, setHelpInput] = useState("");
   const [helpTyping, setHelpTyping] = useState(false);
   const [helpMessages, setHelpMessages] = useState<HelpChatMessage[]>([
@@ -8289,6 +8316,84 @@ export default function App() {
       window.removeEventListener("hmis:preferences-changed", syncThemeAndMode);
       media?.removeEventListener?.("change", syncThemeAndMode);
     };
+  }, []);
+
+  // Collapse/close the native date-picker calendar as soon as a date is
+  // chosen. Chromium keeps its calendar popup open after a selection;
+  // blurring the input on change dismisses it across every form (including
+  // the hidden date inputs behind the Patient Registration hybrid field).
+  useEffect(() => {
+    const handleDateChange = (event: Event) => {
+      const target = event.target as HTMLInputElement | null;
+      if (!target || target.tagName !== "INPUT" || target.type !== "date") return;
+      if (!target.value) return;
+      window.setTimeout(() => {
+        if (document.activeElement === target) target.blur();
+      }, 0);
+    };
+    document.addEventListener("change", handleDateChange, true);
+    return () => document.removeEventListener("change", handleDateChange, true);
+  }, []);
+
+  // Open a detail panel for module statistic cards. Cards that already carry
+  // their own behaviour (is-clickable / table-scroll) are left alone; every
+  // other card (hand-coded <article>/<div>) becomes clickable here and shows
+  // the number it represents plus the related records from the nearest table.
+  useEffect(() => {
+    const handleCardClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      let card = target.closest<HTMLElement>(".pv-stat-card, .stat-card, [class*='stat-card']");
+      if (!card) {
+        // Hand-coded cards are bare <article>/<div> directly inside a
+        // "*stats" container — walk up to that direct child.
+        let el: HTMLElement | null = target;
+        while (el && el !== document.body) {
+          const parent: HTMLElement | null = el.parentElement;
+          if (parent && /stat/i.test(parent.className || "") && parent.querySelector("strong, .pv-stat-value")) {
+            card = el;
+            break;
+          }
+          el = parent;
+        }
+      }
+      if (!card) return;
+      if (card.classList.contains("is-clickable") || card.dataset.statHandled === "1") return;
+      // Ignore clicks on an actionable child (link/button) inside the card.
+      if ((event.target as HTMLElement).closest("a, button:not(.pv-stat-card)")) return;
+
+      const label =
+        card.querySelector(".pv-stat-label, [class*='-label']")?.textContent?.trim() ||
+        card.getAttribute("aria-label") ||
+        card.querySelector("span, small, p")?.textContent?.trim() ||
+        (card.textContent || "").trim().split("\n")[0] ||
+        "Statistic";
+      const value =
+        card.querySelector(".pv-stat-value, [class*='-value'], strong")?.textContent?.trim() ||
+        card.textContent?.trim() ||
+        "—";
+      const note = card.querySelector(".pv-stat-note")?.textContent?.trim() || "";
+
+      // Gather a few related rows from the closest table on the page.
+      const scope = card.closest(".pv-stats")?.parentElement || document;
+      const table = scope.querySelector("table, .pv-table");
+      const rows = table
+        ? Array.from(table.querySelectorAll("tbody tr"))
+            .slice(0, 8)
+            .map((tr) =>
+              Array.from(tr.querySelectorAll("th,td"))
+                .map((cell) => (cell.textContent || "").trim())
+                .filter(Boolean)
+                .slice(0, 4)
+                .join(" · "),
+            )
+            .filter(Boolean)
+        : [];
+
+      setStatCardDetail({ label, value, note, rows });
+    };
+    document.addEventListener("click", handleCardClick, true);
+    return () => document.removeEventListener("click", handleCardClick, true);
   }, []);
 
   useEffect(() => {
@@ -8478,6 +8583,19 @@ export default function App() {
         if (storedCode) {
           setStoredFacilityCode(storedCode);
           setLicenseFacilityCode(storedCode);
+        }
+        // Fast path: if a license was already activated locally, show the
+        // application immediately and validate the license in the background
+        // instead of blocking the splash screen on a network round-trip.
+        const cachedLicense =
+          localStorage.getItem("hmis_license_active") === "true" ||
+          Boolean(localStorage.getItem(ACCOUNT_STORAGE_KEY));
+        if (cachedLicense) {
+          setAuthScreen("app");
+          void ensureLicenseActive(storedCode).then((ok) => {
+            if (!ok) setAuthScreen("license");
+          });
+          return;
         }
         const ok = await ensureLicenseActive(storedCode);
         setAuthScreen(ok ? "app" : "license");
@@ -8841,6 +8959,7 @@ export default function App() {
       return;
     }
     setLicenseLoading(true);
+    showLoader("license");
     try {
       const currentFacilityCode = normalizeFacilityCode(licenseFacilityCode);
       const response = (await activateLicense({
@@ -8869,6 +8988,7 @@ export default function App() {
       );
     } finally {
       setLicenseLoading(false);
+      hideLoader("license");
     }
   };
 
@@ -9001,6 +9121,7 @@ export default function App() {
     }
 
     setAuthLoading(true);
+    showLoader("auth");
     try {
       const loginResponse = (await loginHospitalAdmin({
         email: loginEmail.trim(),
@@ -9147,12 +9268,14 @@ export default function App() {
       }
     } finally {
       setAuthLoading(false);
+      hideLoader("auth");
     }
   };
 
   const handleStaffLogin = async (e: React.FormEvent, otp?: string) => {
     e.preventDefault();
     setAuthLoading(true);
+    showLoader("auth");
     try {
       const loginResponse = (await loginStaff({
         email: loginEmail.trim(),
@@ -9282,6 +9405,7 @@ export default function App() {
       setAuthError(String(error?.message || "Unable to login as staff."));
     } finally {
       setAuthLoading(false);
+      hideLoader("auth");
     }
   };
 
@@ -9599,6 +9723,15 @@ export default function App() {
             ? activeNav
             : null);
 
+        // Path views without a parent module (e.g. /settings, /apps) must still
+        // render — otherwise the settings gear/menu items lead to a blank screen.
+        if (activePathView && !targetModuleId) {
+          const PathView = getPathView(activePathView);
+          if (PathView) {
+            return <PathView />;
+          }
+        }
+
         if (!targetModuleId) {
           return null;
         }
@@ -9612,16 +9745,17 @@ export default function App() {
           return <PatientsView />;
         }
 
+        // Inpatient ward workspace drill-down (mirrors Frontend /ipd/[id])
+        if (activePathView === "/ipd/ward-workspace" && targetModuleId === 2) {
+          return <InpatientWardWorkspaceView />;
+        }
+
         if (targetModuleId === 64) {
           return roleKey === "hospital_admin" || roleKey === "super_admin" ? (
             <MigrationCenterView />
           ) : (
             <div className="p-4">Migration Center is available for Hospital Admin only.</div>
           );
-        }
-
-        if (targetModuleId === 12) {
-          return <AccountSettingsView />;
         }
 
         // Authoritative screen from registry (Nursing, Nursing Admin, EHR, Lab, Radiology, etc.)
@@ -9732,6 +9866,37 @@ export default function App() {
           {renderMain()}
         </DesktopAppShell>
       </div>
+      {statCardDetail && (
+        <div className="stat-detail-overlay" onClick={() => setStatCardDetail(null)}>
+          <section
+            className="stat-detail-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${statCardDetail.label} details`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="stat-detail-head">
+              <div>
+                <span className="stat-detail-kicker">Statistic detail</span>
+                <h2>{statCardDetail.label}</h2>
+              </div>
+              <button type="button" className="stat-detail-close" onClick={() => setStatCardDetail(null)} aria-label="Close statistic detail">×</button>
+            </header>
+            <div className="stat-detail-body">
+              <div className="stat-detail-value">{statCardDetail.value}</div>
+              {statCardDetail.note ? <p className="stat-detail-note">{statCardDetail.note}</p> : null}
+              <h3 className="stat-detail-subtitle">Related records</h3>
+              {statCardDetail.rows.length > 0 ? (
+                <ul className="stat-detail-rows">
+                  {statCardDetail.rows.map((row, i) => <li key={i}>{row}</li>)}
+                </ul>
+              ) : (
+                <p className="stat-detail-empty">No related records are currently loaded for this statistic.</p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
       {helpWidgetOpen && (
         <div className="help-widget-overlay" onClick={() => setHelpWidgetOpen(false)}>
           <div className="help-widget-panel" onClick={(e) => e.stopPropagation()}>

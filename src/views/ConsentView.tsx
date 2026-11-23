@@ -3,11 +3,13 @@ import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   ClipboardSignature,
+  Download,
   FileClock,
   FileText,
   History,
   Maximize2,
   Minimize2,
+  Printer,
   RefreshCw,
   Scale,
   Search,
@@ -533,7 +535,7 @@ export default function ConsentView() {
             <div className="consent-panel-title"><h2>Digital Consent Form Library</h2><button className="consent-expand-btn" type="button" aria-label={expandedTable === "templates" ? "Collapse consent template table" : "Expand consent template table"} onClick={() => setExpandedTable((current) => current === "templates" ? null : "templates")}>{expandedTable === "templates" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></div>
             <div className="consent-table-wrap">
               <table className="consent-table">
-                <thead><tr><th>Template</th><th>Type</th><th>Version</th><th>Language</th><th>Status</th><th>Effective</th></tr></thead>
+                <thead><tr><th>Template</th><th>Type</th><th>Version</th><th>Language</th><th>Status</th><th>Effective</th><th>Action</th></tr></thead>
                 <tbody>
                   {filteredTemplates.length ? filteredTemplates.map((row) => (
                     <tr key={row.id} className={`${selectedTemplateId === row.id ? "is-selected " : ""}consent-clickable-row`} onClick={() => { setSelectedTemplateId(row.id); openDocument(row); }}>
@@ -543,8 +545,22 @@ export default function ConsentView() {
                       <td>{row.language}</td>
                       <td><span className="consent-pill">{row.isCurrent ? "CURRENT" : "ARCHIVED"}</span></td>
                       <td>{fmtDate(row.effectiveFrom)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="consent-row-action-btn"
+                          title="Open, View, Print or Save as PDF"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedTemplateId(row.id);
+                            openDocument(row);
+                          }}
+                        >
+                          <FileText size={13} /> Open Form
+                        </button>
+                      </td>
                     </tr>
-                  )) : <tr><td className="consent-empty" colSpan={6}>No consent templates found.</td></tr>}
+                  )) : <tr><td className="consent-empty" colSpan={7}>No consent templates found.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -554,7 +570,7 @@ export default function ConsentView() {
             <div className="consent-panel-title"><h2>Completed Consent Records</h2><button className="consent-expand-btn" type="button" aria-label={expandedTable === "records" ? "Collapse consent records table" : "Expand consent records table"} onClick={() => setExpandedTable((current) => current === "records" ? null : "records")}>{expandedTable === "records" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></div>
             <div className="consent-table-wrap">
               <table className="consent-table">
-                <thead><tr><th>Patient</th><th>Consent</th><th>Version</th><th>Given By</th><th>Witness</th><th>Status</th><th>Time</th></tr></thead>
+                <thead><tr><th>Patient</th><th>Consent</th><th>Version</th><th>Given By</th><th>Witness</th><th>Status</th><th>Time</th><th>Action</th></tr></thead>
                 <tbody>
                   {filteredRecords.length ? filteredRecords.slice(0, 12).map((row) => (
                     <tr key={row.id} className={`${selectedRecordId === row.id ? "is-selected " : ""}consent-clickable-row`} onClick={() => { setSelectedRecordId(row.id); openDocument(row); }}>
@@ -565,8 +581,22 @@ export default function ConsentView() {
                       <td>{row.witnessName || "-"}</td>
                       <td><span className="consent-pill">{row.consented ? (row.withdrawnAt ? "WITHDRAWN" : "ACTIVE") : "REFUSED"}</span></td>
                       <td>{fmtDate(row.consentedAt)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="consent-row-action-btn"
+                          title="Open, View, Print or Save as PDF"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedRecordId(row.id);
+                            openDocument(row);
+                          }}
+                        >
+                          <FileText size={13} /> View Record
+                        </button>
+                      </td>
                     </tr>
-                  )) : <tr><td className="consent-empty" colSpan={7}>No completed consents recorded yet.</td></tr>}
+                  )) : <tr><td className="consent-empty" colSpan={8}>No completed consents recorded yet.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -763,7 +793,28 @@ export default function ConsentView() {
 }
 
 function ConsentModal({ title, tone, onClose, children, document = false }: { title: string; tone: string; onClose: () => void; children: ReactNode; document?: boolean }) {
-  return <div className="consent-modal-backdrop"><section className={`consent-modal is-${tone}${document ? " is-document" : ""}`}><header><div><span>Consent Management</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button></header>{children}</section></div>;
+  return (
+    <div
+      className={`consent-modal-backdrop${document ? " is-document-view" : ""}`}
+      role="presentation"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <section
+        className={`consent-modal is-${tone}${document ? " is-document" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {!document && (
+          <header>
+            <div><span>Consent Management</span><h2>{title}</h2></div>
+            <button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button>
+          </header>
+        )}
+        {children}
+      </section>
+    </div>
+  );
 }
 
 function DocumentView({ row, facility, onClose }: { row: any; facility: { name: string; address: string; postalAddress: string; phone: string; emergencyPhone: string; email: string; website: string; registrationNumber: string; mflCode: string; licenseNumber: string; tagline: string; logoUrl: string }; onClose: () => void }) {
@@ -772,13 +823,235 @@ function DocumentView({ row, facility, onClose }: { row: any; facility: { name: 
   const hasTemplateHtml = /<\s*(section|div|p|h[1-6]|main|html|body)\b/i.test(rawTemplate);
   const title = isTemplate ? row.title || pretty(row.consentType) : `${pretty(row.consentType)} — Patient Consent`;
   const code = row.formCode || row.code || CONSENT_FORM_CODES[row.consentType] || `CONS-${String(row.consentType || "FORM").replace(/_CONSENT|_FORM/g, "").slice(0, 8)}`;
-  return <div className="consent-document-view consent-print-sheet">
-    <div className="consent-document-brand"><img src={facility.logoUrl} alt={`${facility.name} logo`} /><div><h1>{facility.name}</h1>{facility.tagline ? <p>{facility.tagline}</p> : null}{facility.address || facility.postalAddress ? <p>{facility.address}{facility.postalAddress ? ` · ${facility.postalAddress}` : ""}</p> : null}<p className="consent-document-contact"><strong>Tel:</strong> {facility.phone || "Not configured"} <span aria-hidden="true">|</span> <strong>Email:</strong> {facility.email || "Not configured"}</p>{facility.emergencyPhone || facility.website ? <p className="consent-document-contact secondary">{facility.emergencyPhone ? `Emergency: ${facility.emergencyPhone}` : ""}{facility.website ? ` · ${facility.website}` : ""}</p> : null}<small>{facility.registrationNumber ? `Registration: ${facility.registrationNumber} · ` : ""}{facility.mflCode ? `MFL: ${facility.mflCode} · ` : ""}{facility.licenseNumber ? `License: ${facility.licenseNumber} · ` : ""}CONFIDENTIAL HEALTH RECORD</small></div></div>
-    <div className="consent-document-heading"><h1>INFORMED CONSENT FORM</h1><p className="consent-document-purpose-label">Consent purpose</p><h2>{title}</h2><p>Department: {row.department || row.ownerDepartment || "Clinical Services"}</p></div>
-    <div className="consent-document-identifiers"><span>Form Code: <strong>{code}</strong></span><span>Version: <strong>{row.versionNumber || row.consentFormVersion || "v1.0"}</strong></span><span>Effective: <strong>{fmtDate(row.effectiveFrom || row.consentedAt || today)}</strong></span><span>Status: <strong>{isTemplate ? row.lifecycleStatus || "APPROVED" : (row.consented ? "ACTIVE" : "REFUSED")}</strong></span></div>
-    {!hasTemplateHtml ? <section className="consent-document-section"><h3>PATIENT INFORMATION</h3><div className="consent-document-fields"><div><strong>Patient full name</strong><span>{row.patientName || row.patient?.fullName || "________________________________"}</span></div><div><strong>Medical record number</strong><span>{row.mrn || row.patient?.mrn || row.patientId || "________________________________"}</span></div><div><strong>Date of birth</strong><span>{row.dateOfBirth || row.patient?.dateOfBirth || "________________"}</span></div><div><strong>Telephone</strong><span>{row.phone || row.patient?.phone || "________________"}</span></div></div></section> : null}
-    {isTemplate && hasTemplateHtml ? <div className="consent-html-template" dangerouslySetInnerHTML={{ __html: templateHtml(rawTemplate, row, facility) }} /> : <article className="consent-document-section consent-declaration"><h3>DECLARATION AND SIGNATURES</h3><div className="consent-document-content"><p>{row.governance?.purpose || "Please read this document carefully. The healthcare team will explain the proposed care, its purpose, expected benefits, possible risks, and available alternatives before you decide."}</p><p>I confirm that the information provided to me has been explained in a language and manner I understand. I have had an opportunity to ask questions and have received answers to my questions.</p><p>I understand the nature, purpose, expected benefits, material risks, alternatives, and potential consequences of the proposed intervention. I voluntarily agree to proceed with the intervention described in this consent form.</p>{isTemplate ? <div>{String(row.content).split(/\n+/).filter(Boolean).map((paragraph: string, index: number) => <p key={index}>{paragraph}</p>)}</div> : null}<div className="consent-response-fields"><label>Patient / representative full name<input type="text" placeholder="Enter full name" /></label><label>Relationship to patient<input type="text" placeholder="Self, parent, guardian, or representative" /></label><label className="wide">Questions or notes<textarea rows={3} placeholder="Record any questions, concerns, or notes" /></label><label className="consent-check"><input type="checkbox" /> I understand the information above and agree to proceed.</label></div><div className="consent-signature-grid"><div><b>Patient / Service User</b><span className="consent-signature-line" /><small>Name and date/time</small></div><div><b>Parent / Guardian / Representative</b><span className="consent-signature-line" /><small>Name and authority</small></div><div><b>Clinician / Authorized Professional</b><span className="consent-signature-line" /><small>Name and registration number</small></div><div><b>Witness</b><span className="consent-signature-line" /><small>Name and date/time</small></div><div><b>Interpreter, if applicable</b><span className="consent-signature-line" /><small>Name and language</small></div><div><b>Digital signature / verification</b><span className="consent-signature-line" /><small>Record ID and verification</small></div></div></div></article>}
-    <footer className="consent-document-footer"><strong>{facility.name}</strong><span>{facility.address}{facility.phone ? ` · ${facility.phone}` : ""}{facility.email ? ` · ${facility.email}` : ""}</span><span>{code} · v{row.versionNumber || row.consentFormVersion || "1.0"} · CONFIDENTIAL · Page 1</span></footer>
-    <div className="consent-document-actions consent-document-actions-bottom"><button type="button" className="secondary" onClick={onClose}>Close</button><button type="button" onClick={() => window.print()}><FileText size={15} /> Print / Save as PDF</button></div>
-  </div>;
+
+  const getCleanPrintHtml = (docTitle: string, bodyContent: string) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>${docTitle}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm 15mm; }
+    * { box-sizing: border-box; }
+    body { font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1e293b; background: #fff; margin: 0; padding: 16px; font-size: 13px; line-height: 1.5; }
+    .consent-document-brand { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid #0f766e; }
+    .consent-document-brand img { width: 68px; height: 68px; object-fit: contain; }
+    .consent-document-brand h1 { margin: 0; color: #0f172a; font-size: 1.25rem; font-weight: 800; }
+    .consent-document-brand p { margin: 2px 0; color: #475569; font-size: 0.8rem; }
+    .consent-document-brand .consent-document-contact { color: #1e293b; font-size: 0.75rem; }
+    .consent-document-brand small { color: #64748b; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em; display: block; margin-top: 4px; }
+    .consent-document-heading { padding: 12px 0 8px; text-align: center; }
+    .consent-document-heading h1 { margin: 0; color: #123b5d; font-size: 1.2rem; letter-spacing: 0.06em; }
+    .consent-document-heading h2 { margin: 4px 0 2px; color: #1e293b; font-size: 1rem; }
+    .consent-document-heading p { margin: 0; color: #64748b; font-size: 0.78rem; }
+    .consent-document-purpose-label { margin-top: 6px; color: #64748b; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; }
+    .consent-document-identifiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-size: 0.72rem; margin: 10px 0; }
+    .consent-document-identifiers strong { display: block; margin-top: 2px; color: #0f172a; font-size: 0.78rem; }
+    .consent-document-section { border: 1px solid #cbd5e1; border-radius: 4px; margin-top: 12px; overflow: hidden; page-break-inside: avoid; }
+    .consent-document-section h3 { margin: 0; padding: 7px 10px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; color: #123b5d; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; }
+    .consent-document-fields { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 10px; font-size: 0.78rem; }
+    .consent-document-fields > div { display: grid; gap: 2px; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 4px; background: #fafbfc; }
+    .consent-document-fields strong { color: #64748b; font-size: 0.68rem; text-transform: uppercase; }
+    .consent-document-content { padding: 12px 14px; line-height: 1.55; }
+    .consent-document-content p { margin: 6px 0; }
+    .consent-response-fields { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; padding: 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; }
+    .consent-response-fields label { display: grid; gap: 3px; font-size: 0.72rem; font-weight: 700; color: #334155; }
+    .consent-response-fields input, .consent-response-fields textarea { border: 1px solid #cbd5e1; padding: 5px 8px; border-radius: 4px; font-size: 0.78rem; background: #fff; }
+    .consent-response-fields .wide { grid-column: 1 / -1; }
+    .consent-check { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; }
+    .consent-signature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; page-break-inside: avoid; }
+    .consent-signature-grid > div { border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 10px; min-height: 75px; display: flex; flex-direction: column; justify-content: space-between; }
+    .consent-signature-grid b { font-size: 0.72rem; color: #1e293b; }
+    .consent-signature-line { border-bottom: 1px solid #334155; margin-top: 26px; display: block; }
+    .consent-signature-grid small { font-size: 0.65rem; color: #64748b; }
+    .consent-document-footer { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #cbd5e1; margin-top: 16px; padding-top: 8px; color: #64748b; font-size: 0.68rem; }
+    .consent-document-footer strong { color: #123b5d; }
+    .consent-html-template { padding: 12px; }
+    .consent-no-print { display: none !important; }
+  </style>
+</head>
+<body>
+  ${bodyContent}
+</body>
+</html>`;
+
+  const handlePrint = () => {
+    const printContent = document.getElementById("consent-printable-area");
+    if (!printContent) { window.print(); return; }
+    const cleanTitle = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")} - ${facility.name}`;
+    const printWindow = window.open("", "_blank", "width=850,height=900");
+    if (printWindow) {
+      printWindow.document.write(getCleanPrintHtml(cleanTitle, printContent.innerHTML));
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        printWindow.print();
+        printWindow.close();
+      }, 350);
+    } else {
+      window.print();
+    }
+  };
+
+  const handleSavePDF = () => {
+    const printContent = document.getElementById("consent-printable-area");
+    if (!printContent) { window.print(); return; }
+    const cleanTitle = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")} - ${code} - ${facility.name}`;
+    const printWindow = window.open("", "_blank", "width=850,height=900");
+    if (printWindow) {
+      printWindow.document.write(getCleanPrintHtml(cleanTitle, printContent.innerHTML));
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        printWindow.print();
+        printWindow.close();
+      }, 350);
+    } else {
+      const originalTitle = document.title;
+      document.title = cleanTitle;
+      window.print();
+      document.title = originalTitle;
+    }
+  };
+
+  const handleDownloadFile = () => {
+    const printContent = document.getElementById("consent-printable-area");
+    if (!printContent) return;
+    const cleanTitle = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")}_${code}`;
+    const fullHtml = getCleanPrintHtml(cleanTitle, printContent.innerHTML);
+    const blob = new Blob([fullHtml], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${cleanTitle}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="consent-doc-shell">
+      {/* Top toolbar — excluded from print */}
+      <div className="consent-doc-toolbar consent-no-print">
+        <div className="consent-doc-toolbar-left">
+          <span className="consent-doc-code">{code}</span>
+          <span className="consent-doc-status-pill">{isTemplate ? (row.lifecycleStatus || "APPROVED") : (row.consented ? "ACTIVE" : "REFUSED")}</span>
+        </div>
+        <div className="consent-doc-toolbar-right">
+          <button type="button" className="consent-doc-btn primary" onClick={handlePrint} title="Print this consent document">
+            <Printer size={15} /> Print
+          </button>
+          <button type="button" className="consent-doc-btn pdf" onClick={handleSavePDF} title="Save as PDF document">
+            <FileText size={15} /> Save as PDF
+          </button>
+          <button type="button" className="consent-doc-btn download" onClick={handleDownloadFile} title="Download offline form file directly to computer">
+            <Download size={15} /> Download
+          </button>
+          <button type="button" className="consent-doc-btn secondary" onClick={onClose} title="Close document preview">
+            <X size={15} /> Close
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable document body */}
+      <div className="consent-doc-scroll-area" id="consent-printable-area">
+        <div className="consent-document-view consent-print-sheet">
+          <div className="consent-document-brand">
+            <img src={facility.logoUrl} alt={`${facility.name} logo`} />
+            <div>
+              <h1>{facility.name}</h1>
+              {facility.tagline ? <p>{facility.tagline}</p> : null}
+              {facility.address || facility.postalAddress ? <p>{facility.address}{facility.postalAddress ? ` · ${facility.postalAddress}` : ""}</p> : null}
+              <p className="consent-document-contact">
+                <strong>Tel:</strong> {facility.phone || "Not configured"}{" "}
+                <span aria-hidden="true">|</span>{" "}
+                <strong>Email:</strong> {facility.email || "Not configured"}
+              </p>
+              {facility.emergencyPhone || facility.website ? (
+                <p className="consent-document-contact secondary">
+                  {facility.emergencyPhone ? `Emergency: ${facility.emergencyPhone}` : ""}
+                  {facility.website ? ` · ${facility.website}` : ""}
+                </p>
+              ) : null}
+              <small>
+                {facility.registrationNumber ? `Registration: ${facility.registrationNumber} · ` : ""}
+                {facility.mflCode ? `MFL: ${facility.mflCode} · ` : ""}
+                {facility.licenseNumber ? `License: ${facility.licenseNumber} · ` : ""}
+                CONFIDENTIAL HEALTH RECORD
+              </small>
+            </div>
+          </div>
+
+          <div className="consent-document-heading">
+            <h1>INFORMED CONSENT FORM</h1>
+            <p className="consent-document-purpose-label">Consent purpose</p>
+            <h2>{title}</h2>
+            <p>Department: {row.department || row.ownerDepartment || "Clinical Services"}</p>
+          </div>
+
+          <div className="consent-document-identifiers">
+            <span>Form Code: <strong>{code}</strong></span>
+            <span>Version: <strong>{row.versionNumber || row.consentFormVersion || "v1.0"}</strong></span>
+            <span>Effective: <strong>{fmtDate(row.effectiveFrom || row.consentedAt || today)}</strong></span>
+            <span>Status: <strong>{isTemplate ? row.lifecycleStatus || "APPROVED" : (row.consented ? "ACTIVE" : "REFUSED")}</strong></span>
+          </div>
+
+          {!hasTemplateHtml ? (
+            <section className="consent-document-section">
+              <h3>PATIENT INFORMATION</h3>
+              <div className="consent-document-fields">
+                <div><strong>Patient full name</strong><span>{row.patientName || row.patient?.fullName || "________________________________"}</span></div>
+                <div><strong>Medical record number</strong><span>{row.mrn || row.patient?.mrn || row.patientId || "________________________________"}</span></div>
+                <div><strong>Date of birth</strong><span>{row.dateOfBirth || row.patient?.dateOfBirth || "________________"}</span></div>
+                <div><strong>Telephone</strong><span>{row.phone || row.patient?.phone || "________________"}</span></div>
+              </div>
+            </section>
+          ) : null}
+
+          {isTemplate && hasTemplateHtml ? (
+            <div className="consent-html-template" dangerouslySetInnerHTML={{ __html: templateHtml(rawTemplate, row, facility) }} />
+          ) : (
+            <article className="consent-document-section consent-declaration">
+              <h3>DECLARATION AND SIGNATURES</h3>
+              <div className="consent-document-content">
+                <p>{row.governance?.purpose || "Please read this document carefully. The healthcare team will explain the proposed care, its purpose, expected benefits, possible risks, and available alternatives before you decide."}</p>
+                <p>I confirm that the information provided to me has been explained in a language and manner I understand. I have had an opportunity to ask questions and have received answers to my questions.</p>
+                <p>I understand the nature, purpose, expected benefits, material risks, alternatives, and potential consequences of the proposed intervention. I voluntarily agree to proceed with the intervention described in this consent form.</p>
+                {isTemplate ? (
+                  <div>{String(row.content).split(/\n+/).filter(Boolean).map((paragraph: string, index: number) => <p key={index}>{paragraph}</p>)}</div>
+                ) : null}
+                <div className="consent-response-fields">
+                  <label>Patient / representative full name<input type="text" placeholder="Enter full name" /></label>
+                  <label>Relationship to patient<input type="text" placeholder="Self, parent, guardian, or representative" /></label>
+                  <label className="wide">Questions or notes<textarea rows={3} placeholder="Record any questions, concerns, or notes" /></label>
+                  <label className="consent-check"><input type="checkbox" /> I understand the information above and agree to proceed.</label>
+                </div>
+                <div className="consent-signature-grid">
+                  <div><b>Patient / Service User</b><span className="consent-signature-line" /><small>Name and date/time</small></div>
+                  <div><b>Parent / Guardian / Representative</b><span className="consent-signature-line" /><small>Name and authority</small></div>
+                  <div><b>Clinician / Authorized Professional</b><span className="consent-signature-line" /><small>Name and registration number</small></div>
+                  <div><b>Witness</b><span className="consent-signature-line" /><small>Name and date/time</small></div>
+                  <div><b>Interpreter, if applicable</b><span className="consent-signature-line" /><small>Name and language</small></div>
+                  <div><b>Digital signature / verification</b><span className="consent-signature-line" /><small>Record ID and verification</small></div>
+                </div>
+              </div>
+            </article>
+          )}
+
+          <footer className="consent-document-footer">
+            <strong>{facility.name}</strong>
+            <span>{facility.address}{facility.phone ? ` · ${facility.phone}` : ""}{facility.email ? ` · ${facility.email}` : ""}</span>
+            <span>{code} · v{row.versionNumber || row.consentFormVersion || "1.0"} · CONFIDENTIAL · Page 1</span>
+          </footer>
+
+          <div className="consent-document-actions consent-document-actions-bottom consent-no-print">
+            <button type="button" className="secondary" onClick={onClose}>Close</button>
+            <button type="button" onClick={handlePrint}><Printer size={15} /> Print Document</button>
+            <button type="button" className="pdf" onClick={handleSavePDF}><FileText size={15} /> Save as PDF</button>
+            <button type="button" className="download" onClick={handleDownloadFile}><Download size={15} /> Download File</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }

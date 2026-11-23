@@ -1,7 +1,7 @@
 
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, FileArchive, FileCheck2, FileSearch, ListChecks, Maximize2, Minimize2, Plus, RefreshCw, Search, ShieldCheck, Siren, Target, X } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, FileArchive, FileCheck2, FileSearch, FileText, ListChecks, Maximize2, Minimize2, Plus, RefreshCw, Search, ShieldCheck, Siren, Target, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
@@ -46,6 +46,8 @@ export default function QualityAssuranceView() {
   const [audits, setAudits] = useState<any[]>([]);
   const [standards, setStandards] = useState<any[]>([]);
   const [indicators, setIndicators] = useState<any[]>([]);
+  const [risks, setRisks] = useState<any[]>([]);
+  const [meetings, setMeetings] = useState<any[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedIncidentId, setSelectedIncidentId] = useState("");
   const [selectedStandardId, setSelectedStandardId] = useState("");
@@ -64,6 +66,9 @@ export default function QualityAssuranceView() {
   const [actionForm, setActionForm] = useState({ sourceType: "INCIDENT", sourceId: "", actionDescription: "", responsiblePersonId: "", departmentId: "GENERAL", priority: "MEDIUM", dueDate: addDays(14), verificationMethod: "", evidenceUrl: "" });
   const [auditForm, setAuditForm] = useState({ auditTitle: "", auditTopic: "Medication Safety", standardOrCriteria: "", sampleSize: "30", auditPeriodStart: todayValue(), auditPeriodEnd: todayValue(), dataSource: "HMIS query + manual validation", overallCompliancePercent: "80", recommendations: "", reAuditDate: addDays(90) });
   const [standardForm, setStandardForm] = useState({ id: "", standardCode: "", standardDescription: "", domain: "Patient Safety", complianceStatus: "PARTIAL", evidence: "", evidenceDocumentUrl: "", gapDescription: "", targetComplianceDate: addDays(90) });
+  const [riskForm, setRiskForm] = useState({ title: "", category: "CLINICAL", likelihood: "3", impact: "3", existingControls: "", treatmentPlan: "", owner: "Quality Officer", targetDate: addDays(60), reviewFrequency: "QUARTERLY" });
+  const [meetingForm, setMeetingForm] = useState({ committeeName: "Hospital Quality & Patient Safety Committee", meetingDate: todayValue(), attendees: "Medical Director, Lead Pharmacist, Nursing Lead, Quality Officer", agendaItems: "1. Sentinel Events Review\n2. Cold Chain Excursion Monitoring\n3. Overdue CAPA Escalation", deliberations: "", resolutions: "1. Implement automated cold-chain SMS alerts\n2. Mandatory re-training on 5 Moments of Hand Hygiene" });
+  const [verifyForm, setVerifyForm] = useState({ actionId: "", isEffective: true, evidenceNotes: "Re-audit demonstrated 0 recurrences in subsequent 30 days.", residualRiskRating: "LOW" });
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -81,7 +86,7 @@ export default function QualityAssuranceView() {
   const load = async () => {
     setLoading(true);
     try {
-      const [dashRes, incidentRes, rcaRes, actionRes, auditRes, standardRes, indicatorRes, patientRes] = await Promise.all([
+      const [dashRes, incidentRes, rcaRes, actionRes, auditRes, standardRes, indicatorRes, patientRes, riskRes, meetingRes] = await Promise.all([
         safeGet("/quality-assurance/dashboard", "dashboard"),
         safeGet("/quality-assurance/incidents", "incidents"),
         safeGet("/quality-assurance/rca", "RCA workflows"),
@@ -90,8 +95,10 @@ export default function QualityAssuranceView() {
         safeGet("/quality-assurance/standards", "accreditation standards"),
         safeGet("/quality-assurance/safety-indicators", "safety indicators"),
         safeGet("/patients", "patients"),
+        safeGet("/quality-assurance/risks", "risk register"),
+        safeGet("/quality-assurance/meetings", "quality meetings"),
       ]);
-      const failed = [dashRes, incidentRes, rcaRes, actionRes, auditRes, standardRes, indicatorRes, patientRes].filter((response: any) => response.__error);
+      const failed = [dashRes, incidentRes, rcaRes, actionRes, auditRes, standardRes, indicatorRes, patientRes, riskRes, meetingRes].filter((response: any) => response.__error);
       if (failed.length) setToast(`${failed.map((response: any) => `${response.__label}${response.__status ? ` (${response.__status})` : ""}`).join(", ")} could not be loaded. Check your connection or permissions.`);
       const incidentRows = unwrapRows(incidentRes.data);
       const standardRows = unwrapRows(standardRes.data);
@@ -103,6 +110,8 @@ export default function QualityAssuranceView() {
       setStandards(standardRows);
       setIndicators(unwrapRows(indicatorRes.data));
       setPatients(unwrapRows(patientRes.data));
+      setRisks(unwrapRows(riskRes.data));
+      setMeetings(unwrapRows(meetingRes.data));
       setSelectedIncidentId((current) => current || incidentRows[0]?.id || "");
       setSelectedStandardId((current) => current || standardRows[0]?.id || "");
     } catch (error: any) {
@@ -276,6 +285,39 @@ export default function QualityAssuranceView() {
       .finally(() => setSaving(""));
   };
 
+  const saveRisk = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("risk");
+    api.post("/quality-assurance/risks", riskForm)
+      .then(() => closeAfter("Hospital risk registered with likelihood/impact score."))
+      .catch((error) => setToast(error?.response?.data?.message || "Risk could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveMeeting = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("meeting");
+    api.post("/quality-assurance/meetings", {
+      ...meetingForm,
+      attendees: meetingForm.attendees.split(/[,\n;]+/).map((s) => s.trim()).filter(Boolean),
+      agendaItems: meetingForm.agendaItems.split("\n").map((s) => s.trim()).filter(Boolean),
+      resolutions: meetingForm.resolutions.split("\n").map((s) => s.trim()).filter(Boolean),
+    })
+      .then(() => closeAfter("Quality Committee meeting minutes and resolutions recorded."))
+      .catch((error) => setToast(error?.response?.data?.message || "Meeting could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveVerifyCapa = (event: FormEvent) => {
+    event.preventDefault();
+    if (!verifyForm.actionId) return;
+    setSaving("verifyCapa");
+    api.post(`/quality-assurance/actions/${verifyForm.actionId}/verify`, verifyForm)
+      .then(() => closeAfter("CAPA effectiveness verification recorded."))
+      .catch((error) => setToast(error?.response?.data?.message || "Verification could not be recorded."))
+      .finally(() => setSaving(""));
+  };
+
   return (
     <div className="nursing-view qa-view">
       <div className="pv-header">
@@ -287,6 +329,8 @@ export default function QualityAssuranceView() {
           <button type="button" className="nursing-action-btn is-muted" onClick={load}><RefreshCw size={15} /> Refresh</button>
           <button type="button" className="nursing-action-btn is-danger" onClick={() => setModal("incident")}><Siren size={15} /> Report Incident</button>
           <button type="button" className="nursing-action-btn is-primary" onClick={() => setModal("audit")}><ClipboardCheck size={15} /> New Audit</button>
+          <button type="button" className="nursing-action-btn is-warning" onClick={() => setModal("risk")}><AlertTriangle size={15} /> Log Risk</button>
+          <button type="button" className="nursing-action-btn is-info" onClick={() => setModal("meeting")}><FileText size={15} /> Committee Meeting</button>
         </div>
       </div>
 
@@ -407,6 +451,7 @@ export default function QualityAssuranceView() {
                       <td className="qa-table-actions">
                         {row.status === "OPEN" ? <button type="button" className="pv-link-btn" disabled={saving === `${row.id}-COMPLETED`} onClick={(event) => { event.stopPropagation(); updateAction(row.id, "COMPLETED"); }}>Complete</button> : null}
                         {row.status === "COMPLETED" ? <button type="button" className="pv-link-btn" disabled={saving === `${row.id}-VERIFIED`} onClick={(event) => { event.stopPropagation(); updateAction(row.id, "VERIFIED"); }}>Verify</button> : null}
+                        <button type="button" className="pv-link-btn" onClick={(event) => { event.stopPropagation(); setVerifyForm({ actionId: row.id, isEffective: true, evidenceNotes: "Re-audit confirmed zero recurrences.", residualRiskRating: "LOW" }); setModal("verifyCapa"); }}>Review</button>
                       </td>
                     </tr>
                   ))}
@@ -447,6 +492,40 @@ export default function QualityAssuranceView() {
                 </div>
                 <button type="button" className="qa-action-btn is-success" disabled={saving === "export"} onClick={exportStandards}>Export</button>
               </div>
+            </DataPanel>
+          </div>
+
+          <div className="qa-subgrid">
+            <DataPanel id="risks" title="Hospital Risk Register" expanded={expandedTable === "risks"} onToggle={() => setExpandedTable((current) => current === "risks" ? "" : "risks")}>
+              <table className="pv-table">
+                <thead><tr><th>Risk</th><th>Category</th><th>Score</th><th>Owner</th><th>Status</th></tr></thead>
+                <tbody>
+                  {risks.length === 0 ? <tr><td colSpan={5} className="pv-empty">No risks logged in register.</td></tr> : risks.slice(0, 8).map((row) => (
+                    <tr key={row.id || row.riskId} onClick={() => openRecord("Hospital risk details", row)}>
+                      <td><strong>{row.title}</strong><small>{row.treatmentPlan || row.existingControls || "Under review"}</small></td>
+                      <td>{row.category}</td>
+                      <td><span className={`pv-badge ${row.riskScore >= 15 ? "is-danger" : row.riskScore >= 8 ? "is-warning" : "is-success"}`}>{row.riskScore} ({row.riskLevel})</span></td>
+                      <td>{row.owner}</td>
+                      <td><span className={`pv-badge ${row.status === "MITIGATED" || row.status === "CLOSED" ? "is-success" : "is-warning"}`}>{row.status}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </DataPanel>
+            <DataPanel id="meetings" title="Committee Meetings & Minutes" expanded={expandedTable === "meetings"} onToggle={() => setExpandedTable((current) => current === "meetings" ? "" : "meetings")}>
+              <table className="pv-table">
+                <thead><tr><th>Committee</th><th>Date</th><th>Deliberations</th><th>Status</th></tr></thead>
+                <tbody>
+                  {meetings.length === 0 ? <tr><td colSpan={4} className="pv-empty">No committee meetings logged.</td></tr> : meetings.slice(0, 8).map((row) => (
+                    <tr key={row.id || row.meetingId} onClick={() => openRecord("Committee meeting details", row)}>
+                      <td><strong>{row.committeeName}</strong><small>{Array.isArray(row.attendees) ? row.attendees.slice(0, 3).join(", ") : row.attendees}</small></td>
+                      <td>{formatDate(row.meetingDate)}</td>
+                      <td>{row.deliberations ? String(row.deliberations).slice(0, 60) + "..." : "Minutes documented"}</td>
+                      <td><span className="pv-badge is-success">{row.status}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </DataPanel>
           </div>
         </section>
@@ -544,6 +623,104 @@ export default function QualityAssuranceView() {
         </QaModal>
       ) : null}
 
+      {modal === "risk" ? (
+        <QaModal title="Register Hospital Risk" icon={<AlertTriangle size={18} />} tone="orange" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={saveRisk}>
+            <div className="qa-form-grid">
+              <Field label="Risk Category"><select value={riskForm.category} onChange={(e) => setRiskForm({ ...riskForm, category: e.target.value })}><option value="CLINICAL">Clinical / Patient Safety</option><option value="OPERATIONAL">Operational / Infrastructure</option><option value="FINANCIAL">Financial / Billing</option><option value="REPUTATIONAL">Reputational</option><option value="LEGAL_COMPLIANCE">Legal & Compliance</option></select></Field>
+              <Field label="Likelihood (1-5)"><select value={riskForm.likelihood} onChange={(e) => setRiskForm({ ...riskForm, likelihood: e.target.value })}><option value="1">1 - Rare</option><option value="2">2 - Unlikely</option><option value="3">3 - Possible</option><option value="4">4 - Likely</option><option value="5">5 - Almost Certain</option></select></Field>
+              <Field label="Impact (1-5)"><select value={riskForm.impact} onChange={(e) => setRiskForm({ ...riskForm, impact: e.target.value })}><option value="1">1 - Negligible</option><option value="2">2 - Minor</option><option value="3">3 - Moderate</option><option value="4">4 - Major</option><option value="5">5 - Catastrophic</option></select></Field>
+              <Field label="Risk Score (Auto)"><input value={`${Number(riskForm.likelihood) * Number(riskForm.impact)} / 25 (${Number(riskForm.likelihood) * Number(riskForm.impact) >= 15 ? 'HIGH' : Number(riskForm.likelihood) * Number(riskForm.impact) >= 8 ? 'MEDIUM' : 'LOW'})`} disabled /></Field>
+              <Field label="Risk Owner"><input value={riskForm.owner} onChange={(e) => setRiskForm({ ...riskForm, owner: e.target.value })} required /></Field>
+              <Field label="Target Resolution Date"><input type="date" value={riskForm.targetDate} onChange={(e) => setRiskForm({ ...riskForm, targetDate: e.target.value })} /></Field>
+            </div>
+            <Field label="Risk Title / Scenario"><textarea value={riskForm.title} onChange={(e) => setRiskForm({ ...riskForm, title: e.target.value })} placeholder="Describe the failure mode or hazard..." required /></Field>
+            <Field label="Existing Controls"><textarea value={riskForm.existingControls} onChange={(e) => setRiskForm({ ...riskForm, existingControls: e.target.value })} placeholder="Current SOPs, barriers, or hardware in place..." /></Field>
+            <Field label="Risk Treatment Plan"><textarea value={riskForm.treatmentPlan} onChange={(e) => setRiskForm({ ...riskForm, treatmentPlan: e.target.value })} placeholder="Preventive interventions, mitigation steps..." /></Field>
+            <button type="submit" className="qa-submit is-orange" disabled={saving === "risk"}><AlertTriangle size={15} /> Save to Risk Register</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "meeting" ? (
+        <QaModal title="Record Quality Committee Meeting" icon={<FileText size={18} />} tone="blue" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={saveMeeting}>
+            <div className="qa-form-grid">
+              <Field label="Committee Name"><select value={meetingForm.committeeName} onChange={(e) => setMeetingForm({ ...meetingForm, committeeName: e.target.value })}><option>Hospital Quality & Patient Safety Committee</option><option>Morbidity & Mortality (M&M) Review Committee</option><option>Infection Prevention & Control Committee</option><option>Pharmacy & Therapeutics Committee</option><option>Blood Transfusion Committee</option></select></Field>
+              <Field label="Meeting Date"><input type="date" value={meetingForm.meetingDate} onChange={(e) => setMeetingForm({ ...meetingForm, meetingDate: e.target.value })} /></Field>
+            </div>
+            <Field label="Attendees"><input value={meetingForm.attendees} onChange={(e) => setMeetingForm({ ...meetingForm, attendees: e.target.value })} placeholder="Comma-separated member titles..." /></Field>
+            <Field label="Agenda Items"><textarea value={meetingForm.agendaItems} onChange={(e) => setMeetingForm({ ...meetingForm, agendaItems: e.target.value })} rows={3} /></Field>
+            <Field label="Deliberations / Minutes"><textarea value={meetingForm.deliberations} onChange={(e) => setMeetingForm({ ...meetingForm, deliberations: e.target.value })} rows={4} placeholder="Summary of discussions, clinical consensus..." required /></Field>
+            <Field label="Resolutions & Directives"><textarea value={meetingForm.resolutions} onChange={(e) => setMeetingForm({ ...meetingForm, resolutions: e.target.value })} rows={3} /></Field>
+            <button type="submit" className="qa-submit is-blue" disabled={saving === "meeting"}><FileText size={15} /> Log Committee Minutes</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "verifyCapa" ? (
+        <QaModal title="CAPA Effectiveness Review" icon={<Target size={18} />} tone="green" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={saveVerifyCapa}>
+            <div className="qa-form-grid">
+              <Field label="Action ID"><input value={verifyForm.actionId} disabled /></Field>
+              <Field label="Is Corrective Action Effective?"><select value={verifyForm.isEffective ? "true" : "false"} onChange={(e) => setVerifyForm({ ...verifyForm, isEffective: e.target.value === "true" })}><option value="true">Effective - Problem eliminated / no recurrence</option><option value="false">Ineffective - Recurrence noted / action reopened</option></select></Field>
+              <Field label="Residual Risk Rating"><select value={verifyForm.residualRiskRating} onChange={(e) => setVerifyForm({ ...verifyForm, residualRiskRating: e.target.value })}><option>LOW</option><option>MEDIUM</option><option>HIGH</option></select></Field>
+            </div>
+            <Field label="Verification Evidence Notes"><textarea value={verifyForm.evidenceNotes} onChange={(e) => setVerifyForm({ ...verifyForm, evidenceNotes: e.target.value })} placeholder="Details of re-audit, surveillance period, observations..." required /></Field>
+            <button type="submit" className="qa-submit is-green" disabled={saving === "verifyCapa"}><Target size={15} /> Save Verification Review</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "risk" ? (
+        <QaModal title="Register Hospital Risk" icon={<AlertTriangle size={18} />} tone="orange" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={saveRisk}>
+            <div className="qa-form-grid">
+              <Field label="Risk Category"><select value={riskForm.category} onChange={(e) => setRiskForm({ ...riskForm, category: e.target.value })}><option value="CLINICAL">Clinical / Patient Safety</option><option value="OPERATIONAL">Operational / Infrastructure</option><option value="FINANCIAL">Financial / Billing</option><option value="REPUTATIONAL">Reputational</option><option value="LEGAL_COMPLIANCE">Legal & Compliance</option></select></Field>
+              <Field label="Likelihood (1-5)"><select value={riskForm.likelihood} onChange={(e) => setRiskForm({ ...riskForm, likelihood: e.target.value })}><option value="1">1 - Rare</option><option value="2">2 - Unlikely</option><option value="3">3 - Possible</option><option value="4">4 - Likely</option><option value="5">5 - Almost Certain</option></select></Field>
+              <Field label="Impact (1-5)"><select value={riskForm.impact} onChange={(e) => setRiskForm({ ...riskForm, impact: e.target.value })}><option value="1">1 - Negligible</option><option value="2">2 - Minor</option><option value="3">3 - Moderate</option><option value="4">4 - Major</option><option value="5">5 - Catastrophic</option></select></Field>
+              <Field label="Risk Score (Auto)"><input value={`${Number(riskForm.likelihood) * Number(riskForm.impact)} / 25 (${Number(riskForm.likelihood) * Number(riskForm.impact) >= 15 ? 'HIGH' : Number(riskForm.likelihood) * Number(riskForm.impact) >= 8 ? 'MEDIUM' : 'LOW'})`} disabled /></Field>
+              <Field label="Risk Owner"><input value={riskForm.owner} onChange={(e) => setRiskForm({ ...riskForm, owner: e.target.value })} required /></Field>
+              <Field label="Target Resolution Date"><input type="date" value={riskForm.targetDate} onChange={(e) => setRiskForm({ ...riskForm, targetDate: e.target.value })} /></Field>
+            </div>
+            <Field label="Risk Title / Scenario"><textarea value={riskForm.title} onChange={(e) => setRiskForm({ ...riskForm, title: e.target.value })} placeholder="Describe the failure mode or hazard..." required /></Field>
+            <Field label="Existing Controls"><textarea value={riskForm.existingControls} onChange={(e) => setRiskForm({ ...riskForm, existingControls: e.target.value })} placeholder="Current SOPs, barriers, or hardware in place..." /></Field>
+            <Field label="Risk Treatment Plan"><textarea value={riskForm.treatmentPlan} onChange={(e) => setRiskForm({ ...riskForm, treatmentPlan: e.target.value })} placeholder="Preventive interventions, mitigation steps..." /></Field>
+            <button type="submit" className="qa-submit is-orange" disabled={saving === "risk"}><AlertTriangle size={15} /> Save to Risk Register</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "meeting" ? (
+        <QaModal title="Record Quality Committee Meeting" icon={<FileText size={18} />} tone="blue" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={saveMeeting}>
+            <div className="qa-form-grid">
+              <Field label="Committee Name"><select value={meetingForm.committeeName} onChange={(e) => setMeetingForm({ ...meetingForm, committeeName: e.target.value })}><option>Hospital Quality & Patient Safety Committee</option><option>Morbidity & Mortality (M&M) Review Committee</option><option>Infection Prevention & Control Committee</option><option>Pharmacy & Therapeutics Committee</option><option>Blood Transfusion Committee</option></select></Field>
+              <Field label="Meeting Date"><input type="date" value={meetingForm.meetingDate} onChange={(e) => setMeetingForm({ ...meetingForm, meetingDate: e.target.value })} /></Field>
+            </div>
+            <Field label="Attendees"><input value={meetingForm.attendees} onChange={(e) => setMeetingForm({ ...meetingForm, attendees: e.target.value })} placeholder="Comma-separated member titles..." /></Field>
+            <Field label="Agenda Items"><textarea value={meetingForm.agendaItems} onChange={(e) => setMeetingForm({ ...meetingForm, agendaItems: e.target.value })} rows={3} /></Field>
+            <Field label="Deliberations / Minutes"><textarea value={meetingForm.deliberations} onChange={(e) => setMeetingForm({ ...meetingForm, deliberations: e.target.value })} rows={4} placeholder="Summary of discussions, clinical consensus..." required /></Field>
+            <Field label="Resolutions & Directives"><textarea value={meetingForm.resolutions} onChange={(e) => setMeetingForm({ ...meetingForm, resolutions: e.target.value })} rows={3} /></Field>
+            <button type="submit" className="qa-submit is-blue" disabled={saving === "meeting"}><FileText size={15} /> Log Committee Minutes</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "verifyCapa" ? (
+        <QaModal title="CAPA Effectiveness Review" icon={<Target size={18} />} tone="green" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={saveVerifyCapa}>
+            <div className="qa-form-grid">
+              <Field label="Action ID"><input value={verifyForm.actionId} disabled /></Field>
+              <Field label="Is Corrective Action Effective?"><select value={verifyForm.isEffective ? "true" : "false"} onChange={(e) => setVerifyForm({ ...verifyForm, isEffective: e.target.value === "true" })}><option value="true">Effective - Problem eliminated / no recurrence</option><option value="false">Ineffective - Recurrence noted / action reopened</option></select></Field>
+              <Field label="Residual Risk Rating"><select value={verifyForm.residualRiskRating} onChange={(e) => setVerifyForm({ ...verifyForm, residualRiskRating: e.target.value })}><option>LOW</option><option>MEDIUM</option><option>HIGH</option></select></Field>
+            </div>
+            <Field label="Verification Evidence Notes"><textarea value={verifyForm.evidenceNotes} onChange={(e) => setVerifyForm({ ...verifyForm, evidenceNotes: e.target.value })} placeholder="Details of re-audit, surveillance period, observations..." required /></Field>
+            <button type="submit" className="qa-submit is-green" disabled={saving === "verifyCapa"}><Target size={15} /> Save Verification Review</button>
+          </form>
+        </QaModal>
+      ) : null}
+
       {selectedRecord ? (
         <QaModal title={selectedRecordTitle} icon={<FileCheck2 size={18} />} tone="blue" onClose={() => setSelectedRecord(null)}>
           <div className="qa-record-detail">
@@ -585,6 +762,8 @@ function QaModal({ title, icon, tone, onClose, children }: { title: string; icon
       <div className={`module-modal qa-modal is-${tone}`}>
         <div className="module-modal-header qa-modal-header">
           <div>{icon}<h2>{title}</h2></div>
+          <div className="qa-rail-steps" aria-hidden="true"><div className="qa-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="qa-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div>
+          <div className="qa-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
           <button type="button" className="module-modal-close qa-modal-close" onClick={onClose} aria-label="Close form"><X size={18} /></button>
         </div>
         <div className="qa-modal-body">{children}</div>

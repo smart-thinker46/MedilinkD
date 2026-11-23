@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { MODULE_CATALOG } from "../../lib/moduleCatalog";
 import { getModuleIcon } from "../../lib/moduleIconMap";
-import { apiFetch } from "../../lib/apiClient";
+import { apiFetch, hasSession } from "../../lib/apiClient";
 import { useAppStore } from "../../store/appStore";
 import { useSyncState } from "../../lib/syncEngine";
 import {
@@ -174,6 +174,13 @@ export function DesktopTopbar({
   }, [patients]);
 
   const loadNotifications = useCallback(async () => {
+    // Don't hit protected endpoints when there's no signed-in session —
+    // otherwise every poll produces a 401 + a refresh attempt. Use the
+    // local fallback queue instead until a real session exists.
+    if (!hasSession()) {
+      setQueueNotices(buildFallbackQueue());
+      return;
+    }
     try {
       const res = await apiFetch("/outpatient/queue/board");
       const data = await res.json().catch(() => null);

@@ -88,6 +88,9 @@ export default function NutritionView() {
   const [tpnForm, setTpnForm] = useState(formReset.tpn);
   const [tpnApprovalForm, setTpnApprovalForm] = useState(formReset.tpnApproval);
   const [trendForm, setTrendForm] = useState(formReset.trend);
+  const [mealForm, setMealForm] = useState({ patientId: "", mealType: "LUNCH", dietType: "Normal", consumptionLevel: "ALL", refusalReason: "" });
+  const [npoForm, setNpoForm] = useState({ patientId: "", active: true, reason: "Strict NPO for upcoming surgery/procedure", notes: "" });
+  const [dischargePlanForm, setDischargePlanForm] = useState({ patientId: "", dischargeDiet: "Low Sodium Diabetic Diet", oralSupplements: "None", enteralInstructions: "", caregiverEducationCompleted: true, followUpScheduledDate: todayValue(), dietitianNotes: "" });
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -329,6 +332,33 @@ export default function NutritionView() {
       .finally(() => setSaving(""));
   };
 
+  const saveMealConsumption = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("meal");
+    api.post("/nutrition/meal-consumption", mealForm)
+      .then((res) => closeAfter(res.data?.triggersAlert ? "Meal logged: <50% intake alert triggered for dietitian review." : "Canteen meal consumption documented."))
+      .catch((error) => setToast(error?.response?.data?.message || "Meal consumption could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveNpo = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("npo");
+    api.post("/nutrition/npo", npoForm)
+      .then(() => closeAfter(npoForm.active ? "STRICT NPO ACTIVATED. Kitchen food delivery blocked." : "NPO restriction discontinued."))
+      .catch((error) => setToast(error?.response?.data?.message || "NPO status could not be changed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveDischargePlan = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("discharge-plan");
+    api.post("/nutrition/discharge-plan", dischargePlanForm)
+      .then(() => closeAfter("Discharge nutrition care plan saved."))
+      .catch((error) => setToast(error?.response?.data?.message || "Discharge plan could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
   const queueSelectedPatient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!queuePatientId) {
@@ -377,6 +407,9 @@ export default function NutritionView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={() => void load()} disabled={loading}><RefreshCw size={15} /> {loading ? "Loading..." : "Refresh"}</button>
+          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("meal")}><UtensilsCrossed size={14} /> Log Meal</button>
+          <button type="button" className="nursing-secondary-btn text-red-600 border-red-300 hover:bg-red-50" onClick={() => setModal("npo")}><AlertTriangle size={14} /> Strict NPO</button>
+          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("dischargePlan")}><ClipboardList size={14} /> Discharge Plan</button>
           <button type="button" className="nursing-action-btn" onClick={openScreening}><Plus size={15} /> Screening</button>
           <button type="button" className="nursing-action-btn is-blue" onClick={openAssessment}><Salad size={15} /> Assessment</button>
         </div>
@@ -602,6 +635,33 @@ export default function NutritionView() {
         <Field label="Protein intake g"><input type="number" value={trendForm.proteinIntakeG} onChange={(e) => setTrendForm({ ...trendForm, proteinIntakeG: e.target.value })} /></Field>
         <Field label="Protein requirement g"><input type="number" value={trendForm.proteinRequirementG} onChange={(e) => setTrendForm({ ...trendForm, proteinRequirementG: e.target.value })} /></Field>
       </div></NutritionModal> : null}
+
+      {modal === "meal" ? <NutritionModal tone="blue" title="Canteen Meal Consumption Tracker" subtitle="Logs patient intake (All, Most, Half, Little, None, Refused) and alerts on <50% intake." onSubmit={saveMealConsumption} onClose={() => setModal("")} saving={saving === "meal"} saveText="Save Meal Record"><div className="nutrition-form-grid">
+        <Field label="Patient" wide><select required value={mealForm.patientId} onChange={(e) => setMealForm({ ...mealForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
+        <Field label="Meal Type"><select value={mealForm.mealType} onChange={(e) => setMealForm({ ...mealForm, mealType: e.target.value })}><option>BREAKFAST</option><option>LUNCH</option><option>SUPPER</option><option>SNACK</option></select></Field>
+        <Field label="Diet Type"><input value={mealForm.dietType} onChange={(e) => setMealForm({ ...mealForm, dietType: e.target.value })} /></Field>
+        <Field label="Consumption Level"><select value={mealForm.consumptionLevel} onChange={(e) => setMealForm({ ...mealForm, consumptionLevel: e.target.value })}><option value="ALL">All (100%)</option><option value="MOST">Most (75%)</option><option value="HALF">Half (50%)</option><option value="LITTLE">Little (25%)</option><option value="NONE">None (0%)</option><option value="REFUSED">Refused</option></select></Field>
+        <Field label="Refusal / Poor Intake Reason" wide><textarea value={mealForm.refusalReason} onChange={(e) => setMealForm({ ...mealForm, refusalReason: e.target.value })} placeholder="Nausea, lack of appetite, taste fatigue..." /></Field>
+      </div></NutritionModal> : null}
+
+      {modal === "npo" ? <NutritionModal tone="warning" title="Strict NPO Safety Hard Stop" subtitle="Immediately blocks kitchen food delivery and displays prominent alert across ward views." onSubmit={saveNpo} onClose={() => setModal("")} saving={saving === "npo"} saveText="Activate NPO Order"><div className="nutrition-form-grid">
+        <Field label="Patient" wide><select required value={npoForm.patientId} onChange={(e) => setNpoForm({ ...npoForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
+        <Field label="NPO Status"><select value={npoForm.active ? "ACTIVE" : "INACTIVE"} onChange={(e) => setNpoForm({ ...npoForm, active: e.target.value === "ACTIVE" })}><option value="ACTIVE">Strict NPO (Active Block)</option><option value="INACTIVE">Discontinue NPO</option></select></Field>
+        <Field label="Clinical Reason" wide><textarea required value={npoForm.reason} onChange={(e) => setNpoForm({ ...npoForm, reason: e.target.value })} placeholder="Upcoming surgery at 08:00, bowel rest..." /></Field>
+        <Field label="Notes" wide><textarea value={npoForm.notes} onChange={(e) => setNpoForm({ ...npoForm, notes: e.target.value })} /></Field>
+      </div></NutritionModal> : null}
+
+      {modal === "dischargePlan" ? <NutritionModal tone="success" title="Discharge Nutrition Care Plan" subtitle="Prepares discharge dietary instructions, oral supplements, and outpatient follow-up." onSubmit={saveDischargePlan} onClose={() => setModal("")} saving={saving === "discharge-plan"} saveText="Save Discharge Plan"><div className="nutrition-form-grid">
+        <Field label="Patient" wide><select required value={dischargePlanForm.patientId} onChange={(e) => setDischargePlanForm({ ...dischargePlanForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
+        <Field label="Discharge Diet Plan" wide><input required value={dischargePlanForm.dischargeDiet} onChange={(e) => setDischargePlanForm({ ...dischargePlanForm, dischargeDiet: e.target.value })} placeholder="Low Sodium Diabetic Diet" /></Field>
+        <Field label="Oral Supplements"><input value={dischargePlanForm.oralSupplements} onChange={(e) => setDischargePlanForm({ ...dischargePlanForm, oralSupplements: e.target.value })} placeholder="Ensure Plus 200mL BID" /></Field>
+        <Field label="Follow-Up Scheduled Date"><input type="date" value={dischargePlanForm.followUpScheduledDate} onChange={(e) => setDischargePlanForm({ ...dischargePlanForm, followUpScheduledDate: e.target.value })} /></Field>
+        <label className="nutrition-check wide" style={{ display: "flex", alignItems: "center", gap: "0.5rem", gridColumn: "1 / -1", margin: "0.5rem 0" }}>
+          <input type="checkbox" checked={dischargePlanForm.caregiverEducationCompleted} onChange={(e) => setDischargePlanForm({ ...dischargePlanForm, caregiverEducationCompleted: e.target.checked })} />
+          <span>Caregiver education completed on diet restrictions</span>
+        </label>
+        <Field label="Dietitian Clinical Notes" wide><textarea value={dischargePlanForm.dietitianNotes} onChange={(e) => setDischargePlanForm({ ...dischargePlanForm, dietitianNotes: e.target.value })} /></Field>
+      </div></NutritionModal> : null}
     </div>
   );
 }
@@ -620,6 +680,7 @@ function NutritionModal({ tone = "success", title, subtitle, onClose, onSubmit, 
       <form className={`module-modal nutrition-modal tone-${tone}`} onSubmit={onSubmit} onClick={(event) => event.stopPropagation()}>
         <div className="module-modal-header">
           <div className="nutrition-modal-heading"><span className="nutrition-modal-kicker">NUTRITION &amp; DIETETICS</span><h3><UtensilsCrossed size={19} /> {title}</h3><p>{subtitle}</p></div>
+          <NutritionRailDetails action={title} />
           <div className="nutrition-modal-header-tools"><span className="nutrition-modal-badge">Clinical form</span><button type="button" className="module-modal-close" aria-label={`Close ${title}`} onClick={onClose}><X size={18} /></button></div>
         </div>
         {children}
@@ -632,3 +693,4 @@ function NutritionModal({ tone = "success", title, subtitle, onClose, onSubmit, 
   );
 }
 
+function NutritionRailDetails({ action }: { action: string }) { return <div className="unified-rail-details tone-orange" aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{action}</b><span>In progress</span></div></div>; }

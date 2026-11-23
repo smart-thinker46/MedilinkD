@@ -36,6 +36,11 @@ const unwrapObject = (value: any) => value?.data?.data || value?.data || value |
 const todayValue = () => new Date().toISOString().slice(0, 10);
 const nowTime = () => new Date().toTimeString().slice(0, 5);
 const dateTimeValue = (date: string, time: string) => `${date}T${time || "00:00"}:00`;
+const formatDate = (value: any) => {
+  const date = new Date(String(value || ""));
+  if (!Number.isFinite(date.getTime())) return "Not recorded";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+};
 const formatDateTime = (value: any) => {
   const date = new Date(String(value || ""));
   if (!Number.isFinite(date.getTime())) return "Not recorded";
@@ -73,6 +78,8 @@ export default function PhysiotherapyView() {
   const [plans, setPlans] = useState<any[]>([]);
   const [outcomes, setOutcomes] = useState<any[]>([]);
   const [discharges, setDischarges] = useState<any[]>([]);
+  const [devices, setDevices] = useState<any[]>([]);
+  const [homeProgrammes, setHomeProgrammes] = useState<any[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedReferralId, setSelectedReferralId] = useState("");
   const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
@@ -115,6 +122,8 @@ export default function PhysiotherapyView() {
   const [sessionForm, setSessionForm] = useState({ sessionDate: todayValue(), sessionTime: nowTime(), sessionNumber: "1", attendanceStatus: "ATTENDED", durationMinutes: "30", vitalSigns: "", painScore: "", interventions: [] as string[], electrotherapyParameters: "", exerciseParameters: "", patientResponse: "", adverseEvents: "", progressTowardGoals: "", homeProgram: "", homeExerciseCompliance: "" });
   const [outcomeForm, setOutcomeForm] = useState({ reviewDate: todayValue(), reviewTime: nowTime(), sessionNumber: "5", painScore: "", functionalScore: "", rangeOfMotion: "", bergBalanceScale: "", timedUpAndGoSeconds: "", clinicalReasoningNote: "", planModification: "" });
   const [dischargeForm, setDischargeForm] = useState({ totalSessionsAttended: "", goalsAchieved: "", finalFunctionalScore: "", finalPainScore: "", finalMeasurements: "", residualDeficits: "", homeProgramProvided: true, equipmentProvided: "", referralRecommendations: "", dischargeReason: "COMPLETED", followUpDate: "" });
+  const [deviceForm, setDeviceForm] = useState({ patientId: "", deviceType: "Axillary Crutches", specification: "Adult Medium (height 5'6\" - 5'10\")", trainingProvided: true, gaitTrainingType: "3-point non-weight bearing", safetyInstructions: "Keep tips dry; inspect rubber stoppers daily; do not lean on axillary pads directly." });
+  const [homeExerciseForm, setHomeExerciseForm] = useState({ patientId: "", programmeTitle: "Knee Rehabilitation Home Programme", exercisesText: "1. Isometric Quadriceps Sets (3x10 reps)\n2. Straight Leg Raises (3x10 reps)\n3. Heel Slides (3x10 reps)\n4. Seated Hamstring Stretch (3x30 sec holds)", instructions: "Perform twice daily. Rest 1 minute between sets. Apply cold pack for 15 minutes post-exercise if swollen.", precautions: "Stop immediately if sharp pain occurs or VAS > 3." });
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -137,7 +146,7 @@ export default function PhysiotherapyView() {
   const load = async () => {
     setLoading(true);
     try {
-      const [dashRes, refRes, assessmentRes, sessionRes, planRes, outcomeRes, dischargeRes, patientRes] = await Promise.all([
+      const [dashRes, refRes, assessmentRes, sessionRes, planRes, outcomeRes, dischargeRes, patientRes, devRes, homeRes] = await Promise.all([
         safeGet("/physiotherapy/dashboard", "dashboard", {}),
         safeGet("/physiotherapy/referrals", "referrals", []),
         safeGet("/physiotherapy/assessments", "assessments", []),
@@ -146,10 +155,12 @@ export default function PhysiotherapyView() {
         safeGet("/physiotherapy/outcomes", "outcome reviews", []),
         safeGet("/physiotherapy/discharges", "discharges", []),
         safeGet("/patients", "patients", []),
+        safeGet("/physiotherapy/assistive-devices", "assistive devices", []),
+        safeGet("/physiotherapy/home-exercises", "home exercises", []),
       ]);
       const refRows = unwrapRows(refRes.data);
       const assessmentRows = unwrapRows(assessmentRes.data);
-      const responses = [dashRes, refRes, assessmentRes, sessionRes, planRes, outcomeRes, dischargeRes, patientRes] as any[];
+      const responses = [dashRes, refRes, assessmentRes, sessionRes, planRes, outcomeRes, dischargeRes, patientRes, devRes, homeRes] as any[];
       const failed = responses.filter((response) => response.__error);
       if (failed.length) {
         setToast(`${failed.map((response) => `${response.__label}${response.__status ? ` (${response.__status})` : ""}`).join(", ")} could not be loaded. Check your connection or permissions.`);
@@ -162,6 +173,8 @@ export default function PhysiotherapyView() {
       setOutcomes(unwrapRows(outcomeRes.data));
       setDischarges(unwrapRows(dischargeRes.data));
       setPatients(unwrapRows(patientRes.data));
+      setDevices(unwrapRows(devRes.data));
+      setHomeProgrammes(unwrapRows(homeRes.data));
       setSelectedReferralId((current) => refRows.some((row: any) => row.referralId === current) ? current : refRows[0]?.referralId || "");
       setSelectedAssessmentId((current) => assessmentRows.some((row: any) => row.id === current) ? current : "");
     } catch (error: any) {
@@ -405,6 +418,36 @@ export default function PhysiotherapyView() {
       .finally(() => setSaving(""));
   };
 
+  const saveDevice = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedReferral) return;
+    setSaving("device");
+    api.post("/physiotherapy/assistive-devices", {
+      ...deviceForm,
+      patientId: selectedReferral.patientId,
+      assessmentId: selectedAssessment?.id || undefined,
+    })
+      .then(() => closeAfter("Assistive device prescribed and issued with safety instructions."))
+      .catch((error) => setToast(error?.response?.data?.message || "Device could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveHomeExercise = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedReferral) return;
+    setSaving("homeExercise");
+    const exerciseList = homeExerciseForm.exercisesText.split("\n").map((e) => e.trim()).filter(Boolean);
+    api.post("/physiotherapy/home-exercises", {
+      ...homeExerciseForm,
+      patientId: selectedReferral.patientId,
+      assessmentId: selectedAssessment?.id || undefined,
+      exercises: exerciseList,
+    })
+      .then(() => closeAfter("Home exercise programme prescribed with caution guidelines."))
+      .catch((error) => setToast(error?.response?.data?.message || "Programme could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
   const queueSelectedPatient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!queuePatientId) {
@@ -580,6 +623,8 @@ export default function PhysiotherapyView() {
             <button type="button" className="physio-action-btn is-warning" onClick={openOutcome}><LineChart size={14} /> Outcome Review</button>
             <button type="button" className="physio-action-btn is-danger" onClick={() => requireReferral() && setModal("non-attendance")}><UserX size={14} /> Non-Attendance</button>
             <button type="button" className="physio-action-btn is-teal" onClick={openDischarge}><FileText size={14} /> Discharge</button>
+            <button type="button" className="physio-action-btn is-purple" onClick={() => { if (requireReferral()) { setDeviceForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("device"); } }}><ClipboardList size={14} /> Assistive Device</button>
+            <button type="button" className="physio-action-btn is-teal" onClick={() => { if (requireReferral()) { setHomeExerciseForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("homeExercise"); } }}><HeartPulse size={14} /> Home Programme</button>
           </div>
           <div className="physio-detail-grid">
             <PhysioInfo title="Referral Details" rows={[
@@ -610,6 +655,10 @@ export default function PhysiotherapyView() {
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="physio-detail-grid" style={{ marginTop: "1rem" }}>
+            <PhysioInfo title="Assistive Devices Prescribed" rows={devices.slice(0, 4).map((d) => [d.deviceType, `${d.specification || "Standard"} (${d.status || "ISSUED"})`])} />
+            <PhysioInfo title="Home Exercise Programmes" rows={homeProgrammes.slice(0, 4).map((h) => [h.programmeTitle, `${formatDate(h.startDate || h.createdAt)}`])} />
           </div>
         </section>
       </div>
@@ -738,6 +787,28 @@ export default function PhysiotherapyView() {
           </div>
         </PhysioModal>
       ) : null}
+
+      {modal === "device" ? (
+        <PhysioModal tone="purple" title="Prescribe & Issue Assistive Device" subtitle="Issue mobility aid or orthosis with gait training and precautions." onSubmit={saveDevice} onClose={() => setModal("")} saving={saving === "device"} saveText="Issue Device">
+          <div className="physio-form-grid">
+            <Field label="Device Type"><select value={deviceForm.deviceType} onChange={(e) => setDeviceForm({ ...deviceForm, deviceType: e.target.value })}><option>Axillary Crutches</option><option>Elbow Crutches</option><option>Zimmer Frame / Walker</option><option>Standard Wheelchair</option><option>Ankle-Foot Orthosis (AFO)</option><option>Lumbosacral Corset</option><option>Philadelphia Cervical Collar</option></select></Field>
+            <Field label="Size / Specification"><input value={deviceForm.specification} onChange={(e) => setDeviceForm({ ...deviceForm, specification: e.target.value })} placeholder="e.g. Adult Medium, 5'6''-5'10''" required /></Field>
+            <Field label="Gait Training Pattern"><input value={deviceForm.gaitTrainingType} onChange={(e) => setDeviceForm({ ...deviceForm, gaitTrainingType: e.target.value })} placeholder="e.g. 3-point non-weight bearing, stairs" /></Field>
+            <Field label="Safety Instructions" wide><textarea value={deviceForm.safetyInstructions} onChange={(e) => setDeviceForm({ ...deviceForm, safetyInstructions: e.target.value })} /></Field>
+          </div>
+        </PhysioModal>
+      ) : null}
+
+      {modal === "homeExercise" ? (
+        <PhysioModal tone="teal" title="Prescribe Home Exercise Programme" subtitle="Build home exercise plan with repetitions, precautions, and review schedule." onSubmit={saveHomeExercise} onClose={() => setModal("")} saving={saving === "homeExercise"} saveText="Prescribe Programme">
+          <div className="physio-form-grid">
+            <Field label="Programme Title" wide><input value={homeExerciseForm.programmeTitle} onChange={(e) => setHomeExerciseForm({ ...homeExerciseForm, programmeTitle: e.target.value })} required /></Field>
+            <Field label="Exercise List (one per line)" wide><textarea rows={5} value={homeExerciseForm.exercisesText} onChange={(e) => setHomeExerciseForm({ ...homeExerciseForm, exercisesText: e.target.value })} required /></Field>
+            <Field label="Frequency & Rest Guidelines" wide><textarea value={homeExerciseForm.instructions} onChange={(e) => setHomeExerciseForm({ ...homeExerciseForm, instructions: e.target.value })} /></Field>
+            <Field label="Safety Precautions & Stop Criteria" wide><textarea value={homeExerciseForm.precautions} onChange={(e) => setHomeExerciseForm({ ...homeExerciseForm, precautions: e.target.value })} /></Field>
+          </div>
+        </PhysioModal>
+      ) : null}
     </div>
   );
 }
@@ -767,6 +838,7 @@ function PhysioModal({ tone = "info", title, subtitle, onClose, onSubmit, saving
               <h2 className="module-form-title">{title}</h2>
             </div>
           </div>
+          <div className="unified-rail-details tone-teal" aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div></div>
           <button type="button" className="module-form-close" onClick={onClose} aria-label="Close form"><X size={18} /></button>
         </div>
         <div className="module-form-intro"><p className="module-form-note">{subtitle}</p></div>
@@ -779,4 +851,3 @@ function PhysioModal({ tone = "info", title, subtitle, onClose, onSubmit, saving
     </div>
   );
 }
-

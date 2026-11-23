@@ -711,6 +711,7 @@ function InsuranceModal({
       <form className={`insurance-modal is-${tone}`} onSubmit={onSubmit} onClick={(event) => event.stopPropagation()}>
         <header>
           <h2>{title}</h2>
+          <div className="unified-rail-details tone-blue" aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div></div>
           <button type="button" onClick={onClose} aria-label="Close form">x</button>
         </header>
         <div className="insurance-form-grid">{children}</div>

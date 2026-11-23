@@ -63,18 +63,25 @@ export default function AppointmentsView() {
     void load();
   }, []);
 
+  const [slotDuration, setSlotDuration] = useState<number>(30);
+
   const loadWaitingList = async () => {
     setWaitingListLoading(true);
     try {
-      const response = await api.get("/opd/queue/board", {
-        params: { departmentId: "APPOINTMENTS" },
-      });
-      const tokens = Array.isArray(response.data?.tokens)
-        ? response.data.tokens
-        : Array.isArray(response.data?.data?.tokens)
-          ? response.data.data.tokens
-          : [];
-      setWaitingListRows(tokens);
+      const waitlistRes = await api.get("/appointments/waitlist").catch(() => null);
+      if (Array.isArray(waitlistRes?.data) && waitlistRes.data.length > 0) {
+        setWaitingListRows(waitlistRes.data);
+      } else {
+        const response = await api.get("/opd/queue/board", {
+          params: { departmentId: "APPOINTMENTS" },
+        });
+        const tokens = Array.isArray(response.data?.tokens)
+          ? response.data.tokens
+          : Array.isArray(response.data?.data?.tokens)
+            ? response.data.data.tokens
+            : [];
+        setWaitingListRows(tokens);
+      }
     } catch {
       setWaitingListRows([]);
     } finally {
@@ -239,8 +246,8 @@ export default function AppointmentsView() {
     map.set(time, current);
     return map;
   }, new Map<string, any[]>());
-  const calendarSlots = Array.from({ length: 20 }, (_, index) => {
-    const totalMinutes = 8 * 60 + index * 30;
+  const calendarSlots = Array.from({ length: Math.floor((10 * 60) / (slotDuration || 30)) }, (_, index) => {
+    const totalMinutes = 8 * 60 + index * (slotDuration || 30);
     const hour = Math.floor(totalMinutes / 60);
     const minute = totalMinutes % 60;
     const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
@@ -457,6 +464,13 @@ export default function AppointmentsView() {
                 <select value={calendarDoctor} onChange={(event) => setCalendarDoctor(event.target.value)}>
                   <option>All doctors</option>
                   {doctorOptions.map((doctor) => <option key={doctor}>{doctor}</option>)}
+                </select>
+                <select value={slotDuration} onChange={(event) => setSlotDuration(Number(event.target.value))}>
+                  <option value={15}>15 min slots</option>
+                  <option value={20}>20 min slots</option>
+                  <option value={30}>30 min slots</option>
+                  <option value={45}>45 min slots</option>
+                  <option value={60}>60 min slots</option>
                 </select>
               </div>
             </div>

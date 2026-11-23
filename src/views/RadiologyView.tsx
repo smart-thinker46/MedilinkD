@@ -475,7 +475,7 @@ export default function RadiologyView() {
       {workflow ? (
         <div className="module-form-overlay" onClick={() => setWorkflow(null)}>
           <section className="module-form-panel modal-panel radiology-workflow-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><MonitorUp size={20} /></div><div><div className="module-form-kicker">Radiology workflow</div><h2 className="module-form-title">{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setWorkflow(null)}>×</button></div>
+            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><MonitorUp size={20} /></div><div><div className="module-form-kicker">Radiology workflow</div><h2 className="module-form-title">{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2></div></div><WorkflowRail action="Radiology workflow" tone="violet" /><button type="button" className="modal-close-btn" onClick={() => setWorkflow(null)}>×</button></div>
             <div className="module-form-body">
               {workflow === "waiting" ? <div className="radiology-waiting-toolbar"><div><span className="radiology-waiting-kicker">RADIOLOGY QUEUE</span><strong>Patients waiting for imaging</strong><small>Review the source module, then check in the patient for today or a previous date.</small></div><label className="workflow-waiting-date">Check-in date<input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label></div> : null}
               {workflow === "monitor" ? <div className="lab-workflow-list">{visible.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.procedureName || row.imagingType} · {statusLabel(row)}</span></button>)}{!visible.length ? <p className="pv-empty">No Radiology patients are currently active.</p> : null}</div> : null}
@@ -599,7 +599,7 @@ export default function RadiologyView() {
           <form className={`module-form-panel modal-panel radiology-modal is-${modal}`} onSubmit={modal === "request" ? saveRequest : modal === "schedule" ? saveSchedule : modal === "study" ? createStudy : modal === "report" ? saveReport : saveDose} onClick={(event) => event.stopPropagation()}>
             <div className="module-form-header">
               <div className="module-form-heading"><div className="module-form-icon"><MonitorUp size={20} /></div><div><div className="module-form-kicker">Radiology</div><h2 className="module-form-title">{modal === "request" ? "New Imaging Request" : modal === "schedule" ? "Schedule Study" : modal === "study" ? "PACS Study" : modal === "dose" ? "Radiation Dose" : "Structured Report"}</h2></div></div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)}>×</button>
+              <WorkflowRail action={modal} tone="violet" /><button type="button" className="modal-close-btn" onClick={() => setModal(null)}>×</button>
             </div>
             <div className="module-form-body">
               <div className="module-form-grid">
@@ -678,6 +678,8 @@ export default function RadiologyView() {
   );
 }
 
+function WorkflowRail({ action, tone }: { action: string; tone: string }) { return <div className={`unified-rail-details tone-${tone}`} aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{action}</b><span>In progress</span></div></div>; }
+
 function Field({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
   return <div className={`module-form-field ${wide ? "is-wide" : ""}`}><label className="form-label">{label}</label>{children}</div>;
 }
@@ -687,4 +689,3 @@ function NoticeIcon({ tone }: { tone: string }) {
   if (tone === "info") return <MonitorUp size={19} strokeWidth={2.4} />;
   return <CheckCircle2 size={19} strokeWidth={2.4} />;
 }
-

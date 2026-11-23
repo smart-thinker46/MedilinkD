@@ -42,6 +42,9 @@ export default function QueueManagementView() {
   };
 
   const [search, setSearch] = useState("");
+  const [selectedDept, setSelectedDept] = useState("OPD");
+  const [voiceLang, setVoiceLang] = useState<"en" | "sw">("en");
+  const [showDisplayBoard, setShowDisplayBoard] = useState(false);
   const [activeFormKey, setActiveFormKey] = useState<QueueForm["key"] | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
@@ -84,8 +87,8 @@ export default function QueueManagementView() {
   const loadQueue = useCallback(async () => {
     try {
       const [board, analytics] = await Promise.all([
-        fetchQueueBoard({ departmentId: "OPD" }),
-        fetchQueueAnalytics({ departmentId: "OPD" }).catch(() => ({})),
+        fetchQueueBoard({ departmentId: selectedDept }),
+        fetchQueueAnalytics({ departmentId: selectedDept }).catch(() => ({})),
       ]);
       const tokens = Array.isArray((board as any)?.tokens) ? (board as any).tokens : [];
       setQueueBoard(board || {});
@@ -96,7 +99,7 @@ export default function QueueManagementView() {
         patient: String(row?.patientName || row?.patientId || "Queued patient"),
         status: String(row?.status || "WAITING").replace(/_/g, " "),
         estimatedWait: Number(row?.estimatedWaitMinutes || 0),
-        serviceType: String(row?.departmentId || row?.queueType || "OPD"),
+        serviceType: String(row?.departmentId || row?.queueType || selectedDept),
         priority: String(row?.priority || "NORMAL").replace(/_/g, " "),
         priorityColor: String(row?.priorityColor || "green"),
         room: String(row?.counterId || row?.doctorName || "Assigning"),
@@ -104,23 +107,63 @@ export default function QueueManagementView() {
     } catch (error: any) {
       setNotice(error?.message || "Failed to load queue board.");
     }
-  }, []);
+  }, [selectedDept]);
   useEffect(() => {
     void loadQueue();
     const timer = window.setInterval(() => void loadQueue(), 30000);
     return () => window.clearInterval(timer);
   }, [loadQueue]);
 
-  const voiceCall = (tokenNumber: string, room = "Counter 1") => {
+  const voiceCall = (tokenNumber: string, room = "Counter 1", isRecall = false) => {
     try {
       if ("speechSynthesis" in window) {
-        const utter = new SpeechSynthesisUtterance(`Token number ${tokenNumber}, please proceed to ${room}`);
+        const text =
+          voiceLang === "sw"
+            ? isRecall
+              ? `Wito wa pili: Nambari ya foleni ${tokenNumber}, tafadhali fika mara moja ${room}`
+              : `Nambari ya foleni ${tokenNumber}, tafadhali elekea ${room}`
+            : isRecall
+              ? `Second call: Token number ${tokenNumber}, please proceed immediately to ${room}`
+              : `Token number ${tokenNumber}, please proceed to ${room}`;
+        const utter = new SpeechSynthesisUtterance(text);
+        if (voiceLang === "sw") utter.lang = "sw-KE";
         window.speechSynthesis.speak(utter);
       }
-      setNotice(`Calling token ${tokenNumber} to ${room}`);
+      setNotice(`${isRecall ? "Recalling" : "Calling"} token ${tokenNumber} to ${room}`);
     } catch {
       setNotice(`Token ${tokenNumber} called.`);
     }
+  };
+
+  const updateTokenStatus = async (tokenId: string, tokenNumber: string, status: string, reason: string) => {
+    try {
+      await apiFetch("/queue/token/status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tokenId, tokenNumber, status, reason }),
+      });
+      setNotice(`Token ${tokenNumber} marked as ${status.replace(/_/g, " ")}.`);
+      await loadQueue();
+    } catch (error: any) {
+      setNotice(error?.message || "Status update failed.");
+    }
+  };
+
+  const recallToken = (row: QueueRow) => {
+    voiceCall(row.token, row.room || "Counter", true);
+    void updateTokenStatus(row.id, row.token, "RECALLED", "Patient recall initiated");
+  };
+
+  const skipToken = (row: QueueRow) => {
+    void updateTokenStatus(row.id, row.token, "SKIPPED", "Patient skipped temporarily");
+  };
+
+  const noShowToken = (row: QueueRow) => {
+    void updateTokenStatus(row.id, row.token, "NO_SHOW", "Patient failed to respond to calls");
+  };
+
+  const lwbsToken = (row: QueueRow) => {
+    void updateTokenStatus(row.id, row.token, "LEFT_WITHOUT_BEING_SEEN", "Patient left queue without being seen");
   };
   const filteredRows = queueRows.filter((row) => {
     const needle = search.trim().toLowerCase();
@@ -225,6 +268,30 @@ export default function QueueManagementView() {
           <p className="pv-subtitle">Live queue operations, wait time intelligence, and token routing across all service points.</p>
         </div>
         <div className="module-actions">
+          <select
+            value={selectedDept}
+            onChange={(e) => setSelectedDept(e.target.value)}
+            style={{ padding: "6px 10px", borderRadius: "6px", background: "var(--card-bg, #fff)", border: "1px solid #cbd5e1" }}
+          >
+            <option value="OPD">OPD Clinic</option>
+            <option value="LABORATORY">Laboratory</option>
+            <option value="PHARMACY">Pharmacy</option>
+            <option value="BILLING">Billing / Cashier</option>
+            <option value="RADIOLOGY">Radiology</option>
+            <option value="TRIAGE">Triage</option>
+          </select>
+          <select
+            value={voiceLang}
+            onChange={(e) => setVoiceLang(e.target.value as "en" | "sw")}
+            style={{ padding: "6px 10px", borderRadius: "6px", background: "var(--card-bg, #fff)", border: "1px solid #cbd5e1" }}
+            title="TTS Voice Announcement Language"
+          >
+            <option value="en">Voice: English</option>
+            <option value="sw">Voice: Kiswahili</option>
+          </select>
+          <button type="button" onClick={() => setShowDisplayBoard(true)} style={{ backgroundColor: "#475569", borderColor: "#475569" }}>
+            📺 Public Display Board
+          </button>
           <button type="button" onClick={callNext} style={{ backgroundColor: "#0d9488", borderColor: "#0d9488", boxShadow: "0 8px 18px #0d948833" }}>
             <Icon type="bell" size={16} /> Call Next Patient
           </button>
@@ -278,8 +345,12 @@ export default function QueueManagementView() {
                 <td>{row.room || "-"}</td>
                 <td>{row.estimatedWait} min</td>
                 <td>
-                  <div className="appointment-inline-actions">
-                    <button type="button" onClick={() => voiceCall(row.token, row.room || "Counter")}>Call</button>
+                  <div className="appointment-inline-actions" style={{ flexWrap: "wrap", gap: "4px" }}>
+                    <button type="button" onClick={() => voiceCall(row.token, row.room || "Counter 1", false)}>Call</button>
+                    <button type="button" onClick={() => recallToken(row)} title="Repeat announcement">Recall</button>
+                    <button type="button" onClick={() => skipToken(row)} title="Skip to next patient">Skip</button>
+                    <button type="button" onClick={() => noShowToken(row)} title="Mark as No Show">No-Show</button>
+                    <button type="button" onClick={() => lwbsToken(row)} title="Left Without Being Seen">LWBS</button>
                     <button type="button" onClick={() => markEmergency(row)}>Emergency</button>
                     <button type="button" onClick={() => transferToken(row)}>Transfer</button>
                   </div>
@@ -289,6 +360,93 @@ export default function QueueManagementView() {
           </tbody>
         </table>
       </div>
+      {showDisplayBoard ? (
+        <div
+          className="queue-public-display-overlay"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 9999,
+            backgroundColor: "#090d16",
+            color: "#fff",
+            padding: "40px",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "2px solid #1e293b", paddingBottom: "20px" }}>
+            <div>
+              <h1 style={{ fontSize: "32px", fontWeight: 800, margin: 0, color: "#38bdf8" }}>MEDILINK WAITING AREA DISPLAY</h1>
+              <p style={{ margin: "5px 0 0 0", color: "#94a3b8", fontSize: "16px" }}>Department: {selectedDept} · Real-time Patient Flow</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDisplayBoard(false)}
+              style={{ background: "#334155", color: "#fff", border: "none", padding: "10px 20px", borderRadius: "8px", cursor: "pointer", fontSize: "16px" }}
+            >
+              Close Display
+            </button>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "40px", margin: "auto 0", alignItems: "center" }}>
+            <div
+              style={{
+                background: "linear-gradient(135deg, #064e3b, #0f172a)",
+                borderRadius: "24px",
+                padding: "60px 40px",
+                border: "2px solid #059669",
+                boxShadow: "0 20px 50px rgba(5,150,105,0.2)",
+                textAlign: "center",
+              }}
+            >
+              <span style={{ fontSize: "24px", letterSpacing: "4px", color: "#34d399", textTransform: "uppercase", fontWeight: 700 }}>
+                NOW SERVING
+              </span>
+              <div style={{ fontSize: "96px", fontWeight: 900, color: "#fff", margin: "20px 0", letterSpacing: "2px" }}>
+                {queueBoard?.lastCalled?.tokenNumber || (queueRows[0]?.token ?? "—")}
+              </div>
+              <div style={{ fontSize: "36px", color: "#a7f3d0", fontWeight: 600 }}>
+                {queueBoard?.lastCalled?.counterId || (queueRows[0]?.room ? `Proceed to ${queueRows[0].room}` : "Please Proceed to Assigned Counter")}
+              </div>
+            </div>
+
+            <div style={{ background: "#0f172a", borderRadius: "24px", padding: "40px", border: "1px solid #1e293b" }}>
+              <h3 style={{ fontSize: "20px", color: "#94a3b8", margin: "0 0 24px 0", textTransform: "uppercase", letterSpacing: "2px" }}>
+                NEXT IN LINE
+              </h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                {((queueBoard?.nextTokens || []).length > 0 ? queueBoard.nextTokens : queueRows.slice(1, 4)).map((t: any, idx: number) => (
+                  <div
+                    key={t?.tokenNumber || t?.token || idx}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      padding: "18px 24px",
+                      borderRadius: "14px",
+                      background: "#1e293b",
+                      border: "1px solid #334155",
+                    }}
+                  >
+                    <span style={{ fontSize: "32px", fontWeight: 800, color: "#f8fafc" }}>
+                      {t?.tokenNumber || t?.token}
+                    </span>
+                    <span style={{ fontSize: "16px", color: "#38bdf8", background: "#0369a133", padding: "6px 14px", borderRadius: "20px" }}>
+                      Queue Position #{idx + 1}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ borderTop: "1px solid #1e293b", paddingTop: "20px", display: "flex", justifyContent: "space-between", color: "#64748b", fontSize: "14px" }}>
+            <span>Privacy Notice: Patient names and conditions are masked on public monitors.</span>
+            <span>Estimated Average Wait: {queueAnalytics?.totals?.averageWaitingMinutes ?? 15} minutes</span>
+          </div>
+        </div>
+      ) : null}
       {activeForm ? (
         <div className="module-form-overlay queue-form-overlay">
           <div className="module-form-panel queue-form-panel" style={{ "--queue-accent": activeForm.accent } as React.CSSProperties}>

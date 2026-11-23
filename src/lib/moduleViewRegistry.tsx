@@ -22,6 +22,7 @@ import BiomedicalView from "../views/BiomedicalView";
 import BlockchainView from "../views/BlockchainView";
 import BloodBankView from "../views/BloodBankView";
 import CanteenView from "../views/CanteenView";
+import CallCenterView from "../views/CallCenterView";
 import CdssView from "../views/CdssView";
 import ClinicalResearchView from "../views/ClinicalResearchView";
 import CommunicationView from "../views/CommunicationView";
@@ -49,6 +50,7 @@ import { ExternalIntegrationsView } from "../views/IntegrationsView";
 import InventoryPurchaseOrdersView from "../views/InventoryPurchaseOrdersView";
 import InventoryView from "../views/InventoryView";
 import IpdView from "../views/IpdView";
+import InpatientWardWorkspaceView from "../views/InpatientWardWorkspaceView";
 import LaboratoryView from "../views/LaboratoryView";
 import MaternityView from "../views/MaternityView";
 import MedicalDirectorView from "../views/MedicalDirectorView";
@@ -146,6 +148,7 @@ const MODULE_VIEW_REGISTRY: Record<number, ComponentType> = {
   54: ConsentView,
   57: DocumentsView,
   58: MessagingView,
+  71: CallCenterView,
   62: GovernanceView,
   65: FullSystemSetupView,
   64: MigrationCenterView,
@@ -181,6 +184,7 @@ const PATH_VIEW_REGISTRY: Record<string, ComponentType> = {
   "/patient-registration": PatientRegistrationView,
   "/executive": AnalyticsView,
   "/migration": MigrationCenterView,
+  "/ipd/ward-workspace": InpatientWardWorkspaceView,
   "/portal/appointments": PortalAppointmentsView,
   "/patient-portal/appointments": PortalAppointmentsView,
   "/payroll": PayrollView,
@@ -199,6 +203,7 @@ const PATH_PARENT_MODULE: Record<string, number> = {
   "/patient-registration": 1,
   "/executive": 46,
   "/migration": 64,
+  "/ipd/ward-workspace": 2,
   "/portal/appointments": 24,
   "/patient-portal/appointments": 24,
   "/payroll": 66,

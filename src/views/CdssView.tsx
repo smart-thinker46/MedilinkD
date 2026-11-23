@@ -630,6 +630,8 @@ function Modal({ title, subtitle, children, onClose }: { title: string; subtitle
             <h2>{title}</h2>
             <p>{subtitle}</p>
           </div>
+          <div className="cdss-rail-steps" aria-hidden="true"><div className="cdss-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="cdss-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div>
+          <div className="cdss-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
           <button type="button" onClick={onClose}><X size={16} /></button>
         </header>
         <div className="cdss-modal-body">{children}</div>
@@ -637,4 +639,3 @@ function Modal({ title, subtitle, children, onClose }: { title: string; subtitle
     </div>
   );
 }
-

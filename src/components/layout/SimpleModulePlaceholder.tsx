@@ -1,6 +1,7 @@
 
 import { useMemo, useRef, useState, useEffect } from "react";
 import { ModuleIcon } from "./ModuleIcon";
+import { LoadingSpinner } from "../loading/LoadingSpinner";
 import { PatientDrawer } from "../patients/PatientDrawer";
 import { RecordDrawer } from "./RecordDrawer";
 import type { ReactNode } from "react";
@@ -2012,11 +2013,11 @@ export function SimpleModulePlaceholder({
             </div>
             <div className="workflow-waiting-toolbar">
               <input type="search" value={waitingListSearch} onChange={(event) => setWaitingListSearch(event.target.value)} placeholder="Search patient, MRN or token" aria-label="Search waiting list" />
-              <button type="button" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>{waitingListLoading ? "Loading..." : "Refresh"}</button>
+              <button type="button" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>{waitingListLoading ? <LoadingSpinner size="sm" variant="white" /> : "Refresh"}</button>
             </div>
             <div className="workflow-waiting-panel-body">
               {waitingListLoading ? (
-                <div className="pv-empty">Loading queued patients...</div>
+                <div className="pv-empty"><LoadingSpinner size="sm" /> Loading queued patients…</div>
               ) : waitingListRows.length === 0 ? (
                 <div className="pv-empty">No queued patients for this module.</div>
               ) : visibleWaitingRows.length === 0 ? (

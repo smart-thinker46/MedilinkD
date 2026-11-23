@@ -97,6 +97,8 @@ export default function DentalView() {
   const [interpretationForm, setInterpretationForm] = useState({ radiographOrderId: "", cariesDepth: "", boneLevels: "", rootMorphology: "", pathology: "", interpretation: "" });
   const [prescriptionForm, setPrescriptionForm] = useState({ patientId: "", medication: "", dosage: "", frequency: "", duration: "", notes: "" });
   const [instructionForm, setInstructionForm] = useState({ patientId: "", procedureId: "", instructionType: "POST_EXTRACTION", instructionText: "" });
+  const [labCaseForm, setLabCaseForm] = useState({ patientId: "", restorationType: "CERAMIC_CROWN", toothNumber: "16", shade: "A2", material: "Zirconia", laboratoryName: "Central Dental Prosthetics Lab", dueDate: todayValue(), instructions: "" });
+  const [dentalEscalationForm, setDentalEscalationForm] = useState({ patientId: "", emergencyType: "FACIAL_CELLULITIS", destinationService: "MAXILLOFACIAL_SURGERY", airwayCompromiseConcern: false, clinicalNotes: "" });
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -374,6 +376,24 @@ export default function DentalView() {
       .finally(() => setSaving(""));
   };
 
+  const saveLabCase = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("lab-case");
+    api.post("/dental/lab-cases", labCaseForm)
+      .then(() => closeAfter("Dental prosthetic lab case created and sent to laboratory."))
+      .catch((error: any) => setToast(error?.response?.data?.message || "Lab case could not be saved."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveDentalEscalation = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("dental-escalation");
+    api.post("/dental/emergency-escalation", dentalEscalationForm)
+      .then(() => closeAfter("Oral-maxillofacial emergency escalation initiated."))
+      .catch((error: any) => setToast(error?.response?.data?.message || "Emergency escalation could not be initiated."))
+      .finally(() => setSaving(""));
+  };
+
   const queueSelectedPatient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!queuePatientId) {
@@ -422,6 +442,8 @@ export default function DentalView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={load}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("labCase")}><FileText size={14} /> Dental Lab Case</button>
+          <button type="button" className="nursing-secondary-btn text-red-600 border-red-300 hover:bg-red-50" onClick={() => setModal("dentalEscalation")}><AlertTriangle size={14} /> Emergency Escalation</button>
           <button type="button" className="nursing-action-btn" onClick={openChart}><Plus size={15} /> New Chart</button>
           <button type="button" className="nursing-action-btn is-blue" onClick={() => openTooth()}><Activity size={15} /> Chart Tooth</button>
         </div>
@@ -647,6 +669,24 @@ export default function DentalView() {
         <Field label="Related procedure"><select value={instructionForm.procedureId} onChange={(e) => setInstructionForm({ ...instructionForm, procedureId: e.target.value })}><option value="">No procedure selected</option>{selectedProcedures.map((row) => <option key={row.id} value={row.id}>{row.procedureName} | {row.toothNumber}</option>)}</select></Field>
         <Field label="Custom instruction text" wide><textarea value={instructionForm.instructionText} onChange={(e) => setInstructionForm({ ...instructionForm, instructionText: e.target.value })} /></Field>
       </div></DentalModal> : null}
+
+      {modal === "labCase" ? <DentalModal tone="blue" title="Dental Prosthetic Laboratory Case" subtitle="Orders crowns, bridges, dentures, and aligners with shade, material, and target due date." onSubmit={saveLabCase} onClose={() => setModal("")} saving={saving === "lab-case"} saveText="Send to Dental Lab"><div className="dental-form-grid">
+        <Field label="Patient" wide><select required value={labCaseForm.patientId} onChange={(e) => setLabCaseForm({ ...labCaseForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
+        <Field label="Restoration Type"><select value={labCaseForm.restorationType} onChange={(e) => setLabCaseForm({ ...labCaseForm, restorationType: e.target.value })}><option value="CERAMIC_CROWN">Ceramic Crown</option><option value="BRIDGE">Fixed Partial Denture (Bridge)</option><option value="DENTURE">Complete / Partial Denture</option><option value="OCCLUSAL_SPLINT">Occlusal Splint / Night Guard</option><option value="ALIGNER">Orthodontic Aligner</option></select></Field>
+        <Field label="Tooth / Region"><input value={labCaseForm.toothNumber} onChange={(e) => setLabCaseForm({ ...labCaseForm, toothNumber: e.target.value })} placeholder="e.g. 16, 21-23" /></Field>
+        <Field label="Shade"><input value={labCaseForm.shade} onChange={(e) => setLabCaseForm({ ...labCaseForm, shade: e.target.value })} placeholder="e.g. A2, A3.5, Bleach 1" /></Field>
+        <Field label="Material"><input value={labCaseForm.material} onChange={(e) => setLabCaseForm({ ...labCaseForm, material: e.target.value })} placeholder="e.g. Zirconia, E-max, PFM, Acrylic" /></Field>
+        <Field label="Target Due Date"><input type="date" value={labCaseForm.dueDate} onChange={(e) => setLabCaseForm({ ...labCaseForm, dueDate: e.target.value })} /></Field>
+        <Field label="Lab Instructions" wide><textarea value={labCaseForm.instructions} onChange={(e) => setLabCaseForm({ ...labCaseForm, instructions: e.target.value })} placeholder="Chamfer margin, anatomy instructions, contact tightness..." /></Field>
+      </div></DentalModal> : null}
+
+      {modal === "dentalEscalation" ? <DentalModal tone="warning" title="Oral-Maxillofacial Emergency Escalation" subtitle="Rapid STAT escalation for spreading facial cellulitis, Ludwig's angina, hemorrhage, or fractures." onSubmit={saveDentalEscalation} onClose={() => setModal("")} saving={saving === "dental-escalation"} saveText="Initiate Emergency Escalation"><div className="dental-form-grid">
+        <Field label="Patient" wide><select required value={dentalEscalationForm.patientId} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
+        <Field label="Emergency Type"><select value={dentalEscalationForm.emergencyType} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, emergencyType: e.target.value })}><option value="FACIAL_CELLULITIS">Spreading Facial Cellulitis</option><option value="LUDWIGS_ANGINA">Ludwig's Angina (Submandibular)</option><option value="UNCONTROLLED_HEMORRHAGE">Post-Extraction Severe Bleeding</option><option value="JAW_FRACTURE">Mandible / Maxilla Fracture</option></select></Field>
+        <Field label="Destination Service"><select value={dentalEscalationForm.destinationService} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, destinationService: e.target.value })}><option value="MAXILLOFACIAL_SURGERY">Maxillofacial Surgery Worklist</option><option value="EMERGENCY_DEPARTMENT">Emergency Department STAT Bay</option><option value="THEATRE">Operating Theatre (Incision & Drainage)</option></select></Field>
+        <label className="wide flex items-center gap-2 py-1"><input type="checkbox" checked={dentalEscalationForm.airwayCompromiseConcern} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, airwayCompromiseConcern: e.target.checked })} /><strong>Airway compromise risk (stridor, floor-of-mouth elevation, dysphagia)</strong></label>
+        <Field label="Clinical Notes" wide><textarea required value={dentalEscalationForm.clinicalNotes} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, clinicalNotes: e.target.value })} placeholder="Immediate surgical airway evaluation and IV antibiotics required..." /></Field>
+      </div></DentalModal> : null}
     </div>
   );
 }
@@ -676,6 +716,7 @@ function DentalModal({ tone = "success", title, subtitle, onClose, onSubmit, sav
       <form className={`module-modal dental-modal tone-${tone}${expanded ? " is-expanded" : ""}`} onSubmit={onSubmit} onClick={(event) => event.stopPropagation()}>
         <div className="module-modal-header">
           <div className="dental-modal-heading"><span className="dental-modal-kicker">DENTAL CLINIC</span><h3><ClipboardList size={19} /> {title}</h3><p>{subtitle}</p></div>
+          <div className="dental-rail-steps" aria-hidden="true"><div className="dental-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="dental-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="dental-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
           <div className="dental-modal-header-tools"><span className="dental-modal-badge">Clinical form</span><button type="button" className="dental-modal-expand" aria-label={expanded ? `Restore ${title}` : `Expand ${title}`} title={expanded ? "Restore form size" : "Expand form"} onClick={() => setExpanded((current) => !current)}>{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" className="module-modal-close" aria-label={`Close ${title}`} onClick={onClose}><X size={18} /></button></div>
         </div>
         {children}
@@ -687,4 +728,3 @@ function DentalModal({ tone = "success", title, subtitle, onClose, onSubmit, sav
     </div>
   );
 }
-

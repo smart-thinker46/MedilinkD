@@ -32,6 +32,7 @@ import {
   HeartPulse,
   Home,
   MessageCircle,
+  PhoneCall,
   Activity,
   UtensilsCrossed,
 } from "lucide-react";
@@ -99,6 +100,7 @@ export const MODULE_ICON_TYPE_BY_ID: Record<number, string> = {
   61: "gears",
   62: "shield2",
   63: "support",
+  71: "call",
 };
 
 export const MODULE_ICON_BY_TYPE = {
@@ -137,6 +139,7 @@ export const MODULE_ICON_BY_TYPE = {
   activity: Activity,
   nutrition: UtensilsCrossed,
   message: MessageCircle,
+  call: PhoneCall,
   heart: HeartPulse,
   home: Home,
 };
