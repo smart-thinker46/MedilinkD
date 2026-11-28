@@ -81,6 +81,52 @@ const emptyImmunisation = {
   adverseReaction: "",
 };
 
+const emptyDevelopment = {
+  patientId: "",
+  ageMonths: "12",
+  grossMotorStatus: "NORMAL",
+  fineMotorStatus: "NORMAL",
+  languageStatus: "NORMAL",
+  cognitiveStatus: "NORMAL",
+  socialEmotionalStatus: "NORMAL",
+  milestonesAchieved: "",
+  milestonesDelayed: "",
+  notes: "",
+};
+
+const emptyAefi = {
+  patientId: "",
+  vaccineName: "DPT-HepB-Hib",
+  batchNumber: "",
+  onsetHoursPostVaccine: "2",
+  reactionType: "LOCAL_SWELLING",
+  severity: "MILD",
+  treatmentGiven: "",
+  outcome: "RESOLVING",
+  reportedToAuthority: false,
+  notes: "",
+};
+
+const emptySafeguard = {
+  patientId: "",
+  concernType: "UNEXPLAINED_INJURY",
+  riskLevel: "MEDIUM",
+  description: "",
+  immediateSafetyPlan: "",
+  multiAgencyNotified: false,
+  assignedSocialWorker: "",
+};
+
+const emptyEducation = {
+  patientId: "",
+  caregiverName: "",
+  caregiverRelationship: "MOTHER",
+  topicsCovered: "Medication compliance, Danger signs, Nutrition",
+  comprehensionVerified: true,
+  materialHandedOut: true,
+  notes: "",
+};
+
 const fmtDate = (value: unknown) => {
   const date = new Date(String(value || ""));
   if (!Number.isFinite(date.getTime())) return "-";
@@ -119,12 +165,16 @@ export default function PaediatricsView() {
   const [growthResult, setGrowthResult] = useState<any>(null);
   const [card, setCard] = useState<any>(null);
   const [search, setSearch] = useState("");
-  const [modal, setModal] = useState<"" | "dose" | "resus" | "imci" | "growth" | "immunisation" | "tracker">("");
+  const [modal, setModal] = useState<"" | "dose" | "resus" | "imci" | "growth" | "immunisation" | "tracker" | "development" | "aefi" | "safeguard" | "education">("");
   const [doseForm, setDoseForm] = useState(emptyDose);
   const [resusForm, setResusForm] = useState(emptyResus);
   const [imciForm, setImciForm] = useState(emptyImci);
   const [growthForm, setGrowthForm] = useState(emptyGrowth);
   const [immunisationForm, setImmunisationForm] = useState(emptyImmunisation);
+  const [developmentForm, setDevelopmentForm] = useState(emptyDevelopment);
+  const [aefiForm, setAefiForm] = useState(emptyAefi);
+  const [safeguardForm, setSafeguardForm] = useState(emptySafeguard);
+  const [educationForm, setEducationForm] = useState(emptyEducation);
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
@@ -343,6 +393,77 @@ export default function PaediatricsView() {
     }
   };
 
+  const saveDevelopment = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("development");
+    try {
+      const res = await api.post("/paediatrics/developmental-assessments", {
+        ...developmentForm,
+        ageMonths: Number(developmentForm.ageMonths) || undefined,
+        milestonesAchieved: developmentForm.milestonesAchieved.split(",").map((s) => s.trim()).filter(Boolean),
+        milestonesDelayed: developmentForm.milestonesDelayed.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      setDevelopmentForm(emptyDevelopment);
+      setModal("");
+      showNotice(res.data?.hasDevelopmentalConcern ? "Developmental assessment recorded with specialist referral alert." : "Developmental assessment recorded - milestones normal for age.");
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "Developmental assessment could not be saved.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const saveAefi = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("aefi");
+    try {
+      await api.post("/paediatrics/aefi", {
+        ...aefiForm,
+        onsetHoursPostVaccine: Number(aefiForm.onsetHoursPostVaccine) || 1,
+      });
+      setAefiForm(emptyAefi);
+      setModal("");
+      showNotice("AEFI adverse reaction reported and recorded for pharmacovigilance.");
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "AEFI record could not be saved.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const saveSafeguard = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("safeguard");
+    try {
+      await api.post("/paediatrics/safeguarding", safeguardForm);
+      setSafeguardForm(emptySafeguard);
+      setModal("");
+      showNotice("Safeguarding concern flagged with restricted confidential access.", "warning");
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "Safeguarding concern could not be saved.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const saveEducation = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("education");
+    try {
+      await api.post("/paediatrics/caregiver-education", {
+        ...educationForm,
+        topicsCovered: educationForm.topicsCovered.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      setEducationForm(emptyEducation);
+      setModal("");
+      showNotice("Caregiver education recorded with comprehension verification.");
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || "Caregiver education could not be saved.", "error");
+    } finally {
+      setSaving("");
+    }
+  };
+
   const queueSelectedPatient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!queuePatientId) {
@@ -429,6 +550,10 @@ export default function PaediatricsView() {
         <button type="button" className="paeds-btn is-muted" onClick={() => void load()}>Apply Search</button>
         <button type="button" className="paeds-btn is-blue" onClick={() => setModal("growth")}><ChartNoAxesCombined size={15} /> Plot Growth</button>
         <button type="button" className="paeds-btn is-green" onClick={() => setModal("immunisation")}><Syringe size={15} /> Record Vaccine</button>
+        <button type="button" className="paeds-btn is-blue" onClick={() => setModal("development")}><Activity size={15} /> Milestones</button>
+        <button type="button" className="paeds-btn is-red" onClick={() => setModal("aefi")}><AlertTriangle size={15} /> AEFI Reaction</button>
+        <button type="button" className="paeds-btn is-red" onClick={() => setModal("safeguard")}><HeartPulse size={15} /> Safeguarding</button>
+        <button type="button" className="paeds-btn is-green" onClick={() => setModal("education")}><CheckCircle2 size={15} /> Caregiver Edu</button>
       </section>
 
       <section className="paeds-grid">
@@ -574,6 +699,72 @@ export default function PaediatricsView() {
           </div>
           <div className="paeds-card-preview"><CheckCircle2 size={16} /> {card ? `${card.title} for ${card.patient?.name || "selected child"}` : "Child health card is not available."}</div>
           <div className="paeds-modal-actions"><button type="button" className="paeds-btn is-muted" onClick={() => window.print()}>Print Card</button><button type="button" className="paeds-btn is-green" onClick={() => setModal("immunisation")}>Record Vaccine</button><button type="button" className="paeds-btn is-blue" onClick={() => void loadTracker(immunisationForm.patientId)} disabled={saving === "tracker"}>{saving === "tracker" ? "Refreshing..." : "Refresh Tracker"}</button></div>
+        </PaedsModal>
+      ) : null}
+
+      {modal === "development" ? (
+        <PaedsModal tone="blue" title="Developmental Milestone Assessment" onClose={() => setModal("")}>
+          <form className="paeds-form" onSubmit={saveDevelopment}>
+            <Field label="Patient ID"><input list="paeds-patients" required value={developmentForm.patientId} onChange={(event) => setDevelopmentForm({ ...developmentForm, patientId: event.target.value })} /></Field>
+            <Field label="Age (Months)"><input type="number" min="0" value={developmentForm.ageMonths} onChange={(event) => setDevelopmentForm({ ...developmentForm, ageMonths: event.target.value })} /></Field>
+            <Field label="Gross Motor"><select value={developmentForm.grossMotorStatus} onChange={(event) => setDevelopmentForm({ ...developmentForm, grossMotorStatus: event.target.value })}><option>NORMAL</option><option>DELAYED</option><option>REGRESSED</option></select></Field>
+            <Field label="Fine Motor"><select value={developmentForm.fineMotorStatus} onChange={(event) => setDevelopmentForm({ ...developmentForm, fineMotorStatus: event.target.value })}><option>NORMAL</option><option>DELAYED</option><option>REGRESSED</option></select></Field>
+            <Field label="Language / Speech"><select value={developmentForm.languageStatus} onChange={(event) => setDevelopmentForm({ ...developmentForm, languageStatus: event.target.value })}><option>NORMAL</option><option>DELAYED</option><option>REGRESSED</option></select></Field>
+            <Field label="Cognitive"><select value={developmentForm.cognitiveStatus} onChange={(event) => setDevelopmentForm({ ...developmentForm, cognitiveStatus: event.target.value })}><option>NORMAL</option><option>DELAYED</option><option>REGRESSED</option></select></Field>
+            <Field label="Social / Emotional"><select value={developmentForm.socialEmotionalStatus} onChange={(event) => setDevelopmentForm({ ...developmentForm, socialEmotionalStatus: event.target.value })}><option>NORMAL</option><option>DELAYED</option><option>REGRESSED</option></select></Field>
+            <Field label="Milestones Achieved" wide><input placeholder="Sitting unassisted, pincer grasp, babbling (comma separated)" value={developmentForm.milestonesAchieved} onChange={(event) => setDevelopmentForm({ ...developmentForm, milestonesAchieved: event.target.value })} /></Field>
+            <Field label="Milestones Delayed / Lost" wide><input placeholder="Delayed walking, lost eye contact (comma separated)" value={developmentForm.milestonesDelayed} onChange={(event) => setDevelopmentForm({ ...developmentForm, milestonesDelayed: event.target.value })} /></Field>
+            <Field label="Clinical Notes" wide><textarea value={developmentForm.notes} onChange={(event) => setDevelopmentForm({ ...developmentForm, notes: event.target.value })} /></Field>
+            <div className="paeds-modal-actions"><button type="button" className="paeds-btn is-muted" onClick={() => setModal("")}>Cancel</button><button type="submit" className="paeds-btn is-blue" disabled={saving === "development"}>{saving === "development" ? "Saving..." : "Record Assessment"}</button></div>
+          </form>
+        </PaedsModal>
+      ) : null}
+
+      {modal === "aefi" ? (
+        <PaedsModal tone="red" title="Adverse Event Following Immunisation (AEFI)" onClose={() => setModal("")}>
+          <form className="paeds-form" onSubmit={saveAefi}>
+            <Field label="Patient ID"><input list="paeds-patients" required value={aefiForm.patientId} onChange={(event) => setAefiForm({ ...aefiForm, patientId: event.target.value })} /></Field>
+            <Field label="Vaccine Name"><input required value={aefiForm.vaccineName} onChange={(event) => setAefiForm({ ...aefiForm, vaccineName: event.target.value })} /></Field>
+            <Field label="Batch Number"><input value={aefiForm.batchNumber} onChange={(event) => setAefiForm({ ...aefiForm, batchNumber: event.target.value })} /></Field>
+            <Field label="Onset (Hours Post Vaccine)"><input type="number" min="0" value={aefiForm.onsetHoursPostVaccine} onChange={(event) => setAefiForm({ ...aefiForm, onsetHoursPostVaccine: event.target.value })} /></Field>
+            <Field label="Reaction Type"><select value={aefiForm.reactionType} onChange={(event) => setAefiForm({ ...aefiForm, reactionType: event.target.value })}><option>LOCAL_SWELLING</option><option>HIGH_FEVER</option><option>ANAPHYLAXIS</option><option>SEIZURE</option><option>ABSCESS</option><option>OTHER</option></select></Field>
+            <Field label="Severity"><select value={aefiForm.severity} onChange={(event) => setAefiForm({ ...aefiForm, severity: event.target.value })}><option>MILD</option><option>MODERATE</option><option>SEVERE</option><option>LIFE_THREATENING</option></select></Field>
+            <Field label="Treatment Given" wide><input placeholder="Antihistamines, paracetamol, adrenaline, observation..." value={aefiForm.treatmentGiven} onChange={(event) => setAefiForm({ ...aefiForm, treatmentGiven: event.target.value })} /></Field>
+            <Field label="Outcome"><select value={aefiForm.outcome} onChange={(event) => setAefiForm({ ...aefiForm, outcome: event.target.value })}><option>RESOLVING</option><option>RESOLVED</option><option>HOSPITALIZED</option><option>PERSISTENT</option></select></Field>
+            <Check label="Reported to National Regulatory Authority (PPB/MOH)" checked={aefiForm.reportedToAuthority} onChange={(value) => setAefiForm({ ...aefiForm, reportedToAuthority: value })} />
+            <Field label="Notes" wide><textarea value={aefiForm.notes} onChange={(event) => setAefiForm({ ...aefiForm, notes: event.target.value })} /></Field>
+            <div className="paeds-modal-actions"><button type="button" className="paeds-btn is-muted" onClick={() => setModal("")}>Cancel</button><button type="submit" className="paeds-btn is-red" disabled={saving === "aefi"}>{saving === "aefi" ? "Saving..." : "Submit AEFI Report"}</button></div>
+          </form>
+        </PaedsModal>
+      ) : null}
+
+      {modal === "safeguard" ? (
+        <PaedsModal tone="red" title="Child Safeguarding Concern (Restricted)" onClose={() => setModal("")}>
+          <form className="paeds-form" onSubmit={saveSafeguard}>
+            <Field label="Patient ID"><input list="paeds-patients" required value={safeguardForm.patientId} onChange={(event) => setSafeguardForm({ ...safeguardForm, patientId: event.target.value })} /></Field>
+            <Field label="Concern Type"><select value={safeguardForm.concernType} onChange={(event) => setSafeguardForm({ ...safeguardForm, concernType: event.target.value })}><option>UNEXPLAINED_INJURY</option><option>SUSPECTED_PHYSICAL_ABUSE</option><option>NEGLECT</option><option>INCONSISTENT_HISTORY</option><option>UNSAFE_CAREGIVER</option><option>EXPLOITATION</option></select></Field>
+            <Field label="Risk Level"><select value={safeguardForm.riskLevel} onChange={(event) => setSafeguardForm({ ...safeguardForm, riskLevel: event.target.value })}><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></Field>
+            <Field label="Description" wide><textarea required placeholder="Detailed clinical observation and context (confidential)..." value={safeguardForm.description} onChange={(event) => setSafeguardForm({ ...safeguardForm, description: event.target.value })} /></Field>
+            <Field label="Immediate Safety Plan" wide><textarea placeholder="Actions taken to ensure immediate safety of the child..." value={safeguardForm.immediateSafetyPlan} onChange={(event) => setSafeguardForm({ ...safeguardForm, immediateSafetyPlan: event.target.value })} /></Field>
+            <Check label="Multi-agency / Child Protection Department notified" checked={safeguardForm.multiAgencyNotified} onChange={(value) => setSafeguardForm({ ...safeguardForm, multiAgencyNotified: value })} />
+            <Field label="Assigned Social Worker / Officer"><input value={safeguardForm.assignedSocialWorker} onChange={(event) => setSafeguardForm({ ...safeguardForm, assignedSocialWorker: event.target.value })} /></Field>
+            <div className="paeds-modal-actions"><button type="button" className="paeds-btn is-muted" onClick={() => setModal("")}>Cancel</button><button type="submit" className="paeds-btn is-red" disabled={saving === "safeguard"}>{saving === "safeguard" ? "Saving..." : "Log Confidential Concern"}</button></div>
+          </form>
+        </PaedsModal>
+      ) : null}
+
+      {modal === "education" ? (
+        <PaedsModal tone="green" title="Caregiver Health Education" onClose={() => setModal("")}>
+          <form className="paeds-form" onSubmit={saveEducation}>
+            <Field label="Patient ID"><input list="paeds-patients" required value={educationForm.patientId} onChange={(event) => setEducationForm({ ...educationForm, patientId: event.target.value })} /></Field>
+            <Field label="Caregiver Name"><input required placeholder="Name of parent or guardian" value={educationForm.caregiverName} onChange={(event) => setEducationForm({ ...educationForm, caregiverName: event.target.value })} /></Field>
+            <Field label="Relationship"><select value={educationForm.caregiverRelationship} onChange={(event) => setEducationForm({ ...educationForm, caregiverRelationship: event.target.value })}><option>MOTHER</option><option>FATHER</option><option>LEGAL_GUARDIAN</option><option>FOSTER_PARENT</option><option>OTHER</option></select></Field>
+            <Field label="Topics Covered" wide><input placeholder="Medication compliance, Danger signs, Return precautions (comma separated)" value={educationForm.topicsCovered} onChange={(event) => setEducationForm({ ...educationForm, topicsCovered: event.target.value })} /></Field>
+            <Check label="Caregiver comprehension verified" checked={educationForm.comprehensionVerified} onChange={(value) => setEducationForm({ ...educationForm, comprehensionVerified: value })} />
+            <Check label="Educational material handed out / sent" checked={educationForm.materialHandedOut} onChange={(value) => setEducationForm({ ...educationForm, materialHandedOut: value })} />
+            <Field label="Notes" wide><textarea value={educationForm.notes} onChange={(event) => setEducationForm({ ...educationForm, notes: event.target.value })} /></Field>
+            <div className="paeds-modal-actions"><button type="button" className="paeds-btn is-muted" onClick={() => setModal("")}>Cancel</button><button type="submit" className="paeds-btn is-green" disabled={saving === "education"}>{saving === "education" ? "Saving..." : "Record Education"}</button></div>
+          </form>
         </PaedsModal>
       ) : null}
     </main>

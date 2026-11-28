@@ -4,15 +4,17 @@ import { FormEvent, useCallback, useEffect, useState, type ReactNode } from "rea
 import {
   Activity, BarChart3, BellRing, CalendarClock, CheckCircle2, ChevronRight,
   Clock3, Headphones, History, Megaphone, PhoneCall, PhoneIncoming,
-  PhoneOff, PhoneOutgoing, Radio, RefreshCw, Search, Settings2, ShieldCheck,
-  Users, X,
+  PhoneOutgoing, Radio, RefreshCw, Search, Settings2, ShieldCheck,
+  Users,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import CallCenterFormModal, { type CallCenterDialogType } from "../components/call-center/CallCenterFormModal";
 
 type Tab =
   | "overview" | "workspace" | "patients" | "staff" | "incoming" | "outgoing"
   | "follow-ups" | "campaigns" | "queues" | "history" | "agents" | "analytics"
+  | "devices" | "groups" | "conferences" | "emergency"
   | "settings" | "compliance";
 type Row = Record<string, any>;
 
@@ -30,6 +32,10 @@ const TABS: TabDef[] = [
   { id: "history", label: "Call History", icon: History, permission: "View call history" },
   { id: "agents", label: "Agents", icon: Users, permission: "Manage agents" },
   { id: "analytics", label: "Analytics", icon: BarChart3, permission: "View analytics" },
+  { id: "devices", label: "Devices & Extensions", icon: Radio, permission: "Manage devices" },
+  { id: "groups", label: "Ring Groups", icon: BellRing, permission: "Manage groups" },
+  { id: "conferences", label: "Voice Conferences", icon: Users, permission: "Manage conferences" },
+  { id: "emergency", label: "Emergency Alert", icon: ShieldCheck, permission: "Emergency communication" },
   { id: "settings", label: "Telephony Settings", icon: Settings2, permission: "Configure telephony" },
   { id: "compliance", label: "Audit & Compliance", icon: ShieldCheck, permission: "View audit logs" },
 ];
@@ -47,6 +53,10 @@ const ENDPOINT: Record<Tab, string> = {
   history: "/call-center/calls",
   agents: "/call-center/agents",
   analytics: "/call-center/analytics",
+  devices: "/call-center/devices",
+  groups: "/call-center/ring-groups",
+  conferences: "/call-center/conferences",
+  emergency: "/call-center/emergency/active",
   settings: "/call-center/telephony/settings",
   compliance: "/call-center/audit",
 };
@@ -83,7 +93,7 @@ export default function CallCenterView() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const [dialog, setDialog] = useState<"call" | "followup" | "campaign" | "queue" | "agent" | "settings" | "number" | "note" | "transfer" | "">("");
+  const [dialog, setDialog] = useState<CallCenterDialogType>("");
   const [saving, setSaving] = useState("");
   const [activeCall, setActiveCall] = useState<Row>({});
 
@@ -95,6 +105,10 @@ export default function CallCenterView() {
   const [numberForm, setNumberForm] = useState({ number: "", label: "", direction: "BOTH" });
   const [noteForm, setNoteForm] = useState({ note: "", outcome: "", clinicalEscalation: false });
   const [transferForm, setTransferForm] = useState({ to: "" });
+  const [deviceForm, setDeviceForm] = useState({ deviceName: "My Workstation", platform: "DESKTOP", extension: "100" });
+  const [ringGroupForm, setRingGroupForm] = useState({ name: "", extension: "800", department: "", strategy: "RING_ALL" });
+  const [conferenceForm, setConferenceForm] = useState({ name: "Clinical Case Review", roomNumber: "900", pin: "" });
+  const [emergencyForm, setEmergencyForm] = useState({ title: "Code Blue / Resuscitation Emergency", message: "Immediate clinical resuscitation team required at Triage.", severity: "CRITICAL" });
   const [settingsForm, setSettingsForm] = useState<Row>({});
 
   const showNotice = useCallback((message: string) => {
@@ -224,6 +238,14 @@ export default function CallCenterView() {
       void runAction("note", () => api.post(`/call-center/calls/${activeCall.id}/notes`, noteForm), "Call note recorded.");
     } else if (type === "transfer" && activeCall?.id) {
       void runAction("transfer", () => api.post(`/call-center/calls/${activeCall.id}/transfer`, transferForm), "Call transfer requested.");
+    } else if (type === "device") {
+      void runAction("device", () => api.post("/call-center/devices/register", deviceForm), "Device registered and local SIP credentials issued.");
+    } else if (type === "ring_group") {
+      void runAction("ring_group", () => api.post("/call-center/ring-groups", ringGroupForm), "Department ring group created.");
+    } else if (type === "conference") {
+      void runAction("conference", () => api.post("/call-center/conferences", conferenceForm), "Voice conference room started.");
+    } else if (type === "emergency") {
+      void runAction("emergency", () => api.post("/call-center/emergency/broadcast", emergencyForm), "Emergency priority broadcast dispatched across hospital.");
     }
     setDialog("");
   };
@@ -260,7 +282,15 @@ export default function CallCenterView() {
                   ? ["Telephone number", "Label", "Direction", ""]
                   : tab === "analytics"
                     ? ["Date", "Total", "Answered", "Missed", "Failed"]
-                    : ["Reference", "Detail", "Status", "Time"];
+                    : tab === "devices"
+                      ? ["Device Name", "Platform", "Extension", "SIP Username", ""]
+                      : tab === "groups"
+                        ? ["Name", "Department", "Extension", "Strategy", "Members"]
+                        : tab === "conferences"
+                          ? ["Name", "Room", "Status", "Participants", ""]
+                          : tab === "emergency"
+                            ? ["Title", "Severity", "Status", "Dispatched", ""]
+                            : ["Reference", "Detail", "Status", "Time"];
 
   const cell = (row: Row, index: number): ReactNode => {
     if (isCallTab) {
@@ -300,6 +330,19 @@ export default function CallCenterView() {
       return [pick(row, ["number"]), pick(row, ["label"]), title(pick(row, ["direction"]))][index];
     }
     if (tab === "analytics") return [pick(row, ["date"]), row.total ?? 0, row.answered ?? 0, row.missed ?? 0, row.failed ?? 0][index];
+    if (tab === "devices") {
+      if (index === 4) return <button type="button" className="cc-link" onClick={() => void runAction(String(row.id), () => api.delete(`/call-center/devices/${row.id}`), "Device revoked.")}>Revoke</button>;
+      return [pick(row, ["deviceName", "name"]), title(pick(row, ["platform"])), pick(row, ["extension"]), pick(row, ["sipUsername"])][index];
+    }
+    if (tab === "groups") return [pick(row, ["name"]), pick(row, ["department"]), pick(row, ["extension"]), title(pick(row, ["strategy"])), (row.memberExtensions?.length ?? 0)][index];
+    if (tab === "conferences") {
+      if (index === 4) return <button type="button" className="cc-link" onClick={() => void runAction(String(row.id), () => api.post(`/call-center/conferences/${row.id}/join`, {}), "Joined conference.")}>Join</button>;
+      return [pick(row, ["name"]), pick(row, ["roomNumber"]), title(pick(row, ["status"])), row.participants?.length ?? 0][index];
+    }
+    if (tab === "emergency") {
+      if (index === 4) return <button type="button" className="cc-link" onClick={() => void runAction(String(row.id), () => api.post(`/call-center/emergency/${row.id}/acknowledge`, {}), "Acknowledged.")}>Acknowledge</button>;
+      return [pick(row, ["title"]), pick(row, ["severity"]), title(pick(row, ["status"])), when(row.createdAt)][index];
+    }
     return [pick(row, ["reference", "callId", "id", "name", "eventType"]), pick(row, ["action", "details", "outcome", "status"]), title(pick(row, ["status"])), when(row.at || row.createdAt || row.receivedAt)][index];
   };
 
@@ -375,6 +418,10 @@ export default function CallCenterView() {
                   <button className="cc-btn ghost" type="button" onClick={() => setDialog("number")}>Add number</button>
                   <button className="cc-btn primary" type="button" onClick={() => setDialog("settings")}>Configure</button>
                 </> : null}
+                {tab === "devices" ? <button className="cc-btn primary" type="button" onClick={() => setDialog("device")}>Register Device</button> : null}
+                {tab === "groups" ? <button className="cc-btn primary" type="button" onClick={() => setDialog("ring_group")}>New Ring Group</button> : null}
+                {tab === "conferences" ? <button className="cc-btn primary" type="button" onClick={() => setDialog("conference")}>New Conference</button> : null}
+                {tab === "emergency" ? <button className="cc-btn danger" type="button" onClick={() => setDialog("emergency")}>Trigger Emergency Alert</button> : null}
               </div>
             </div>
 
@@ -407,78 +454,38 @@ export default function CallCenterView() {
         </section>
       </div>
 
-      {dialog ? <div className="call-center-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setDialog(""); }}>
-        <section className="call-center-modal"><header><div><span>CALL CENTER WORKFLOW</span>
-          <h2>{dialog === "call" ? "Start an outbound call" : dialog === "followup" ? "Schedule a follow-up" : dialog === "campaign" ? "Create calling campaign" : dialog === "queue" ? "Create call queue" : dialog === "agent" ? "Register an agent" : dialog === "number" ? "Register telephone number" : dialog === "settings" ? "Telephony configuration" : dialog === "transfer" ? "Transfer call" : "Document call"}</h2>
-          <p>Requests are validated and processed by the central service.</p></div>
-          <button aria-label="Close" type="button" onClick={() => setDialog("")}><X size={20} /></button></header>
-          <form onSubmit={(event) => submit(event, dialog)}>
-            {dialog === "call" ? <>
-              <label>Recipient telephone number<input type="tel" value={call.recipient} onChange={(e) => setCall({ ...call, recipient: e.target.value })} placeholder="+254…" required /></label>
-              <label>Patient ID (optional)<input value={call.patientId} onChange={(e) => setCall({ ...call, patientId: e.target.value })} /></label>
-              <label>Recipient type<select value={call.recipientType} onChange={(e) => setCall({ ...call, recipientType: e.target.value })}><option value="PATIENT">Patient</option><option value="STAFF">Staff</option><option value="EXTERNAL">External</option></select></label>
-              <label>Connection method<select value={call.callingMode} onChange={(e) => setCall({ ...call, callingMode: e.target.value })}>
-                <option value="DIRECT_PSTN">Direct PSTN (provider default)</option>
-                <option value="CLICK_TO_CALL">Click-to-call / bridge</option>
-                <option value="PBX_EXTENSION">PBX extension</option>
-              </select><small>The backend rejects modes the configured provider does not support.</small></label>
-              {call.callingMode === "CLICK_TO_CALL" ? <label>Agent callback number<input type="tel" value={call.callbackNumber} onChange={(e) => setCall({ ...call, callbackNumber: e.target.value })} placeholder="+254…" required /></label> : null}
-              <label>Call purpose<input value={call.purpose} onChange={(e) => setCall({ ...call, purpose: e.target.value })} required /></label>
-            </> : null}
-            {dialog === "followup" ? <>
-              <label>Patient ID<input value={followUp.patientId} onChange={(e) => setFollowUp({ ...followUp, patientId: e.target.value })} required /></label>
-              <label>Category<select value={followUp.category} onChange={(e) => setFollowUp({ ...followUp, category: e.target.value })}>
-                <option value="APPOINTMENT_REMINDER">Appointment reminder</option><option value="POST_DISCHARGE">Post-discharge follow-up</option>
-                <option value="TREATMENT_ADHERENCE">Treatment adherence</option><option value="PATIENT_SATISFACTION">Patient satisfaction</option>
-                <option value="CALLBACK">Callback</option></select></label>
-              <label>Schedule<input type="datetime-local" value={followUp.scheduledAt} onChange={(e) => setFollowUp({ ...followUp, scheduledAt: e.target.value })} required /></label>
-              <label>Priority<select value={followUp.priority} onChange={(e) => setFollowUp({ ...followUp, priority: e.target.value })}><option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></label>
-              <label className="wide">Purpose<textarea value={followUp.purpose} onChange={(e) => setFollowUp({ ...followUp, purpose: e.target.value })} required /></label>
-            </> : null}
-            {dialog === "campaign" ? <>
-              <label>Campaign name<input value={campaign.name} onChange={(e) => setCampaign({ ...campaign, name: e.target.value })} required /></label>
-              <label>Category<select value={campaign.category} onChange={(e) => setCampaign({ ...campaign, category: e.target.value })}><option value="APPOINTMENT_REMINDER">Appointment reminders</option><option value="POST_DISCHARGE">Post-discharge</option><option value="PREVENTIVE_CARE">Preventive care</option></select></label>
-              <label>Starts<input type="datetime-local" value={campaign.startsAt} onChange={(e) => setCampaign({ ...campaign, startsAt: e.target.value })} required /></label>
-              <label>Ends<input type="datetime-local" value={campaign.endsAt} onChange={(e) => setCampaign({ ...campaign, endsAt: e.target.value })} required /></label>
-              <label>Maximum attempts<input type="number" min={1} value={campaign.maxAttempts} onChange={(e) => setCampaign({ ...campaign, maxAttempts: e.target.value })} /></label>
-            </> : null}
-            {dialog === "queue" ? <>
-              <label>Queue name<input value={queueForm.name} onChange={(e) => setQueueForm({ ...queueForm, name: e.target.value })} required /></label>
-              <label>Department<input value={queueForm.department} onChange={(e) => setQueueForm({ ...queueForm, department: e.target.value })} /></label>
-              <label>Routing strategy<select value={queueForm.strategy} onChange={(e) => setQueueForm({ ...queueForm, strategy: e.target.value })}><option value="LONGEST_IDLE">Longest idle</option><option value="ROUND_ROBIN">Round robin</option><option value="PRIORITY">Priority</option><option value="LEAST_CALLS">Least calls</option></select></label>
-            </> : null}
-            {dialog === "agent" ? <>
-              <label>Staff ID (existing record)<input value={agentForm.staffId} onChange={(e) => setAgentForm({ ...agentForm, staffId: e.target.value })} required /></label>
-              <label>Extension<input value={agentForm.extension} onChange={(e) => setAgentForm({ ...agentForm, extension: e.target.value })} /></label>
-              <label>Department<input value={agentForm.department} onChange={(e) => setAgentForm({ ...agentForm, department: e.target.value })} /></label>
-            </> : null}
-            {dialog === "number" ? <>
-              <label>Telephone number<input type="tel" value={numberForm.number} onChange={(e) => setNumberForm({ ...numberForm, number: e.target.value })} placeholder="+254…" required /></label>
-              <label>Label<input value={numberForm.label} onChange={(e) => setNumberForm({ ...numberForm, label: e.target.value })} /></label>
-              <label>Direction<select value={numberForm.direction} onChange={(e) => setNumberForm({ ...numberForm, direction: e.target.value })}><option value="BOTH">Inbound &amp; outbound</option><option value="INBOUND">Inbound</option><option value="OUTBOUND">Outbound</option></select></label>
-            </> : null}
-            {dialog === "settings" ? <>
-              <label>Provider<select value={String(settingsForm.provider || "NONE")} onChange={(e) => setSettingsForm({ ...settingsForm, provider: e.target.value })}><option value="NONE">None</option><option value="AFRICASTALKING">Africa&apos;s Talking Voice</option><option value="TWILIO">Twilio Voice</option><option value="SIP_PBX">SIP / PBX</option></select></label>
-              <label>Outbound number<input value={String(settingsForm.fromNumber || "")} onChange={(e) => setSettingsForm({ ...settingsForm, fromNumber: e.target.value })} placeholder="+254…" /></label>
-              <label>Calling mode<select value={String(settingsForm.callingMode || "DIRECT_PSTN")} onChange={(e) => setSettingsForm({ ...settingsForm, callingMode: e.target.value })}><option value="DIRECT_PSTN">Direct PSTN</option><option value="CLICK_TO_CALL">Click-to-call</option><option value="PBX_EXTENSION">PBX extension</option></select></label>
-              <label className="wide small">Provider credentials are supplied securely through environment variables selected by the credential reference — never through this form.</label>
-              <label className="cc-check"><input type="checkbox" checked={Boolean(settingsForm.recordingEnabled)} onChange={(e) => setSettingsForm({ ...settingsForm, recordingEnabled: e.target.checked })} /> Enable call recording (where legally permitted)</label>
-              <label className="cc-check"><input type="checkbox" checked={Boolean(settingsForm.crossFacilityCalls)} onChange={(e) => setSettingsForm({ ...settingsForm, crossFacilityCalls: e.target.checked })} /> Allow authorized cross-facility staff calls</label>
-            </> : null}
-            {dialog === "transfer" ? <>
-              <label className="wide">Transfer to telephone number<input type="tel" value={transferForm.to} onChange={(e) => setTransferForm({ to: e.target.value })} placeholder="+254…" required /></label>
-              <label className="wide small">Transfer is available only when the configured provider advertises transfer capability.</label>
-            </> : null}
-            {dialog === "note" ? <>
-              <label>Call note<textarea value={noteForm.note} onChange={(e) => setNoteForm({ ...noteForm, note: e.target.value })} required /></label>
-              <label>Outcome<input value={noteForm.outcome} onChange={(e) => setNoteForm({ ...noteForm, outcome: e.target.value })} /></label>
-              <label className="cc-check"><input type="checkbox" checked={noteForm.clinicalEscalation} onChange={(e) => setNoteForm({ ...noteForm, clinicalEscalation: e.target.checked })} /> Escalate clinical concern to qualified staff</label>
-            </> : null}
-            <footer><button type="button" className="cc-btn ghost" onClick={() => setDialog("")}>Cancel</button>
-              <button type="submit" className="cc-btn primary" disabled={Boolean(saving)}>{saving ? "Saving…" : "Save"}</button></footer>
-          </form>
-        </section>
-      </div> : null}
+      <CallCenterFormModal
+        dialog={dialog}
+        saving={saving}
+        onClose={() => setDialog("")}
+        onSubmit={submit}
+        call={call}
+        setCall={setCall}
+        followUp={followUp}
+        setFollowUp={setFollowUp}
+        campaign={campaign}
+        setCampaign={setCampaign}
+        queueForm={queueForm}
+        setQueueForm={setQueueForm}
+        agentForm={agentForm}
+        setAgentForm={setAgentForm}
+        numberForm={numberForm}
+        setNumberForm={setNumberForm}
+        noteForm={noteForm}
+        setNoteForm={setNoteForm}
+        transferForm={transferForm}
+        setTransferForm={setTransferForm}
+        deviceForm={deviceForm}
+        setDeviceForm={setDeviceForm}
+        ringGroupForm={ringGroupForm}
+        setRingGroupForm={setRingGroupForm}
+        conferenceForm={conferenceForm}
+        setConferenceForm={setConferenceForm}
+        emergencyForm={emergencyForm}
+        setEmergencyForm={setEmergencyForm}
+        settingsForm={settingsForm}
+        setSettingsForm={setSettingsForm}
+      />
     </main>
   );
 }

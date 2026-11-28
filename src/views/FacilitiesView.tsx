@@ -149,6 +149,79 @@ export default function FacilitiesDashboard() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
+              onClick={async () => {
+                try {
+                  const [spatialRes, pmRes, licRes] = await Promise.all([
+                    api.get('/facility-ops/spatial'),
+                    api.get('/facility-ops/preventive-maintenance'),
+                    api.get('/facility-ops/licences'),
+                  ]);
+                  const buildings = spatialRes.data?.buildings || [];
+                  const floors = spatialRes.data?.floors || [];
+                  const spaces = spatialRes.data?.spaces || [];
+                  const pms = pmRes.data || [];
+                  const licences = licRes.data || [];
+                  window.alert(`Facility Overview:\n• Buildings: ${buildings.length}\n• Floors: ${floors.length}\n• Spaces/Rooms: ${spaces.length}\n• Scheduled PMs: ${pms.length}\n• Active Licences: ${licences.length}`);
+                } catch (err: any) {
+                  alert(`Failed to load facility hierarchy: ${err.message}`);
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              type="button"
+            >
+              <ModuleIcon name="domain" /> Spatial Hierarchy
+            </button>
+            <button
+              onClick={async () => {
+                if (!window.confirm("Trigger automated preventive maintenance work orders for all due assets?")) return;
+                try {
+                  const res = await api.post('/facility-ops/preventive-maintenance/generate-due', {});
+                  alert(res.data?.message || "Due PM work orders generated successfully!");
+                  loadData();
+                } catch (err: any) {
+                  alert(`PM run failed: ${err.message}`);
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              type="button"
+            >
+              <ModuleIcon name="schedule" /> Run PM Engine
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  const res = await api.get('/facility-ops/downtime-analytics');
+                  const d = res.data;
+                  window.alert(`Downtime & Reliability Metrics:\n• Total Work Orders: ${d.totalWorkOrders || 0}\n• Total Downtime: ${d.totalDowntimeHours || 0} hrs\n• MTTR: ${d.mttrHours || 0} hrs\n• MTBF: ${d.mtbfHours || 0} hrs\n• Top Downtime Asset: ${d.topDowntimeAssets?.[0]?.name || 'None'}`);
+                } catch (err: any) {
+                  alert(`Downtime analytics failed: ${err.message}`);
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              type="button"
+            >
+              <ModuleIcon name="analytics" /> Downtime Analytics
+            </button>
+            <button
+              onClick={async () => {
+                const spaceId = window.prompt("Space / Room ID to convert purpose:");
+                if (!spaceId?.trim()) return;
+                const newPurpose = window.prompt("New Room Purpose (e.g. Isolation Room, Consultation Room):");
+                if (!newPurpose?.trim()) return;
+                const reason = window.prompt("Reason for space conversion:", "Clinical expansion") || "Clinical expansion";
+                try {
+                  await api.post(`/facility-ops/spaces/${spaceId.trim()}/convert`, { newPurpose: newPurpose.trim(), reason });
+                  alert("Space purpose converted and historically versioned!");
+                } catch (err: any) {
+                  alert(`Conversion failed: ${err.message}`);
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              type="button"
+            >
+              <ModuleIcon name="swap_horiz" /> Convert Space
+            </button>
+            <button
               onClick={() => router.push('/facilities/work-orders')}
               className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
               type="button"

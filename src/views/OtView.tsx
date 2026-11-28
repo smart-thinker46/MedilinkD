@@ -21,7 +21,9 @@ import {
   Stethoscope,
   UserCheck,
   X,
+  Layers,
 } from "lucide-react";
+import { OrderInbox } from "../components/layout/OrderInbox";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
@@ -91,6 +93,7 @@ export default function OtView() {
   const [status, setStatus] = useState("ALL");
   const [priority, setPriority] = useState("ALL");
   const [modal, setModal] = useState("");
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
@@ -593,6 +596,14 @@ export default function OtView() {
           <p className="pv-subtitle">Theatre allocation, WHO safety checks, anaesthesia records, counts, implants, and utilisation analytics.</p>
         </div>
         <div className="nursing-header-actions">
+          <button
+            className="ot-btn"
+            style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
+            type="button"
+            onClick={() => setShowOrdersWorklist(true)}
+          >
+            <Layers size={15} /> Theatre Orders Worklist
+          </button>
           <button className="ot-btn is-neutral" type="button" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
           <button className="ot-btn is-primary" type="button" onClick={() => openModal("booking")}><Plus size={15} /> Book Surgery</button>
           <button className="ot-btn is-danger" type="button" onClick={() => {
@@ -897,6 +908,13 @@ export default function OtView() {
           </div>
         </div>
       ) : null}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="THEATRE"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
+      )}
     </div>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { ModuleReferenceForms } from "../components/ModuleReferenceForms";
+import { OrderInbox } from "../components/layout/OrderInbox";
+import { Layers } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
@@ -214,6 +216,7 @@ export default function WardView() {
 
   // Filters
   const [search, setSearch] = useState("");
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [filter, setFilter] = useState<"all" | BedStatus>("all");
   const [wardFilter, setWardFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -662,6 +665,13 @@ export default function WardView() {
           </div>
         </div>
         <div className="module-actions">
+          <button
+            type="button"
+            style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
+            onClick={() => setShowOrdersWorklist(true)}
+          >
+            <Layers size={14} /> Orders Worklist
+          </button>
           <button type="button" onClick={() => setModal({ type: "new_request" })}>
             <ModuleIcon name="add_circle" /> New Bed Request
           </button>
@@ -1833,6 +1843,13 @@ export default function WardView() {
           <div className="bed-ward-notification-progress" aria-hidden="true" />
         </div>
       ) : null}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="WARD"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
+      )}
     </div>
   );
 }

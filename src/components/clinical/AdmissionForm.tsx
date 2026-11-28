@@ -30,7 +30,7 @@ export function AdmissionForm({ visitId, patientId, onSuccess }: AdmissionFormPr
         admissionType,
         initialDiagnosis,
         admissionReason,
-        expectedLengthOfStayDays: Number(expectedLengthOfStayDays),
+        expectedLengthOfStayDays: Number(expectedLengthOfStayDays) || 1,
         notes
       });
       alert("Patient successfully admitted and routed to IPD Ward queue!");

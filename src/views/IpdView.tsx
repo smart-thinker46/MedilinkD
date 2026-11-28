@@ -4,7 +4,8 @@ import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { navigateToPath } from "../lib/navigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
-import { ArrowLeft, BedDouble, Activity, ClipboardList } from "lucide-react";
+import { ArrowLeft, BedDouble, Activity, ClipboardList, Layers } from "lucide-react";
+import { OrderInbox } from "../components/layout/OrderInbox";
 
 type IpdModal = "admission" | "allocate" | "transfer" | "charge" | "discharge" | "queue" | "chart" | null;
 
@@ -110,6 +111,7 @@ export default function IpdView() {
   const [wards, setWards] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<IpdModal>(null);
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [selectedAdmission, setSelectedAdmission] = useState<any>(null);
   const [admissionForm, setAdmissionForm] = useState(defaultAdmissionForm);
   const [transferForm, setTransferForm] = useState(defaultTransferForm);
@@ -568,6 +570,14 @@ export default function IpdView() {
         afterSearchContent={bedBoard}
         actions={
           <div className="ipd-action-bar">
+            <button
+              className="ipd-workflow-btn"
+              style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
+              onClick={() => setShowOrdersWorklist(true)}
+              type="button"
+            >
+              <Layers size={14} /> Orders Worklist
+            </button>
             <button className="ipd-workflow-btn is-admit" onClick={startAdmission} type="button">
               <ModuleIcon name="add_circle" /> Admission Order
             </button>
@@ -949,6 +959,13 @@ export default function IpdView() {
       ) : null}
 
       {loading ? <div className="module-toast">Loading inpatient module...</div> : null}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="IPD"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
+      )}
     </>
   );
 }

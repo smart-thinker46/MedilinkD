@@ -1,3 +1,5 @@
+import { OrderInbox } from "../components/layout/OrderInbox";
+import { Layers } from "lucide-react";
 import type { ReactNode } from "react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
@@ -7,6 +9,7 @@ import {
   ClipboardCheck,
   FlaskConical,
   PlayCircle,
+  Printer,
   RefreshCw,
   Save,
   Search,
@@ -151,6 +154,7 @@ export default function LaboratoryView() {
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [selected, setSelected] = useState<any | null>(null);
   const [modal, setModal] = useState<LabModal>(null);
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [collectForm, setCollectForm] = useState(collectDefaults);
   const [resultForm, setResultForm] = useState(resultDefaults);
   const [rejectForm, setRejectForm] = useState(rejectDefaults);
@@ -298,6 +302,52 @@ export default function LaboratoryView() {
       await api.post(`/laboratory/request/${row.id}/claim`);
       setToast("Order claimed. Other technicians will see it as in process.");
     });
+
+  const printSpecimenLabel = (row: any) => {
+    if (!row) return;
+    const barcode = sampleId(row) || `LAB-${String(row.id || "").slice(0, 8).toUpperCase()}`;
+    const pName = patientName(row);
+    const pCode = patientCode(row);
+    const tName = row.testName || "Diagnostic Test";
+    const sample = row.sample?.sampleType || row.sampleType || "Specimen";
+    const priority = priorityLabel(row);
+    const dateStr = new Date().toLocaleString();
+
+    const popup = window.open("", "_blank", "width=480,height=340");
+    if (!popup) {
+      setToast("Popup blocker prevented label printing. Please allow popups.");
+      return;
+    }
+    const html = `<!DOCTYPE html><html><head><title>Specimen Label - ${barcode}</title><style>
+      @page { size: 70mm 40mm; margin: 3mm; }
+      body { font-family: monospace, sans-serif; font-size: 11px; margin: 0; padding: 6px; color: #000; }
+      .label-box { border: 2px solid #000; padding: 6px; height: 100%; box-sizing: border-box; }
+      .header { display: flex; justify-content: space-between; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 3px; margin-bottom: 4px; font-size: 10px; }
+      .patient { font-size: 13px; font-weight: bold; }
+      .info-row { display: flex; justify-content: space-between; margin: 2px 0; }
+      .barcode-box { text-align: center; margin: 6px 0; font-family: 'Libre Barcode 39', monospace, sans-serif; }
+      .barcode-bars { letter-spacing: 5px; font-size: 26px; font-weight: 900; background: #000; color: #fff; padding: 2px 8px; display: inline-block; font-family: monospace; }
+      .barcode-num { font-size: 12px; font-weight: bold; letter-spacing: 2px; margin-top: 2px; }
+      .footer { font-size: 9px; border-top: 1px dashed #000; padding-top: 3px; display: flex; justify-content: space-between; margin-top: 4px; }
+    </style></head><body>
+      <div class="label-box">
+        <div class="header"><span>MEDILINK HMIS · CLINICAL LAB</span><span>PRIORITY: ${priority}</span></div>
+        <div class="patient">${pName}</div>
+        <div class="info-row"><span>MRN: <b>${pCode}</b></span><span>TYPE: <b>${sample}</b></span></div>
+        <div class="info-row"><span>TEST: <b>${tName}</b></span><span>COLL: <b>${dateStr}</b></span></div>
+        <div class="barcode-box">
+          <div class="barcode-bars">||||| | |||| | ||| ||||</div>
+          <div class="barcode-num">${barcode}</div>
+        </div>
+        <div class="footer"><span>Medilink Kenya Core API</span><span>Authoritative Custody</span></div>
+      </div>
+      <script>window.onload=function(){window.print();window.onafterprint=function(){window.close();};};</script>
+    </body></html>`;
+    popup.document.open();
+    popup.document.write(html);
+    popup.document.close();
+    setToast(`Specimen label for ${pName} sent to label printer.`);
+  };
 
   const collectSample = (event: FormEvent) => {
     event.preventDefault();
@@ -465,6 +515,7 @@ export default function LaboratoryView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="lab-action-btn is-qc" style={{ background: '#059669', color: 'white', borderColor: '#059669' }} onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
           <button type="button" className="lab-action-btn is-qc" onClick={() => openModal("qc")}><ShieldCheck size={15} /> Quality Control</button>
           <button type="button" className="lab-action-btn is-catalog" onClick={() => setModal("catalog")}><ClipboardCheck size={15} /> Test Catalogue</button>
           <ModuleReferenceForms moduleKey="lab" moduleTitle="Lab Services Terminal" onSaved={load} />
@@ -563,6 +614,7 @@ export default function LaboratoryView() {
           <div className="nursing-tabs lab-tabs">
             <button type="button" disabled={!canClaim} onClick={() => selected && claimOrder(selected)}><PlayCircle size={15} /> Claim</button>
             <button type="button" disabled={!canCollect} onClick={() => openModal("collect")}><TestTube2 size={15} /> Collect</button>
+            <button type="button" disabled={!selected} onClick={() => selected && printSpecimenLabel(selected)}><Printer size={15} /> Print Label</button>
             <button type="button" disabled={!canScan} onClick={() => openModal("barcode")}><Barcode size={15} /> Scan</button>
             <button type="button" disabled={!canEnterResult} onClick={() => openModal("result")}><FlaskConical size={15} /> Result</button>
             <button type="button" disabled={!canVerify} onClick={() => openModal("verify")}><ClipboardCheck size={15} /> Verify / Release</button>
@@ -707,6 +759,15 @@ export default function LaboratoryView() {
           </form>
         </div>
       ) : null}
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="LAB"
+          onClose={() => {
+            setShowOrdersWorklist(false);
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

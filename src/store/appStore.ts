@@ -11,6 +11,11 @@ export interface Patient {
   lastName?: string;
   gender: "Male" | "Female";
   age: number;
+  dob?: string;
+  dateOfBirth?: string;
+  mrn?: string;
+  patientCode?: string;
+  bloodGroup?: string;
   queueStatus: "WAITING" | "TRIAGE" | "CONSULTATION" | "LAB" | "PHARMACY" | "BILLING" | "COMPLETED";
   queueModuleId?: number;
   vitals?: {

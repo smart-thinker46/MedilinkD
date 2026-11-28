@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
+import { OrderInbox } from "../components/layout/OrderInbox";
+import { Layers } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
@@ -161,13 +163,18 @@ export function OpdDashboardView() {
   const [cdssWarning, setCdssWarning] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [checkedInPatient, setCheckedInPatient] = useState<any>(null);
   const [queuePatientId, setQueuePatientId] = useState("");
   const [queueDestination, setQueueDestination] = useState("LABORATORY");
   const [waitingSearch, setWaitingSearch] = useState("");
+  const [waitingCheckInDate, setWaitingCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [search, setSearch] = useState("");
   const [activeStat, setActiveStat] = useState<string | null>(null);
   const [patientContext, setPatientContext] = useState<any>(null);
+  const [addendumText, setAddendumText] = useState("");
+  const [showAddendumBox, setShowAddendumBox] = useState(false);
+  const [readinessReport, setReadinessReport] = useState<any>(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -259,7 +266,7 @@ export function OpdDashboardView() {
         patientId: token?.patientId,
         visitId: token?.visitId,
         status: "IN_SERVICE",
-        checkInDate: new Date().toISOString().slice(0, 10),
+        checkInDate: waitingCheckInDate || new Date().toISOString().slice(0, 10),
         reason: "Checked in from OPD waiting list",
       });
       await load();
@@ -604,6 +611,69 @@ export function OpdDashboardView() {
     }
   };
 
+  const handleSignEncounter = async () => {
+    const encounterId = activeToken?.visitId;
+    if (!encounterId) {
+      setNotice("No active encounter selected to sign.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.post(`/opd/encounters/${encounterId}/sign`, {});
+      setNotice("Clinical note electronically signed and locked.");
+      void load();
+    } catch (err: any) {
+      setNotice(`Clinical sign-off failed: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAddAddendum = async () => {
+    const encounterId = activeToken?.visitId;
+    if (!encounterId) {
+      setNotice("No active encounter selected.");
+      return;
+    }
+    if (!addendumText.trim()) {
+      setNotice("Addendum narrative cannot be empty.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.post(`/opd/encounters/${encounterId}/addendum`, {
+        note: addendumText.trim(),
+      });
+      setNotice("Signed addendum attached to patient encounter record.");
+      setAddendumText("");
+      setShowAddendumBox(false);
+      void load();
+    } catch (err: any) {
+      setNotice(`Addendum failed: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const checkEncounterReadiness = async () => {
+    const encounterId = activeToken?.visitId;
+    if (!encounterId) {
+      setNotice("No active encounter selected to validate.");
+      return;
+    }
+    try {
+      const res = await api.get(`/opd/encounters/${encounterId}/readiness`);
+      setReadinessReport(res.data);
+      if (res.data?.isReadyForClosure) {
+        setNotice("Readiness check passed: Encounter is eligible for discharge/closure.");
+      } else {
+        setNotice(`Readiness check: ${res.data?.blockingIssues?.length || 0} blocking issue(s) detected.`);
+      }
+    } catch (err: any) {
+      setNotice(`Readiness check failed: ${err?.response?.data?.message || err.message}`);
+    }
+  };
+
   const submitReferral = async () => {
     if (!activeToken?.patientId) {
       setNotice("Select a queued patient before creating referral.");
@@ -728,6 +798,14 @@ export function OpdDashboardView() {
           </div>
         </div>
         <div className="opd-action-bar">
+          <button
+            onClick={() => setShowOrdersWorklist(true)}
+            className="opd-workflow-btn"
+            style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
+            type="button"
+          >
+            <Layers size={14} /> Orders Worklist
+          </button>
           <button
             onClick={handleCallNext}
             className="opd-workflow-btn opd-workflow-btn-call"
@@ -983,6 +1061,15 @@ export function OpdDashboardView() {
                   </div>
                 </div>
                 <div className="opd-waiting-toolbar">
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569" }}>Check-in date:</span>
+                    <input
+                      type="date"
+                      value={waitingCheckInDate}
+                      onChange={(e) => setWaitingCheckInDate(e.target.value)}
+                      style={{ padding: "4px 8px", fontSize: "0.78rem", border: "1px solid #cbd5e1", borderRadius: "4px" }}
+                    />
+                  </div>
                   <input
                     type="search"
                     value={waitingSearch}
@@ -1257,13 +1344,88 @@ export function OpdDashboardView() {
                       {cdssWarning}
                     </div>
                   )}
+                  {readinessReport && (
+                    <div style={{ marginTop: "12px", padding: "10px", background: readinessReport.isReadyForClosure ? "#f0fdf4" : "#fef2f2", border: `1px solid ${readinessReport.isReadyForClosure ? "#86efac" : "#fca5a5"}`, borderRadius: "0px", fontSize: "0.85rem" }}>
+                      <div style={{ fontWeight: 700, color: readinessReport.isReadyForClosure ? "#166534" : "#991b1b" }}>
+                        Encounter Readiness Check: {readinessReport.isReadyForClosure ? "ELIGIBLE FOR CLOSURE" : "DISCHARGE BLOCKED"}
+                      </div>
+                      {readinessReport.blockingIssues?.length > 0 && (
+                        <ul style={{ margin: "6px 0 0 16px", padding: 0, color: "#991b1b" }}>
+                          {readinessReport.blockingIssues.map((issue: string, idx: number) => (
+                            <li key={idx}>{issue}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {readinessReport.warnings?.length > 0 && (
+                        <ul style={{ margin: "6px 0 0 16px", padding: 0, color: "#854d0e" }}>
+                          {readinessReport.warnings.map((warn: string, idx: number) => (
+                            <li key={idx}>Warning: {warn}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                  {showAddendumBox && (
+                    <div style={{ marginTop: "12px", padding: "10px", background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "0px" }}>
+                      <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#334155", marginBottom: "4px" }}>
+                        Clinical Note Addendum (Appended to signed record)
+                      </label>
+                      <textarea
+                        value={addendumText}
+                        onChange={(e) => setAddendumText(e.target.value)}
+                        placeholder="Document post-signature amendments, clinical clarifications or patient updates..."
+                        rows={3}
+                        style={{ width: "100%", padding: "8px", border: "1px solid #94a3b8", borderRadius: "0px", fontSize: "0.85rem" }}
+                      />
+                      <div style={{ marginTop: "6px", display: "flex", gap: "8px" }}>
+                        <button
+                          type="button"
+                          onClick={handleAddAddendum}
+                          disabled={saving}
+                          style={{ padding: "6px 12px", background: "#2563eb", color: "#fff", border: "none", borderRadius: "0px", fontSize: "0.82rem", cursor: "pointer" }}
+                        >
+                          Submit Signed Addendum
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setShowAddendumBox(false); setAddendumText(""); }}
+                          style={{ padding: "6px 12px", background: "#f1f5f9", color: "#475569", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "0.82rem", cursor: "pointer" }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </section>
-                <div className="module-form-footer is-wide">
+                <div className="module-form-footer is-wide" style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    onClick={checkEncounterReadiness}
+                    style={{ padding: "8px 12px", background: "#f8fafc", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "0.85rem", cursor: "pointer", fontWeight: 600 }}
+                  >
+                    Check Discharge Readiness
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddendumBox((p) => !p)}
+                    style={{ padding: "8px 12px", background: "#f8fafc", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "0.85rem", cursor: "pointer", fontWeight: 600 }}
+                  >
+                    Add Clinical Addendum
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignEncounter}
+                    disabled={saving}
+                    style={{ padding: "8px 12px", background: "#059669", color: "#fff", border: "none", borderRadius: "0px", fontSize: "0.85rem", cursor: "pointer", fontWeight: 600 }}
+                  >
+                    Sign Clinical Note
+                  </button>
                   <button
                     className="topbar-logout-btn module-form-submit"
                     onClick={submitConsultation}
                     disabled={saving}
                     type="button"
+                    style={{ borderRadius: "0px" }}
                   >
                     {saving ? "Saving..." : "Complete Consultation"}
                   </button>
@@ -1357,6 +1519,13 @@ export function OpdDashboardView() {
             ×
           </button>
         </div>
+      )}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="OPD"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
       )}
     </div>
   );

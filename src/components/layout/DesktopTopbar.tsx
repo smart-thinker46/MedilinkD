@@ -5,6 +5,7 @@ import {
   BrainCircuit,
   LogOut,
   Settings,
+  Trash2,
   UserCircle,
   X,
 } from "lucide-react";
@@ -13,6 +14,8 @@ import { getModuleIcon } from "../../lib/moduleIconMap";
 import { apiFetch, hasSession } from "../../lib/apiClient";
 import { useAppStore } from "../../store/appStore";
 import { useSyncState } from "../../lib/syncEngine";
+import { navigateToPath } from "../../lib/navigation";
+import { trashService } from "../../lib/trashService";
 import {
   cleanDisplayName,
   DEFAULT_USER_NAMES,
@@ -120,6 +123,15 @@ export function DesktopTopbar({
   const [queueNotices, setQueueNotices] = useState<QueueNotice[]>([]);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
+  const [trashCount, setTrashCount] = useState<number>(() => trashService.getCount());
+
+  useEffect(() => {
+    const handleTrashUpdate = (e: any) => {
+      setTrashCount(typeof e.detail?.count === "number" ? e.detail.count : trashService.getCount());
+    };
+    window.addEventListener("hmis:trash-updated", handleTrashUpdate);
+    return () => window.removeEventListener("hmis:trash-updated", handleTrashUpdate);
+  }, []);
 
   const showBack = activeNav !== 0 || activeWorkflowModuleId !== null;
   const isAdmin = isAdminLikeRole(userRole, profile?.role, profile?.roleLabel);
@@ -418,6 +430,25 @@ export function DesktopTopbar({
           <span className="topbar-ai-label">AI</span>
         </button>
 
+        {/* Central Trash Button */}
+        <button
+          type="button"
+          className="topbar-icon-btn relative"
+          onClick={() => navigateToPath("/trash")}
+          title={`Trash (${trashCount} items) — Recover deleted records`}
+          aria-label="Open Trash recovery"
+        >
+          <Trash2 size={17} />
+          {trashCount > 0 && (
+            <span
+              className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center leading-none"
+              style={{ fontSize: "10px" }}
+            >
+              {trashCount > 99 ? "99+" : trashCount}
+            </span>
+          )}
+        </button>
+
         {/* Settings Popover */}
         <div className="topbar-popover-wrap">
           <button
@@ -542,6 +573,20 @@ export function DesktopTopbar({
                     </span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    navigateToPath("/trash");
+                  }}
+                >
+                  <Trash2 size={17} />
+                  <span>
+                    <strong>Trash &amp; Data Recovery</strong>
+                    <small>Restore deleted records (30-day retention)</small>
+                  </span>
+                </button>
                 <button
                   type="button"
                   role="menuitem"

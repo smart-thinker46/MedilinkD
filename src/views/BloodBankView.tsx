@@ -1,4 +1,5 @@
 import React, { FormEvent, useEffect, useMemo, useState } from "react";
+import { OrderInbox } from "../components/layout/OrderInbox";
 import {
   Activity,
   AlertOctagon,
@@ -68,6 +69,7 @@ export default function BloodBankView() {
   const [modal, setModal] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [massCasualtyActive, setMassCasualtyActive] = useState(false);
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
 
   // Forms
   const [donorForm, setDonorForm] = useState({
@@ -451,6 +453,14 @@ export default function BloodBankView() {
           </p>
         </div>
         <div className="nursing-header-actions">
+          <button
+            type="button"
+            className="nursing-secondary-btn"
+            style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
+            onClick={() => setShowOrdersWorklist(true)}
+          >
+            <Layers size={14} /> Blood Bank Orders Worklist
+          </button>
           <button type="button" className="nursing-secondary-btn" onClick={loadData}>
             <RefreshCw size={14} /> Refresh
           </button>
@@ -1228,6 +1238,13 @@ export default function BloodBankView() {
             </div>
           </form>
         </div>
+      )}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="BLOOD_BANK"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
       )}
     </div>
   );

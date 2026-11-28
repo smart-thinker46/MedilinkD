@@ -945,6 +945,44 @@ export async function fetchTenantPatientDuplicateCheck(params: {
   return body;
 }
 
+export async function deleteTenantPatient(patientId: string) {
+  const id = encodeURIComponent(String(patientId || "").trim());
+  let res = await apiFetch(`/tenant/patients/${id}`, { method: "DELETE" });
+  if (!res.ok) {
+    res = await apiFetch(`/patients/${id}`, { method: "DELETE" });
+  }
+  const body = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(toErrorMessage(body, "Failed to delete patient record"));
+  }
+  return body;
+}
+
+export async function checkinTenantPatient(payload: {
+  patientId: string;
+  departmentId?: string;
+  visitType?: string;
+  doctorId?: string;
+  chiefComplaint?: string;
+}) {
+  const res = await apiFetch("/opd/triage/checkin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      patientId: payload.patientId,
+      departmentId: payload.departmentId || "OPD",
+      visitType: payload.visitType || "TRIAGE",
+      doctorId: payload.doctorId,
+      chiefComplaint: payload.chiefComplaint,
+    }),
+  });
+  const body = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(toErrorMessage(body, "Failed to check in patient"));
+  }
+  return body;
+}
+
 export async function fetchVisits(patientId?: string) {
   const qs = patientId ? `?patientId=${encodeURIComponent(patientId)}` : "";
   const res = await apiFetch(`/visits${qs}`);
@@ -10117,6 +10155,198 @@ export async function migrationReplaceMappings(migrationId: string, mappings: Mi
   const body = await parseJsonSafe(res);
   if (!res.ok) {
     throw new Error(toErrorMessage(body, "Failed to save mappings"));
+  }
+  return body;
+}
+
+
+/**
+ * Shared Patient Context API — Retrieves authoritative longitudinal patient context
+ * composed across encounters, visits, appointments, movements, orders and admissions.
+ */
+export async function fetchAuthoritativePatientContext(patientId: string, facilityId?: string) {
+  const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : "";
+  const res = await apiFetch(`/orchestration/patients/${encodeURIComponent(patientId)}/context${qs}`);
+  if (!res.ok) {
+    return null;
+  }
+  return await parseJsonSafe(res);
+}
+
+// ==========================================
+// UNIFIED ORDERS MANAGEMENT & SERVICE FULFILMENT
+// ==========================================
+
+export interface ClinicalOrderListParams {
+  facilityId?: string;
+  patientId?: string;
+  encounterId?: string;
+  status?: string;
+  orderType?: string;
+  sourceModule?: string;
+  destinationModule?: string;
+  priority?: string;
+  critical?: boolean | string;
+  limit?: number;
+}
+
+export interface ClinicalOrderCreatePayload {
+  facilityId?: string;
+  patientId: string;
+  encounterId: string;
+  orderedBy?: string;
+  orderType: string;
+  sourceModule?: string;
+  destinationModule: string;
+  departmentId?: string;
+  priority?: "STAT" | "URGENT" | "ASAP" | "ROUTINE" | "SCHEDULED" | string;
+  clinicalIndication?: string;
+  diagnosis?: any;
+  consentStatus?: string;
+  authorizationStatus?: string;
+  billingReference?: string;
+  items?: Array<{
+    code?: string;
+    name: string;
+    category?: string;
+    quantity?: number;
+    dosage?: string;
+    frequency?: string;
+    duration?: string;
+    instructions?: string;
+    specimenType?: string;
+    urgency?: string;
+    [key: string]: any;
+  }>;
+  metadata?: Record<string, any>;
+  draft?: boolean;
+  allowDuplicate?: boolean;
+}
+
+export async function fetchClinicalOrders(params: ClinicalOrderListParams = {}) {
+  const query = new URLSearchParams();
+  if (params.facilityId) query.set("facilityId", params.facilityId);
+  if (params.patientId) query.set("patientId", params.patientId);
+  if (params.encounterId) query.set("encounterId", params.encounterId);
+  if (params.status) query.set("status", params.status);
+  if (params.orderType) query.set("orderType", params.orderType);
+  if (params.sourceModule) query.set("sourceModule", params.sourceModule);
+  if (params.destinationModule) query.set("destinationModule", params.destinationModule);
+  if (params.priority) query.set("priority", params.priority);
+  if (params.critical !== undefined) query.set("critical", String(params.critical));
+  if (params.limit) query.set("limit", String(params.limit));
+
+  const qs = query.toString() ? `?${query.toString()}` : "";
+  const res = await apiFetch(`/orchestration/orders${qs}`);
+  if (!res.ok) {
+    return { data: [], total: 0 };
+  }
+  const body = await parseJsonSafe(res);
+  return {
+    data: Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : [],
+    total: typeof body?.total === "number" ? body.total : (body?.data?.length ?? 0),
+  };
+}
+
+export async function fetchClinicalOrderById(orderId: string, facilityId?: string) {
+  const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : "";
+  const res = await apiFetch(`/orchestration/orders/${encodeURIComponent(orderId)}${qs}`);
+  if (!res.ok) {
+    return null;
+  }
+  return await parseJsonSafe(res);
+}
+
+export async function createClinicalOrder(payload: ClinicalOrderCreatePayload, facilityId?: string) {
+  const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : "";
+  const res = await apiFetch(`/orchestration/orders${qs}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(toErrorMessage(body, "Failed to create clinical order"));
+  }
+  return body;
+}
+
+export async function transitionClinicalOrderStatus(
+  orderId: string,
+  status: string,
+  reason?: string,
+  metadata?: any,
+  facilityId?: string,
+) {
+  const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : "";
+  const res = await apiFetch(`/orchestration/orders/${encodeURIComponent(orderId)}/status${qs}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, reason, metadata }),
+  });
+  const body = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(toErrorMessage(body, `Failed to transition order to ${status}`));
+  }
+  return body;
+}
+
+export async function addClinicalOrderResult(
+  orderId: string,
+  resultData: {
+    value: any;
+    resultType?: string;
+    interpretation?: string;
+    status?: "PRELIMINARY" | "FINAL" | "CORRECTED" | string;
+    critical?: boolean;
+    criticalReason?: string;
+    metadata?: any;
+  },
+  facilityId?: string,
+) {
+  const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : "";
+  const res = await apiFetch(`/orchestration/orders/${encodeURIComponent(orderId)}/results${qs}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(resultData),
+  });
+  const body = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(toErrorMessage(body, "Failed to record order result"));
+  }
+  return body;
+}
+
+export async function acknowledgeClinicalOrderResult(
+  orderId: string,
+  action: "REVIEWED" | "ACKNOWLEDGED" | "CLOSE" | "CLOSED" | string = "REVIEWED",
+  notes?: string,
+  resultId?: string,
+  facilityId?: string,
+) {
+  const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : "";
+  const res = await apiFetch(`/orchestration/orders/${encodeURIComponent(orderId)}/acknowledge${qs}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, notes, resultId }),
+  });
+  const body = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(toErrorMessage(body, "Failed to acknowledge result"));
+  }
+  return body;
+}
+
+export async function amendClinicalOrder(orderId: string, payload: any, facilityId?: string) {
+  const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : "";
+  const res = await apiFetch(`/orchestration/orders/${encodeURIComponent(orderId)}/amend${qs}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(toErrorMessage(body, "Failed to amend order"));
   }
   return body;
 }

@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   FileText,
   HeartPulse,
+  Layers,
   Plus,
   RefreshCw,
   Search,
@@ -17,6 +18,7 @@ import {
   Wind,
   X,
 } from "lucide-react";
+import { OrderInbox } from "../components/layout/OrderInbox";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
@@ -65,6 +67,7 @@ export default function IcuView() {
   const [waitingListOpen, setWaitingListOpen] = useState(false);
   const [waitingListLoading, setWaitingListLoading] = useState(false);
   const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
 
   const [admissionForm, setAdmissionForm] = useState({
     patientId: "",
@@ -399,6 +402,14 @@ export default function IcuView() {
           <p className="pv-subtitle">Severity scoring, ventilator safety, SAT/SBT tracking, CAM-ICU screening, and critical care alerts.</p>
         </div>
         <div className="nursing-header-actions">
+          <button
+            className="icu-btn"
+            style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
+            onClick={() => setShowOrdersWorklist(true)}
+            type="button"
+          >
+            <Layers size={15} /> ICU Orders Worklist
+          </button>
           <button className="icu-btn is-neutral" onClick={() => void load()} type="button"><RefreshCw size={15} /> Refresh</button>
           <button className="icu-btn is-primary" onClick={() => setModal("admission")} type="button"><UserPlus size={15} /> ICU Admission</button>
           <button className="icu-btn is-info" onClick={() => requireSelected() && setModal("score")} type="button"><BarChart3 size={15} /> APACHE/SOFA</button>
@@ -648,6 +659,13 @@ export default function IcuView() {
           </div>
         </div>
       ) : null}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="ICU"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
+      )}
     </div>
   );
 }

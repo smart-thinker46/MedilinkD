@@ -952,6 +952,109 @@ export default function BillingView() {
           >
             {runningAudit ? "Auditing..." : "Missed Charge Audit"}
           </button>
+          <button
+            type="button"
+            className="billing-audit-btn"
+            onClick={async () => {
+              if (!window.confirm("Run daily bed billing for all active admissions now?")) return;
+              try {
+                const res = await api.post("/billing/bed-billing/run", {});
+                showBillingToast(res.data?.message || "Daily bed billing run completed successfully.", "success");
+                setRefreshKey((v) => v + 1);
+              } catch (err: any) {
+                showBillingToast(String(err?.response?.data?.message || err?.message || "Bed billing run failed."), "error");
+              }
+            }}
+          >
+            Run Bed Billing
+          </button>
+          <button
+            type="button"
+            className="billing-audit-btn"
+            style={{ borderRadius: "0px", background: "#0f766e" }}
+            onClick={async () => {
+              try {
+                const res = await api.get("/billing/shift/current");
+                const shift = res.data;
+                if (shift.status === "NO_OPEN_SHIFT") {
+                  const openNow = window.confirm("No active cashier shift is currently open. Would you like to open a new shift now?");
+                  if (!openNow) return;
+                  const floatStr = window.prompt("Opening Float / Cash in Drawer (Ksh):", "0");
+                  const openingFloat = Number(floatStr || 0);
+                  const drawerNumber = window.prompt("Drawer / Terminal Name:", "DRAWER-1") || "DRAWER-1";
+                  await api.post("/billing/shift/open", { openingFloat, drawerNumber });
+                  showBillingToast("Cashier shift opened successfully.", "success");
+                  setRefreshKey((v) => v + 1);
+                } else {
+                  const b = shift.breakdown || {};
+                  const closeNow = window.confirm(
+                    `ACTIVE SHIFT: ${shift.shiftId}\n` +
+                    `Drawer: ${shift.drawerNumber}\n` +
+                    `Opening Float: Ksh ${shift.openingFloat}\n` +
+                    `Collections: Cash: Ksh ${b.cash || 0} | M-Pesa: Ksh ${b.mpesa || 0} | Card: Ksh ${b.card || 0}\n` +
+                    `Expected Cash in Drawer: Ksh ${shift.expectedCashInDrawer}\n\n` +
+                    `Do you want to CLOSE and reconcile this shift now?`
+                  );
+                  if (!closeNow) return;
+                  const countedStr = window.prompt(`Counted Cash in Drawer (Expected: Ksh ${shift.expectedCashInDrawer}):`, String(shift.expectedCashInDrawer));
+                  if (countedStr === null) return;
+                  const actualClosingBalance = Number(countedStr);
+                  const notes = window.prompt("Shift handover / Reconciliation notes:") || "";
+                  const closeRes = await api.post("/billing/shift/close", { actualClosingBalance, notes });
+                  const variance = closeRes.data?.variance || 0;
+                  window.alert(
+                    `Shift closed successfully.\nExpected: Ksh ${shift.expectedCashInDrawer}\nActual: Ksh ${actualClosingBalance}\nVariance: Ksh ${variance} ${variance === 0 ? "(Balanced)" : variance < 0 ? "(Shortage)" : "(Overage)"}`
+                  );
+                  showBillingToast("Shift closed and reconciled.", "success");
+                  setRefreshKey((v) => v + 1);
+                }
+              } catch (err: any) {
+                showBillingToast(String(err?.response?.data?.message || err?.message || "Shift action failed."), "error");
+              }
+            }}
+          >
+            Cashier Shift & Drawer
+          </button>
+          <button
+            type="button"
+            className="billing-audit-btn"
+            style={{ borderRadius: "0px" }}
+            onClick={async () => {
+              const patientId = window.prompt("Enter Patient ID for Financial Clearance check:");
+              if (!patientId?.trim()) return;
+              try {
+                const res = await api.get(`/billing/financial-clearance/${patientId.trim()}`);
+                const data = res.data;
+                window.alert(`Clearance Status: ${data.status}\nEmergency Bypass: ${data.emergencyBypass ? "YES" : "NO"}\nTotal Outstanding: Ksh ${data.totalOutstanding}\nUnapplied Deposits: Ksh ${data.unappliedDeposits}\nNet Balance: Ksh ${data.netBalance}`);
+              } catch (err: any) {
+                showBillingToast(String(err?.response?.data?.message || err?.message || "Clearance check failed."), "error");
+              }
+            }}
+          >
+            Financial Clearance
+          </button>
+          <button
+            type="button"
+            className="billing-audit-btn"
+            onClick={async () => {
+              const patientId = window.prompt("Patient ID:");
+              if (!patientId?.trim()) return;
+              const amountStr = window.prompt("Deposit Amount (Ksh):");
+              const amount = Number(amountStr);
+              if (!amount || amount <= 0) return;
+              const paymentMethod = window.prompt("Payment Method (MPESA, CASH, BANK, CARD):", "MPESA") || "MPESA";
+              const reference = window.prompt("Transaction Reference / Receipt No:") || "";
+              try {
+                await api.post("/billing/deposits", { patientId: patientId.trim(), amount, paymentMethod, reference });
+                showBillingToast("Patient deposit recorded successfully.", "success");
+                setRefreshKey((v) => v + 1);
+              } catch (err: any) {
+                showBillingToast(String(err?.response?.data?.message || err?.message || "Failed to record deposit."), "error");
+              }
+            }}
+          >
+            Record Deposit
+          </button>
           {billingForms.map((form, index) => {
             const color = actionPalette[index % actionPalette.length];
             return (

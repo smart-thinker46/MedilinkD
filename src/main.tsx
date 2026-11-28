@@ -47,7 +47,7 @@ ReactDOM.createRoot(rootEl).render(
 
 // The single unified splash screen with App Icon and circular spinner is shown
 // until React finishes bootstrapping and transitions beyond authScreen 'splash'.
-// As a fallback to prevent hanging, hide it after 2 seconds if still visible.
+// As a fallback to prevent hanging, hide it after 200ms if still visible.
 setTimeout(() => {
   const splash = document.getElementById("preload-splash");
   if (splash && !splash.classList.contains("hidden")) {
@@ -58,6 +58,6 @@ setTimeout(() => {
       } catch {
         // ignore
       }
-    }, 260);
+    }, 150);
   }
-}, 500);
+}, 200);

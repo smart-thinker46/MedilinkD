@@ -295,6 +295,63 @@ export default function RevenueView() {
           <p>Days-in-AR tracking, payer ageing, first-pass claim performance, and denial root-cause analysis.</p>
         </div>
         <div className="rcm-header-actions">
+          <button
+            className="rcm-btn ghost"
+            type="button"
+            onClick={async () => {
+              try {
+                const res = await api.get("/revenue-cycle/collection-effectiveness");
+                const d = res.data;
+                window.alert(`Collection Effectiveness Index (CEI): ${d.collectionEffectivenessIndex}%\nRating: ${d.rating}\nGross Collection Rate: ${d.grossCollectionRate}%\nInsurance Collection Rate: ${d.insuranceCollectionRate}%\nTotal Billed: KES ${d.totalBilled.toLocaleString()}\nTotal Collected: KES ${d.totalCollected.toLocaleString()}\nTotal Receivables: KES ${d.totalReceivables.toLocaleString()}`);
+              } catch (err: any) {
+                showNotice("Failed to calculate CEI ratio", "error");
+              }
+            }}
+          >
+            CEI Metric
+          </button>
+          <button
+            className="rcm-btn ghost"
+            type="button"
+            onClick={async () => {
+              const patientId = window.prompt("Patient ID:");
+              if (!patientId?.trim()) return;
+              const amtStr = window.prompt("Total Payment Plan Amount (KES):");
+              const totalAmount = Number(amtStr);
+              if (!totalAmount || totalAmount <= 0) return;
+              const installmentsStr = window.prompt("Number of Installments (e.g. 3, 6):", "3");
+              const installmentsCount = Number(installmentsStr) || 3;
+              try {
+                await api.post("/revenue-cycle/payment-plans", { patientId: patientId.trim(), totalAmount, installmentsCount });
+                showNotice("Patient payment plan created successfully", "success");
+              } catch (err: any) {
+                showNotice(String(err?.response?.data?.message || err?.message || "Failed to create payment plan"), "error");
+              }
+            }}
+          >
+            Payment Plan
+          </button>
+          <button
+            className="rcm-btn ghost"
+            type="button"
+            onClick={async () => {
+              const patientId = window.prompt("Patient ID:");
+              if (!patientId?.trim()) return;
+              const amtStr = window.prompt("Promised Amount (KES):");
+              const promisedAmount = Number(amtStr);
+              if (!promisedAmount || promisedAmount <= 0) return;
+              const dateStr = window.prompt("Promised Date (YYYY-MM-DD):", new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+              if (!dateStr?.trim()) return;
+              try {
+                await api.post("/revenue-cycle/promises-to-pay", { patientId: patientId.trim(), promisedAmount, promisedDate: dateStr.trim() });
+                showNotice("Promise-to-pay recorded successfully", "success");
+              } catch (err: any) {
+                showNotice(String(err?.response?.data?.message || err?.message || "Failed to record promise-to-pay"), "error");
+              }
+            }}
+          >
+            Promise to Pay
+          </button>
           <button className="rcm-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}>
             <RefreshCw size={17} /> Refresh
           </button>

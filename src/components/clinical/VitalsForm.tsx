@@ -38,16 +38,25 @@ export function VitalsForm({ visitId, patientId, onSuccess }: VitalsFormProps) {
         sys = parseInt(vitals.bloodPressure);
       }
 
+      const parseNum = (val: string) => {
+        const n = parseFloat(val);
+        return Number.isFinite(n) ? n : undefined;
+      };
+      const parseIntNum = (val: string) => {
+        const n = parseInt(val, 10);
+        return Number.isFinite(n) ? n : undefined;
+      };
+
       const res = await api.post("/vitals", {
-        temperature: parseFloat(vitals.temperature),
-        bpSystolic: sys,
-        bpDiastolic: dia,
-        bloodPressure: vitals.bloodPressure,
-        heartRate: parseInt(vitals.heartRate),
-        respiratoryRate: parseInt(vitals.respiratoryRate),
-        oxygenSaturation: parseInt(vitals.oxygenSaturation),
-        weight: parseFloat(vitals.weight),
-        height: parseFloat(vitals.height),
+        temperature: parseNum(vitals.temperature),
+        bpSystolic: Number.isFinite(sys) ? sys : undefined,
+        bpDiastolic: Number.isFinite(dia) ? dia : undefined,
+        bloodPressure: vitals.bloodPressure || undefined,
+        heartRate: parseIntNum(vitals.heartRate),
+        respiratoryRate: parseIntNum(vitals.respiratoryRate),
+        oxygenSaturation: parseIntNum(vitals.oxygenSaturation),
+        weight: parseNum(vitals.weight),
+        height: parseNum(vitals.height),
         visitId,
         patientId,
       });

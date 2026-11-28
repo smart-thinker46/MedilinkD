@@ -13,7 +13,7 @@ import {
   MapPin,
   IdCard,
 } from "lucide-react";
-import { apiFetch } from "../../lib/apiClient";
+import { apiFetch, fetchTenantPatientById } from "../../lib/apiClient";
 
 interface PatientDrawerProps {
   patient: any;
@@ -106,6 +106,27 @@ export function PatientDrawer({
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   });
 
+  const patientCreatedDate = useMemo(() => {
+    const rawVal =
+      details?.registeredAt ||
+      details?.registered_at ||
+      details?.registrationDate ||
+      details?.registration_date ||
+      details?.registeredDate ||
+      details?.dateRegistered ||
+      details?.registeredOn ||
+      details?.createdAt ||
+      details?.created_at ||
+      details?.createdOn ||
+      details?.patient?.registeredAt ||
+      details?.patient?.createdAt ||
+      patient?.registeredAt ||
+      patient?.createdAt;
+    if (!rawVal) return "Not recorded";
+    const d = new Date(rawVal);
+    return Number.isFinite(d.getTime()) ? d.toLocaleString() : String(rawVal);
+  }, [details, patient]);
+
   useEffect(() => {
     setDetails(patient);
   }, [patient]);
@@ -115,10 +136,9 @@ export function PatientDrawer({
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await apiFetch(`/patients/${patient.id}`);
-        const data = await res.json();
-        if (!cancelled) {
-          setDetails(data?.data ?? data ?? patient);
+        const full = await fetchTenantPatientById(patient.id);
+        if (!cancelled && full) {
+          setDetails({ ...patient, ...full });
         }
       } catch {
         // ignore fallback
@@ -597,7 +617,12 @@ export function PatientDrawer({
         <div className="patient-drawer-footer">
           {onCheckIn ? (
             <div className="patient-drawer-checkin-wrap">
-              <label htmlFor="patient-check-in-date">Check-in date</label>
+              <label htmlFor="patient-check-in-date">
+                <span>Check-in date</span>
+                <small style={{ display: "block", color: "#64748b", fontSize: "0.68rem", fontWeight: 500, marginTop: "2px" }}>
+                  Registered / Details entered: <strong>{patientCreatedDate}</strong>
+                </small>
+              </label>
               <input
                 id="patient-check-in-date"
                 type="date"

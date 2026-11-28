@@ -173,6 +173,12 @@ function HybridDateField({
       onChange(iso);
       return;
     }
+    // Check general date parseable by Date
+    const parsed = new Date(trimmed);
+    if (Number.isFinite(parsed.getTime()) && parsed.getFullYear() > 1900 && parsed.getFullYear() <= new Date().getFullYear()) {
+      onChange(parsed.toISOString().slice(0, 10));
+      return;
+    }
     onChange(trimmed);
   };
 
@@ -206,10 +212,20 @@ function HybridDateField({
     <div className="prf-date-hybrid">
       <input
         id={id}
+        type="date"
+        max={max || new Date().toISOString().slice(0, 10)}
+        min={min || "1900-01-01"}
+        value={/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ""}
+        onChange={handlePickerChange}
+      />
+      <input
         type="text"
         placeholder={placeholder}
         value={typedText}
         onChange={handleTextChange}
+        style={{ display: "none" }}
+        tabIndex={-1}
+        aria-hidden="true"
       />
       <button
         type="button"
@@ -225,8 +241,8 @@ function HybridDateField({
         type="date"
         className="prf-date-native-hidden"
         value={/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ""}
-        max={max}
-        min={min}
+        max={max || new Date().toISOString().slice(0, 10)}
+        min={min || "1900-01-01"}
         onChange={handlePickerChange}
         tabIndex={-1}
         aria-hidden="true"
@@ -692,6 +708,9 @@ export function PatientRegistrationForm({
       if (!form.lastName.trim()) newErrors.lastName = "Enter last name.";
       if (!form.sex) newErrors.sex = "Select sex.";
       if (!form.phone.trim()) newErrors.phone = "Enter primary phone.";
+      if (!form.dob.trim() && !form.estimatedAge.trim()) {
+        newErrors.dob = "Enter date of birth or estimated age.";
+      }
     }
 
     if (stepIndex === 1) {
@@ -805,7 +824,24 @@ export function PatientRegistrationForm({
         middleName: form.middleName.trim() || undefined,
         lastName: form.lastName.trim(),
         gender: form.sex === "Female" ? "FEMALE" : form.sex === "Male" ? "MALE" : "OTHER",
-        dateOfBirth: form.dob || (form.estimatedAge ? new Date(new Date().getFullYear() - Number(form.estimatedAge), 0, 1).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)),
+        dateOfBirth: (() => {
+          if (form.dob && /^\d{4}-\d{2}-\d{2}$/.test(form.dob.trim())) {
+            return form.dob.trim();
+          }
+          if (form.dob) {
+            const parsed = new Date(form.dob);
+            if (Number.isFinite(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+          }
+          if (form.estimatedAge) {
+            const ageNum = parseInt(form.estimatedAge, 10);
+            if (!isNaN(ageNum) && ageNum >= 0) {
+              const d = new Date();
+              d.setFullYear(d.getFullYear() - ageNum);
+              return d.toISOString().slice(0, 10);
+            }
+          }
+          return new Date(1990, 0, 1).toISOString().slice(0, 10);
+        })(),
         bloodGroup: form.bloodGroup || undefined,
         photoUrl: form.photoUrl || undefined,
         countryOfBirth: form.countryOfBirth.trim() || undefined,
@@ -1152,9 +1188,9 @@ export function PatientRegistrationForm({
                         </div>
 
                         {/* Hybrid DOB Field: Type directly OR pick from calendar */}
-                        <div className="prf-field prf-s2">
+                        <div className={`prf-field prf-s2 ${errors.dob ? "invalid" : ""}`}>
                           <label className="prf-label" htmlFor="dob">
-                            Date of birth (type or pick)
+                            Date of birth (type or pick)<span className="prf-req">*</span>
                           </label>
                           <HybridDateField
                             id="dob"
@@ -1163,6 +1199,7 @@ export function PatientRegistrationForm({
                             max={new Date().toISOString().slice(0, 10)}
                             placeholder="YYYY-MM-DD or DD/MM/YYYY"
                           />
+                          <div className="prf-err">{errors.dob}</div>
                         </div>
 
                         <div className="prf-field prf-s2">

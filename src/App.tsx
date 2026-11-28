@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import "./App.css";
 import { useAppStore, type Patient } from "./store/appStore";
+import { trashService } from "./lib/trashService";
 import {
   cleanDisplayName,
   firstNameForGreeting,
@@ -34,6 +35,7 @@ import { LoadingSpinner } from "./components/loading/LoadingSpinner";
 import { useLoadingContext } from "./components/loading/LoadingContext";
 import { PatientDrawer } from "./components/patients/PatientDrawer";
 import { PatientRegistrationForm } from "./components/patients/PatientRegistrationForm";
+import { MoveToTrashModal } from "./components/layout/MoveToTrashModal";
 import { OpdDashboardView } from "./views/OpdDashboardView";
 import IcuView from "./views/IcuView";
 import CdssView from "./views/CdssView";
@@ -1057,21 +1059,32 @@ function ageFromDob(dob?: string | null) {
 }
 
 const patientRegistrationDateValue = (patient: any) =>
-  patient?.patient?.registeredAt ||
-  patient?.patient?.createdAt ||
-  patient?.data?.registeredAt ||
-  patient?.data?.createdAt ||
   patient?.registeredAt ||
   patient?.registered_at ||
-  patient?.registeredDate ||
-  patient?.dateRegistered ||
   patient?.registrationDate ||
   patient?.registration_date ||
+  patient?.registeredDate ||
+  patient?.dateRegistered ||
   patient?.registeredOn ||
   patient?.createdAt ||
   patient?.created_at ||
   patient?.createdOn ||
+  patient?.patient?.registeredAt ||
+  patient?.patient?.registered_at ||
+  patient?.patient?.registrationDate ||
+  patient?.patient?.registration_date ||
+  patient?.patient?.createdAt ||
+  patient?.patient?.created_at ||
+  patient?.data?.registeredAt ||
+  patient?.data?.registered_at ||
+  patient?.data?.registrationDate ||
+  patient?.data?.createdAt ||
+  patient?.data?.created_at ||
   patient?.visitDate ||
+  patient?.patient?.visitDate ||
+  patient?.visits?.[0]?.visitDate ||
+  patient?.visits?.[0]?.createdAt ||
+  patient?.visits?.[0]?.date ||
   patient?.updatedAt ||
   patient?.updated_at ||
   patient?.payload?.createdAt ||
@@ -1079,28 +1092,80 @@ const patientRegistrationDateValue = (patient: any) =>
   "";
 
 const patientStatsDateValue = (patient: any) =>
-  patient?.patient?.registeredAt ||
-  patient?.patient?.createdAt ||
-  patient?.data?.registeredAt ||
-  patient?.data?.createdAt ||
   patient?.registeredAt ||
   patient?.registered_at ||
-  patient?.registeredDate ||
-  patient?.dateRegistered ||
   patient?.registrationDate ||
   patient?.registration_date ||
+  patient?.registeredDate ||
+  patient?.dateRegistered ||
   patient?.registeredOn ||
   patient?.createdAt ||
   patient?.created_at ||
   patient?.createdOn ||
+  patient?.patient?.registeredAt ||
+  patient?.patient?.registered_at ||
+  patient?.patient?.registrationDate ||
+  patient?.patient?.registration_date ||
+  patient?.patient?.createdAt ||
+  patient?.patient?.created_at ||
+  patient?.data?.registeredAt ||
+  patient?.data?.registered_at ||
+  patient?.data?.registrationDate ||
+  patient?.data?.createdAt ||
+  patient?.data?.created_at ||
+  patient?.visitDate ||
+  patient?.patient?.visitDate ||
+  patient?.visits?.[0]?.visitDate ||
+  patient?.visits?.[0]?.createdAt ||
+  patient?.visits?.[0]?.date ||
+  patient?.updatedAt ||
+  patient?.updated_at ||
   patient?.payload?.createdAt ||
   patient?.metadata?.createdAt ||
   "";
 
+const parseFlexibleDate = (value: unknown): Date | null => {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value : null;
+  const str = String(value).trim();
+  if (!str || str === "[object Object]") return null;
+  if (/^today$/i.test(str)) return new Date();
+
+  // Try standard Date parsing (handles ISO 8601, RFC2822, YYYY-MM-DD)
+  const d = new Date(str);
+  if (Number.isFinite(d.getTime())) return d;
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmyMatch = str.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+  if (dmyMatch) {
+    const [, day, month, year, h = "0", m = "0", s = "0"] = dmyMatch;
+    const custom = new Date(Number(year), Number(month) - 1, Number(day), Number(h), Number(m), Number(s));
+    if (Number.isFinite(custom.getTime())) return custom;
+  }
+
+  // YYYY/MM/DD
+  const ymdMatch = str.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+  if (ymdMatch) {
+    const [, year, month, day, h = "0", m = "0", s = "0"] = ymdMatch;
+    const custom = new Date(Number(year), Number(month) - 1, Number(day), Number(h), Number(m), Number(s));
+    if (Number.isFinite(custom.getTime())) return custom;
+  }
+
+  // Timestamp in seconds or milliseconds
+  if (/^\d{10,13}$/.test(str)) {
+    const num = Number(str);
+    const ms = str.length === 10 ? num * 1000 : num;
+    const timestampDate = new Date(ms);
+    if (Number.isFinite(timestampDate.getTime())) return timestampDate;
+  }
+
+  return null;
+};
+
 const isSameLocalDate = (value: unknown, expected: Date) => {
-  const date = value instanceof Date ? value : new Date(String(value || ""));
+  const date = parseFlexibleDate(value);
+  if (!date) return false;
   return (
-    Number.isFinite(date.getTime()) &&
     date.getFullYear() === expected.getFullYear() &&
     date.getMonth() === expected.getMonth() &&
     date.getDate() === expected.getDate()
@@ -1109,16 +1174,15 @@ const isSameLocalDate = (value: unknown, expected: Date) => {
 
 const isWithinLastDays = (value: unknown, expected: Date, days: number) => {
   const text = String(value || "").trim();
-  if (!text || /^today$/i.test(text)) return true;
-  const date = value instanceof Date ? value : new Date(String(value || ""));
-  const end = expected.getTime();
+  if (/^today$/i.test(text)) return true;
+  const date = parseFlexibleDate(value);
+  if (!date) return false;
+
+  // Set boundary to start of target day (expected + 1 day end-of-day for safety in timezones)
+  const end = new Date(expected.getFullYear(), expected.getMonth(), expected.getDate(), 23, 59, 59, 999).getTime();
   const start = end - days * 24 * 60 * 60 * 1000;
   const time = date.getTime();
-  return (
-    Number.isFinite(time) &&
-    time >= start &&
-    time <= end
-  );
+  return time >= start && time <= end;
 };
 
 const formatPatientRegistrationDate = (patient: any) => {
@@ -1192,7 +1256,13 @@ function toFrontendPatient(raw: any): Patient {
     ? queueRaw
     : "WAITING") as Patient["queueStatus"];
 
-  const registrationSource = { ...nested, ...raw };
+  const registrationSource = {
+    ...nested,
+    ...raw,
+    registeredAt: raw?.registeredAt || nested?.registeredAt || raw?.registered_at || nested?.registered_at || raw?.createdAt || nested?.createdAt || raw?.created_at || nested?.created_at,
+    registrationDate: raw?.registrationDate || nested?.registrationDate || raw?.registration_date || nested?.registration_date,
+    createdAt: raw?.createdAt || nested?.createdAt || raw?.created_at || nested?.created_at,
+  };
   const visitDateValue = patientRegistrationDateValue(registrationSource) || new Date().toISOString();
   const visitDate = String(visitDateValue).slice(0, 10);
   const dobValue = pick(raw.dateOfBirth, nested.dateOfBirth, raw.dob, nested.dob);
@@ -1217,12 +1287,15 @@ function toFrontendPatient(raw: any): Patient {
     lastName,
     phone: phone || "",
     gender,
+    dob: dob || undefined,
+    dateOfBirth: dobValue || dob || undefined,
     age: pick(raw.age, nested.age) || ageFromDob(dob),
     bloodGroup,
     queueStatus,
     queueModuleId,
     visitDate,
     registeredAt: visitDateValue,
+    createdAt: raw?.createdAt || nested?.createdAt || raw?.created_at || nested?.created_at || visitDateValue,
     vitals: (raw.vitals || nested.vitals)
       ? {
           bp: (raw.vitals || nested.vitals).bp || "",
@@ -1566,7 +1639,6 @@ function PatientsView() {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
-      showLoader("patients");
       try {
         const backendPatients = await fetchTenantPatients(search.trim() || undefined, facility?.id);
         if (!cancelled) {
@@ -1588,8 +1660,9 @@ function PatientsView() {
     void load();
     return () => {
       cancelled = true;
+      hideLoader("patients");
     };
-  }, [facility?.id, search, setPatients]);
+  }, [facility?.id, search]);
 
   useEffect(() => {
     const refreshSilently = () => {
@@ -2870,6 +2943,7 @@ function PatientsView() {
               fetchTenantPatients(undefined, facility?.id).then((latest) => {
                 const mapped: Patient[] = latest.map(toFrontendPatient);
                 setPatients(mapped);
+                setStatsPatients(mapped);
                 const createdPatient =
                   mapped.find((patient: Patient) => patient.id === String(savedPatient?.id || savedPatient?.data?.id || editingPatient?.id || "")) ||
                   mapped.find((patient: Patient) => patient.phone === savedPatient.phone) ||
@@ -2984,46 +3058,60 @@ function PatientsView() {
             void openPatientForEdit(selectedPatient);
             setSelectedPatient(null);
           }}
+          onCheckIn={async (chosenDate) => {
+            const visitDate = chosenDate || new Date().toISOString().slice(0, 10);
+            await recordWorkspaceAction("Patient Check-In from Profile", {
+              patientId: selectedPatient.id,
+              mrn: selectedPatient.regNo,
+              patientName: selectedPatient.name,
+              visitDate,
+              visitTiming: visitDate === new Date().toISOString().slice(0, 10) ? "TODAY" : "BACKDATED",
+              checkedInAt: new Date().toISOString(),
+            });
+            setCheckedInPatientId(selectedPatient.id);
+            publishPatientModuleState(selectedPatient, isPatientQueuedFromThisModule(selectedPatient));
+            setRecentRegisteredIds((current) => new Set([...Array.from(current), selectedPatient.id]));
+            setCheckInStatus(
+              `${selectedPatient.name} checked in for ${visitDate}. Patient data is now visible and editable.`,
+            );
+            showActionNotice(`${selectedPatient.name} checked in successfully for ${visitDate}.`);
+            if (!isPatientQueuedFromThisModule(selectedPatient)) {
+              setQueuePatient(selectedPatient);
+            }
+          }}
+          checkInLabel={selectedPatient.id === checkedInPatientId ? "Re-check In" : "Check In Patient"}
         />
       )}
 
-      {deleteId && (
-        <div className="modal-overlay" onClick={() => setDeleteId(null)}>
-          <div
-            className="modal-box"
-            style={{ maxWidth: 300 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ textAlign: "center", marginBottom: 8 }}>
-              Delete Patient?
-            </h3>
-            <p
-              style={{
-                color: "#64748b",
-                fontSize: "0.85rem",
-                textAlign: "center",
-                marginBottom: 18,
-              }}
-            >
-              This cannot be undone.
-            </p>
-            <div className="modal-footer">
-              <button className="btn-cancel" onClick={() => setDeleteId(null)}>
-                Cancel
-              </button>
-              <button
-                className="btn-danger"
-                onClick={() => {
-                  removePatient(deleteId!);
-                  setDeleteId(null);
-                }}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {deleteId && (() => {
+        const target = patients.find((p) => p.id === deleteId);
+        return (
+          <MoveToTrashModal
+            isOpen={Boolean(deleteId)}
+            itemTitle={target?.name || "Patient"}
+            itemIdentifier={target?.regNo || target?.id || deleteId}
+            itemType="Patient Profile"
+            moduleOrigin="Patient Registration"
+            onCancel={() => setDeleteId(null)}
+            onConfirm={(reason) => {
+              if (target) {
+                trashService.moveToTrash({
+                  originalId: target.id,
+                  itemType: "patient",
+                  moduleOrigin: "Patient Registration",
+                  title: target.name,
+                  subtitle: `MRN: ${target.regNo || target.id} · Phone: ${target.phone || "—"}`,
+                  reason,
+                  data: target,
+                });
+              }
+              removePatient(deleteId);
+              setDeleteId(null);
+              showActionNotice(`Patient ${target?.name || "record"} moved to Trash (held for 30 days).`);
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }
@@ -8559,7 +8647,7 @@ export default function App() {
           } catch {
             // ignore if already removed
           }
-        }, 260);
+        }, 120);
       }
       return;
     }
@@ -8812,6 +8900,8 @@ export default function App() {
     // Every catalogue module renders through the module registry (nav 99);
     // the legacy numbered nav map only exists for the fixed sidebar entries.
     setActiveNav(99);
+    // Automatically collapse sidebar when any module is opened to maximize workspace
+    setSidebarCollapsed(true);
   };
 
   const openModuleFromSearch = (moduleId: number) => {
@@ -8880,6 +8970,7 @@ export default function App() {
         setActivePathView(normalizedPath);
         setActiveWorkflowModuleId(parentModuleId !== null ? parentModuleId : null);
         setActiveNav(99);
+        setSidebarCollapsed(true);
         return;
       }
       const target = resolvePath(rawPath);
@@ -8887,6 +8978,9 @@ export default function App() {
         setActivePathView(null);
         setActiveWorkflowModuleId(null);
         setActiveNav(target.nav);
+        if (target.nav !== 0) {
+          setSidebarCollapsed(true);
+        }
         return;
       }
       if (target.moduleId !== undefined && allowedModuleSet.has(target.moduleId)) {
@@ -8895,6 +8989,7 @@ export default function App() {
         setActivePathView(null);
         setActiveWorkflowModuleId(target.moduleId);
         setActiveNav(99);
+        setSidebarCollapsed(true);
       }
     };
 
@@ -9823,6 +9918,7 @@ export default function App() {
           setActivePathView("/ai-chat");
           setActiveWorkflowModuleId(23);
           setActiveNav(99);
+          setSidebarCollapsed(true);
         }}
         facilityName={String(sidebarFacilityName || "MediLink General Hospital")}
         facilityLogo={sidebarFacilityLogo}
@@ -9851,6 +9947,7 @@ export default function App() {
           onNavigateQueue={() => {
             setActiveWorkflowModuleId(null);
             setActiveNav(28);
+            setSidebarCollapsed(true);
           }}
           onLogout={handleLogout}
           userName={resolveRealUserName(user?.name)}

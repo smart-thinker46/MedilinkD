@@ -1,3 +1,5 @@
+import { OrderInbox } from "../components/layout/OrderInbox";
+import { Layers } from "lucide-react";
 import type { ReactNode } from "react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
@@ -134,6 +136,7 @@ export default function RadiologyView() {
   const [modalityFilter, setModalityFilter] = useState("ALL");
   const [selected, setSelected] = useState<any | null>(null);
   const [modal, setModal] = useState<RadModal>(null);
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [reportForm, setReportForm] = useState(reportDefaults);
   const [studyForm, setStudyForm] = useState(studyDefaults);
   const [doseForm, setDoseForm] = useState(doseDefaults);
@@ -459,6 +462,7 @@ export default function RadiologyView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn rad-btn rad-btn-neutral" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="rad-btn rad-btn-primary" style={{ background: '#059669', borderColor: '#059669' }} onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
           <button type="button" className="rad-btn rad-btn-primary" onClick={() => openModal("request")}><UserPlus size={15} /> New Request</button>
           <button type="button" className="rad-btn rad-btn-info" disabled={!selected} onClick={() => openModal("schedule")}><CalendarPlus size={15} /> Schedule</button>
         </div>
@@ -674,6 +678,16 @@ export default function RadiologyView() {
           </form>
         </div>
       ) : null}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="RADIOLOGY"
+          onClose={() => {
+            setShowOrdersWorklist(false);
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -57,6 +57,7 @@ import MedicalDirectorView from "../views/MedicalDirectorView";
 import MessagingView from "../views/MessagingView";
 import { MigrationCenterView } from "../components/MigrationCenterView";
 import MortuaryView from "../views/MortuaryView";
+import TrashView from "../views/TrashView";
 import NicuView from "../views/NicuView";
 import NursingAdminView from "../views/NursingAdminView";
 import NursingView from "../views/NursingView";
@@ -190,6 +191,7 @@ const PATH_VIEW_REGISTRY: Record<string, ComponentType> = {
   "/payroll": PayrollView,
   "/full-system-setup": FullSystemSetupView,
   "/helpdesk": HelpdeskView,
+  "/trash": TrashView,
 };
 
 const PATH_PARENT_MODULE: Record<string, number> = {

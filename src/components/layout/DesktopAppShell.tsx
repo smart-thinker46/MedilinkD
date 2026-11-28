@@ -99,12 +99,24 @@ export function DesktopAppShell({ children, activeModuleId }: DesktopAppShellPro
           ".pv-table-wrap, .module-dashboard-table-shell, [class*='table-wrap'], table",
         );
       worklist?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+      const label =
+        card.querySelector(".pv-stat-label, .stat-label, [class*='-stat-label'], span, p")?.textContent?.trim() ||
+        "Metric";
+      const value =
+        card.querySelector(".pv-stat-value, .stat-value, [class*='-stat-val'], [class*='value'], strong, h2, h3, h4")?.textContent?.trim() ||
+        "";
+      const subtext =
+        card.querySelector(".pv-stat-subtext, .stat-desc, [class*='-stat-sub'], [class*='hint'], small")?.textContent?.trim() ||
+        "";
+
       window.dispatchEvent(
         new CustomEvent("hmis:stat-card-selected", {
           detail: {
-            label:
-              card.querySelector(".pv-stat-label, span, p")?.textContent?.trim() ||
-              "Metric",
+            label,
+            value,
+            subtext,
+            card,
           },
         }),
       );

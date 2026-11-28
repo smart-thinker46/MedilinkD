@@ -1,3 +1,5 @@
+import { OrderInbox } from "../components/layout/OrderInbox";
+import { Layers } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -151,6 +153,7 @@ export default function PharmacyView() {
   const [selected, setSelected] = useState<any | null>(null);
   const [safety, setSafety] = useState<any | null>(null);
   const [modal, setModal] = useState<PharmacyModal>(null);
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ACTIVE");
   const [stockFilter, setStockFilter] = useState("ALL");
@@ -499,6 +502,7 @@ export default function PharmacyView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="pharm-btn pharm-btn-neutral" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="pharm-btn pharm-btn-primary" style={{ background: '#059669', borderColor: '#059669' }} onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
           <button type="button" className="pharm-btn pharm-btn-primary" onClick={() => openModal("prescription")}><Pill size={15} /> New Prescription</button>
           <button type="button" className="pharm-btn pharm-btn-info" onClick={() => openModal("formulary")}><BookOpenCheck size={15} /> Formulary</button>
         </div>
@@ -656,6 +660,16 @@ export default function PharmacyView() {
           </form>
         </div>
       ) : null}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="PHARMACY"
+          onClose={() => {
+            setShowOrdersWorklist(false);
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

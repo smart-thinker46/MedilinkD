@@ -1,21 +1,242 @@
-import { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { MODULE_BY_ID } from "../../lib/moduleCatalog";
+import {
+  RecordDetailModal,
+  SelectedRecordData,
+  RecordField,
+  RecordAction,
+} from "./RecordDetailModal";
+import {
+  StatCardDetailModal,
+  SelectedStatData,
+  StatMatchingRow,
+} from "./StatCardDetailModal";
 
 type TableInteractionLayerProps = {
   activeModuleId?: number | null;
 };
 
 /**
- * Adds consistent table affordances to module tables rendered by different
- * screens in Medilink-Desktop. Existing React row handlers and action buttons
- * are left intact.
+ * Enterprise Table and Metric Interaction Layer for Medilink-Desktop.
+ * Enhances all tables and stat cards with click-to-view detail screens,
+ * pagination, keyboard navigation, and metric inspection.
  */
 export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerProps) {
+  const [selectedRecord, setSelectedRecord] = useState<SelectedRecordData | null>(null);
+  const [selectedStat, setSelectedStat] = useState<SelectedStatData | null>(null);
+
+  // Keyboard shortcut (Escape) to close open modals
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (selectedRecord) setSelectedRecord(null);
+        if (selectedStat) setSelectedStat(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedRecord, selectedStat]);
+
   useEffect(() => {
     let activeWrap: HTMLElement | null = null;
     let backdrop: HTMLDivElement | null = null;
     const cleanups: Array<() => void> = [];
     const paginationCleanups: Array<() => void> = [];
     const paginationRefreshers: Array<() => void> = [];
+
+    // Helper to determine status pill styling based on keywords
+    const getBadgeType = (text: string): "success" | "warning" | "danger" | "info" | "neutral" => {
+      const lower = text.toLowerCase();
+      if (lower.includes("active") || lower.includes("done") || lower.includes("completed") || lower.includes("paid") || lower.includes("approved") || lower.includes("discharged") || lower.includes("normal") || lower.includes("verified")) {
+        return "success";
+      }
+      if (lower.includes("pending") || lower.includes("in progress") || lower.includes("waiting") || lower.includes("hold") || lower.includes("triaged") || lower.includes("scheduled")) {
+        return "warning";
+      }
+      if (lower.includes("critical") || lower.includes("urgent") || lower.includes("danger") || lower.includes("failed") || lower.includes("cancelled") || lower.includes("deceased") || lower.includes("overdue") || lower.includes("rejected")) {
+        return "danger";
+      }
+      if (lower.includes("info") || lower.includes("routine") || lower.includes("review") || lower.includes("admitted") || lower.includes("transferred")) {
+        return "info";
+      }
+      return "neutral";
+    };
+
+    // Helper to extract clean record data from a clicked table row
+    const extractRecordFromRow = (row: HTMLTableRowElement, table: HTMLTableElement): SelectedRecordData => {
+      const catalogModule = activeModuleId ? MODULE_BY_ID.get(activeModuleId) : undefined;
+      // Find module header or title
+      const root = row.closest("main, .pv-page, .nursing-view, .desktop-main-scroll") || document.body;
+      const domHeading = root.querySelector("h1, h2, .pv-header-title, .module-title")?.textContent?.trim();
+      const moduleHeading =
+        catalogModule?.name ||
+        (domHeading && !/medilink hmis/i.test(domHeading) ? domHeading : undefined) ||
+        "Patient Management";
+
+      // Find nearest section or card title
+      const sectionHeading =
+        row.closest("section, .pv-card, .data-card, article")?.querySelector("h2, h3, h4, .pv-card-title")?.textContent?.trim() ||
+        table.getAttribute("aria-label") ||
+        `${moduleHeading} Records`;
+
+      // Extract column headers
+      const headers: string[] = [];
+      const thead = table.tHead;
+      if (thead) {
+        const thCells = Array.from(thead.querySelectorAll("th, td"));
+        thCells.forEach((th, i) => {
+          headers.push(th.textContent?.trim() || `Column ${i + 1}`);
+        });
+      }
+
+      const cells = Array.from(row.cells);
+      const fields: RecordField[] = [];
+      let primaryTitle = "";
+      let recordId = "";
+      let statusBadgeText = "";
+      const actions: RecordAction[] = [];
+
+      const ICON_ONLY_LABELS = new Set([
+        "description",
+        "visibility",
+        "edit",
+        "delete",
+        "close",
+        "more_vert",
+        "more_horiz",
+        "menu",
+        "check",
+        "add",
+        "remove",
+        "search",
+        "refresh",
+        "×",
+        "✕",
+        "⛶",
+      ]);
+
+      cells.forEach((cell, idx) => {
+        const headerLabel = headers[idx] || `Field ${idx + 1}`;
+        const headerLower = headerLabel.toLowerCase();
+
+        // Extract action buttons from this cell if any (skip icon-only / ligature noise)
+        const buttons = Array.from(cell.querySelectorAll<HTMLButtonElement>("button, a.btn, [role='button']"));
+        buttons.forEach((btn) => {
+          const rawLabel = (btn.getAttribute("aria-label") || btn.getAttribute("title") || btn.textContent || "").trim();
+          const normalized = rawLabel.toLowerCase();
+          if (!rawLabel || rawLabel.length <= 1 || ICON_ONLY_LABELS.has(normalized)) {
+            return;
+          }
+          if (!actions.some((a) => a.label === rawLabel)) {
+            actions.push({
+              label: rawLabel,
+              onClick: () => {
+                btn.click();
+              },
+              variant: normalized.includes("delete") || normalized.includes("cancel") || normalized.includes("remove")
+                ? "danger"
+                : normalized.includes("edit") || normalized.includes("open") || normalized.includes("view")
+                ? "primary"
+                : "secondary",
+            });
+          }
+        });
+
+        // Cell text content (excluding action button text if action column)
+        let cellText = "";
+        const nonButtonNodes: string[] = [];
+        cell.childNodes.forEach((node) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            nonButtonNodes.push(node.textContent?.trim() || "");
+          } else if (node.nodeType === Node.ELEMENT_NODE) {
+            const el = node as HTMLElement;
+            if (!el.matches("button, a, [role='button']")) {
+              nonButtonNodes.push(el.textContent?.trim() || "");
+            }
+          }
+        });
+        cellText = nonButtonNodes.filter(Boolean).join(" ").trim();
+        if (!cellText && buttons.length === 0) {
+          cellText = cell.textContent?.trim() || "";
+        }
+
+        // Check for pill / badge in cell
+        const badgeEl = cell.querySelector(".status-badge, .badge, .pv-badge, .pill, [class*='badge'], [class*='pill'], [class*='status']");
+        const isBadge = Boolean(badgeEl) || headerLower.includes("status") || headerLower.includes("priority") || headerLower.includes("state");
+
+        if (cellText) {
+          fields.push({
+            label: headerLabel,
+            value: cellText,
+            isBadge,
+            badgeType: isBadge ? getBadgeType(cellText) : undefined,
+          });
+
+          const cleanedIdCandidate = cellText.replace(/^#\s*/, "").trim();
+
+          // Detect ID / MRN / Patient Number
+          if (
+            !recordId &&
+            (headerLower.includes("id") ||
+              headerLower.includes("mrn") ||
+              headerLower.includes("reg") ||
+              headerLower.includes("code") ||
+              headerLower.includes("ref") ||
+              headerLower.includes("number") ||
+              headerLower.includes("#") ||
+              /^(PT|MED|PAT|ENC|INV|LAB|RX)[-_0-9A-Z]+$/i.test(cleanedIdCandidate))
+          ) {
+            recordId = cleanedIdCandidate;
+          }
+
+          // Detect Primary Title (Patient name, item name, doctor, description)
+          if (
+            !primaryTitle &&
+            !headerLower.includes("id") &&
+            !headerLower.includes("mrn") &&
+            !headerLower.includes("code") &&
+            (headerLower.includes("name") ||
+              headerLower.includes("patient") ||
+              headerLower.includes("client") ||
+              headerLower.includes("user") ||
+              headerLower.includes("title") ||
+              headerLower.includes("item") ||
+              headerLower.includes("subject")) &&
+            !/^(PT|MED|PAT)[-_0-9]+$/i.test(cleanedIdCandidate)
+          ) {
+            primaryTitle = cellText;
+          }
+
+          // Detect Status
+          if (!statusBadgeText && isBadge && (headerLower.includes("status") || headerLower.includes("state") || headerLower.includes("condition"))) {
+            statusBadgeText = cellText;
+          }
+        }
+      });
+
+      if (!primaryTitle) {
+        // Prefer a field that looks like a person's name rather than an ID
+        const nameLikeField = fields.find(
+          (f) =>
+            /[a-z]{2,}\s+[a-z]{2,}/i.test(f.value) &&
+            !/^(PT|MED|PAT|ENC)[-_0-9]+$/i.test(f.value.replace(/^#\s*/, "")),
+        );
+        primaryTitle = nameLikeField?.value || fields[0]?.value || `Record #${recordId || "1"}`;
+      }
+
+      return {
+        moduleName: moduleHeading,
+        tableName: sectionHeading,
+        primaryTitle,
+        recordId: recordId || undefined,
+        statusBadge: statusBadgeText
+          ? { text: statusBadgeText, type: getBadgeType(statusBadgeText) }
+          : undefined,
+        fields,
+        actions,
+        rawText: row.textContent?.replace(/\s+/g, " ").trim() || "",
+      };
+    };
 
     const addPagination = (table: HTMLTableElement, wrap: HTMLElement) => {
       if (table.dataset.paginationEnhanced === "true") return;
@@ -111,7 +332,8 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
       if (wrap.closest("button, a, [role='button']")) return;
       if (wrap.closest(".cost-table-wrap")) return;
       if (wrap.closest(".module-dashboard-table-shell, .qa-view, .research-view")) return;
-      if (!wrap.querySelector("table")) return;
+      const table = wrap.querySelector("table");
+      if (!table) return;
 
       wrap.dataset.tableEnhanced = "true";
       wrap.classList.add("global-table-wrap");
@@ -142,8 +364,9 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
       const onRowClick = (event: Event) => {
         const target = event.target as HTMLElement | null;
         if (target?.closest("button, a, input, select, textarea, [role='button']")) return;
-        const row = target?.closest("tbody tr") as HTMLElement | null;
+        const row = target?.closest("tbody tr") as HTMLTableRowElement | null;
         if (!row) return;
+
         wrap
           .querySelectorAll<HTMLElement>("tbody tr.is-global-selected-row")
           .forEach((item) => {
@@ -156,6 +379,10 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
         row.classList.toggle("is-global-selected-row", selected);
         row.setAttribute("aria-selected", String(selected));
         row.dispatchEvent(new CustomEvent("hmis:table-row-selected", { bubbles: true }));
+
+        // Open full information screen for clicked record
+        const recordData = extractRecordFromRow(row, table);
+        setSelectedRecord(recordData);
       };
       wrap.addEventListener("click", onRowClick);
 
@@ -167,6 +394,135 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
         wrap.classList.remove("global-table-wrap", "is-global-expanded");
       });
     };
+
+    // Statistical card inspector listener
+    const onStatCardSelected = (event: Event) => {
+      const customEvt = event as CustomEvent<{
+        label: string;
+        value?: string;
+        subtext?: string;
+        card?: HTMLElement;
+      }>;
+      const label = customEvt.detail?.label || "Metric";
+      const card = customEvt.detail?.card;
+
+      let value = customEvt.detail?.value || "";
+      let subtext = customEvt.detail?.subtext || "";
+
+      if (card && !value) {
+        const valEl = card.querySelector(
+          ".pv-stat-value, .stat-value, [class*='-stat-val'], [class*='value'], strong, h2, h3, h4",
+        );
+        value = valEl?.textContent?.trim() || "";
+      }
+      if (card && !subtext) {
+        const subEl = card.querySelector(
+          ".pv-stat-subtext, .stat-desc, [class*='-stat-sub'], [class*='hint'], small",
+        );
+        subtext = subEl?.textContent?.trim() || "";
+      }
+
+      const catalogModule = activeModuleId ? MODULE_BY_ID.get(activeModuleId) : undefined;
+      const resolvedModuleName =
+        catalogModule?.name ||
+        document.querySelector("h1, .pv-header-title, .module-title")?.textContent?.trim() ||
+        "Module Analytics";
+
+      // Find matching rows in active worklist tables
+      const matchingRows: StatMatchingRow[] = [];
+      const allTableRows: StatMatchingRow[] = [];
+      const tables = Array.from(document.querySelectorAll<HTMLTableElement>("table"));
+      const keywords = label
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, "")
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !["total", "all", "count", "today", "current", "number", "patients", "records"].includes(w));
+
+      const isTotalOrSummaryMetric =
+        keywords.length === 0 ||
+        /\b(total|all|registered|overview|patients|records|visits|orders|invoices|admissions|calls)\b/i.test(label);
+
+      const buildStatRow = (r: HTMLTableRowElement, t: HTMLTableElement): StatMatchingRow => {
+        const c0 = r.cells[0]?.textContent?.trim() || "Record";
+        const c1 = r.cells[1]?.textContent?.trim() || "";
+        const c2 = r.cells[2]?.textContent?.trim() || "";
+        const c3 = r.cells[3]?.textContent?.trim() || "";
+        const statusBadge = r.querySelector(".status-badge, .badge, .pv-badge, .pill, [class*='badge'], [class*='status']")?.textContent?.trim();
+        const titleParts = [c0, c1].filter(Boolean);
+        const subParts = [c2, c3].filter(Boolean);
+        return {
+          title: titleParts.join(" — "),
+          subtitle: subParts.length > 0 ? subParts.join(" · ") : undefined,
+          badge: statusBadge || undefined,
+          onSelect: () => {
+            const rec = extractRecordFromRow(r, t);
+            setSelectedRecord(rec);
+          },
+        };
+      };
+
+      tables.forEach((t) => {
+        const tbody = t.tBodies[0];
+        if (!tbody) return;
+        Array.from(tbody.rows).forEach((r) => {
+          // Skip empty-state rows
+          if (r.cells.length <= 1 && (r.textContent || "").toLowerCase().includes("no ")) return;
+          const rowItem = buildStatRow(r, t);
+          allTableRows.push(rowItem);
+          const rowText = r.textContent?.toLowerCase() || "";
+          const isMatch = keywords.length > 0 && keywords.some((kw) => rowText.includes(kw));
+          if (isMatch) {
+            matchingRows.push(rowItem);
+          }
+        });
+      });
+
+      const finalRows =
+        matchingRows.length > 0
+          ? matchingRows
+          : isTotalOrSummaryMetric
+            ? allTableRows
+            : allTableRows;
+
+      // Filter function to highlight/filter rows in table
+      const filterFn = () => {
+        if (keywords.length === 0) return;
+        tables.forEach((t) => {
+          const tbody = t.tBodies[0];
+          if (!tbody) return;
+          Array.from(tbody.rows).forEach((r) => {
+            const rowText = r.textContent?.toLowerCase() || "";
+            const isMatch = keywords.some((kw) => rowText.includes(kw));
+            r.hidden = !isMatch;
+          });
+        });
+      };
+
+      const resetFilterFn = () => {
+        tables.forEach((t) => {
+          const tbody = t.tBodies[0];
+          if (!tbody) return;
+          Array.from(tbody.rows).forEach((r) => {
+            r.hidden = false;
+          });
+        });
+      };
+
+      setSelectedStat({
+        label,
+        value: value || String(finalRows.length),
+        subtext: subtext || undefined,
+        moduleName: resolvedModuleName,
+        matchingRows: finalRows.slice(0, 25),
+        filterFn: keywords.length > 0 && matchingRows.length > 0 ? filterFn : undefined,
+        resetFilterFn,
+      });
+    };
+
+    window.addEventListener("hmis:stat-card-selected", onStatCardSelected);
+    cleanups.push(() => {
+      window.removeEventListener("hmis:stat-card-selected", onStatCardSelected);
+    });
 
     const scan = () => {
       document.querySelectorAll<HTMLTableElement>("table").forEach((table) => {
@@ -218,6 +574,20 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
     };
   }, [activeModuleId]);
 
-  return null;
+  return (
+    <>
+      {selectedRecord && (
+        <RecordDetailModal
+          record={selectedRecord}
+          onClose={() => setSelectedRecord(null)}
+        />
+      )}
+      {selectedStat && (
+        <StatCardDetailModal
+          stat={selectedStat}
+          onClose={() => setSelectedStat(null)}
+        />
+      )}
+    </>
+  );
 }
-

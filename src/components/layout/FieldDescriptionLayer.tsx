@@ -8,12 +8,12 @@ const DESCRIPTION_RULES: Array<[RegExp, string]> = [
   [/status|state|outcome/i, "Choose the current status or outcome."],
   [/type|category|class|source/i, "Choose the option that best describes this record."],
   [/department|ward|unit|location/i, "Select the responsible department or location."],
-  [/doctor|clinician|provider|prescriber|staff|nurse/i, "Select the responsible staff member."],
-  [/phone|mobile|contact/i, "Enter a reachable contact number."],
+  [/phone|mobile|cell|contact|outbound.*number|caller.*id|telephone/i, "Enter a reachable telephone or contact number."],
+  [/(?:health|care|service)?\s*(?:doctor|clinician|prescriber|nurse|staff|practitioner)\b/i, "Select the responsible staff member."],
   [/email/i, "Enter a valid email address."],
   [/address|county|village|residence/i, "Enter the relevant location details."],
   [/amount|cost|price|salary|revenue|budget|limit|value/i, "Enter the amount in the configured currency."],
-  [/quantity|qty|dose|volume|count|number/i, "Enter the applicable quantity."],
+  [/quantity|qty|dose|volume|count/i, "Enter the applicable quantity."],
   [/priority|severity|risk/i, "Choose the appropriate priority or risk level."],
   [/reason|indication|diagnosis|symptom/i, "Explain the reason or clinical indication."],
   [/note|comment|instruction|detail|description|history|finding|assessment/i, "Add the relevant notes and supporting details."],
@@ -59,9 +59,12 @@ function isFilterOrSearchControl(
 
 function isExcludedLabel(label: HTMLLabelElement) {
   if (label.dataset.descriptionAdded === "true") return true;
+  if (label.closest(".call-center-modal, .cc-form-modal, .no-auto-desc, [data-manual-descriptions]")) {
+    return true;
+  }
   if (
     label.querySelector(
-      "small, .form-helper, .doctor-field-hint, .field-description, [data-field-description]",
+      "small, .form-helper, .doctor-field-hint, .field-description, .cc-field-hint, [data-field-description]",
     )
   )
     return true;

@@ -2,6 +2,8 @@ import { useEffect, useState, useMemo, useRef } from "react";
 const useRouter = () => ({ push: (path: string) => window.dispatchEvent(new CustomEvent("hmis:navigate", { detail: { path } })) });
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
+import { OrderInbox } from "../components/layout/OrderInbox";
+import { Layers } from "lucide-react";
 import { api } from "../lib/api";
 
 type ViewMode = "list" | "bay_board";
@@ -27,6 +29,7 @@ export default function EmergencyView() {
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
 
   // Modals
   const [registerModal, setRegisterModal] = useState(false);
@@ -582,6 +585,13 @@ export default function EmergencyView() {
               🏥 Bay Tracker Board
             </button>
           </div>
+
+          <button
+            onClick={() => setShowOrdersWorklist(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-emerald-600 hover:bg-emerald-700"
+          >
+            <Layers size={14} /> Orders Worklist
+          </button>
 
           <button
             onClick={handleQuickUnknown}
@@ -1550,6 +1560,13 @@ export default function EmergencyView() {
             </form>
           </div>
         </div>
+      )}
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="EMERGENCY"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
       )}
     </>
   );

@@ -1,3 +1,5 @@
+import { OrderInbox } from "../components/layout/OrderInbox";
+import { Layers } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
@@ -13,18 +15,20 @@ import {
   ShieldAlert,
   UserCheck,
   X,
+  FileText,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { ModuleReferenceForms } from "../components/ModuleReferenceForms";
 import "./NursingView.css";
 
-type NursingTab = "assessment" | "vitals" | "care-plan" | "mar" | "handover" | "fluid" | "braden" | "safety";
+type NursingTab = "assessment" | "vitals" | "care-plan" | "mar" | "reconciliation" | "handover" | "fluid" | "braden" | "safety";
 
 const PRIMARY_TABS: Array<{ key: NursingTab; label: string; icon: any }> = [
   { key: "assessment", label: "Assessment", icon: ClipboardCheck },
   { key: "vitals", label: "Vitals & Escalation", icon: AlertTriangle },
   { key: "care-plan", label: "Care Plan", icon: ClipboardList },
   { key: "mar", label: "MAR", icon: Pill },
+  { key: "reconciliation", label: "Med Reconciliation", icon: FileText },
   { key: "safety", label: "Tasks & Safety", icon: ListChecks },
 ];
 
@@ -181,9 +185,21 @@ export default function NursingView() {
   const [task, setTask] = useState(emptyTask);
   const [incident, setIncident] = useState(emptyIncident);
   const [workflowPopup, setWorkflowPopup] = useState<"monitor" | "waiting" | "queue" | "">("");
+  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [waitingRows, setWaitingRows] = useState<any[]>([]);
   const [workflowLoading, setWorkflowLoading] = useState(false);
   const [queuePatientId, setQueuePatientId] = useState("");
+  const [waitingCheckInDate, setWaitingCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
+
+  // Medication Reconciliation State
+  const [reconciliationList, setReconciliationList] = useState<any[]>([]);
+  const [recSource, setRecSource] = useState("ADMISSION");
+  const [recMedName, setRecMedName] = useState("");
+  const [recDose, setRecDose] = useState("");
+  const [recFreq, setRecFreq] = useState("");
+  const [recStatus, setRecStatus] = useState<"CONTINUE" | "DISCONTINUE" | "MODIFY" | "NEW">("CONTINUE");
+  const [recReason, setRecReason] = useState("");
+  const [recMeds, setRecMeds] = useState<Array<{ name: string; dose: string; frequency: string; status: any; reasonForChange?: string }>>([]);
 
   useEffect(() => {
     if (!notice) return;
@@ -348,6 +364,41 @@ export default function NursingView() {
       setNotice("Patient added to the Nursing waiting list.");
     } catch (error: any) {
       setNotice(error?.response?.data?.message || "Patient could not be queued.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const checkInQueuedPatient = async (row: any) => {
+    const tokenNumber = String(row?.tokenNumber || row?.token || "").trim();
+    if (!tokenNumber && !row?.id && !row?.tokenId) {
+      setNotice("This waiting-list entry has no queue token or identifier.");
+      return;
+    }
+    setSaving("check-in");
+    try {
+      const checkingOut = String(row?.status || "").toUpperCase() === "IN_SERVICE";
+      await api.patch("/opd/queue/token/status", {
+        tokenId: row?.tokenId || row?.id,
+        tokenNumber: tokenNumber || undefined,
+        patientId: row?.patientId,
+        status: checkingOut ? "COMPLETED" : "IN_SERVICE",
+        checkInDate: waitingCheckInDate,
+        reason: checkingOut ? "Checked out from Nursing waiting list" : "Checked in from Nursing waiting list",
+      });
+      setWaitingRows((current) =>
+        checkingOut
+          ? current.filter((item) => (item.tokenNumber || item.token) !== tokenNumber && item.id !== row.id)
+          : current.map((item) =>
+              (item.tokenNumber || item.token) === tokenNumber || item.id === row.id
+                ? { ...item, status: "IN_SERVICE" }
+                : item,
+            ),
+      );
+      setNotice(`${row.patientName || row.name || row.patientCode || "Patient"} ${checkingOut ? "checked out from" : "checked in for"} Nursing.`);
+      void fetchActiveVisits();
+    } catch (error: any) {
+      setNotice(error?.response?.data?.message || "Nursing patient check-in failed.");
     } finally {
       setSaving("");
     }
@@ -592,6 +643,57 @@ export default function NursingView() {
     }
   };
 
+  const handleAddRecMed = () => {
+    if (!recMedName.trim() || !recDose.trim()) {
+      setNotice("Medication name and dose are required.");
+      return;
+    }
+    setRecMeds((prev) => [
+      ...prev,
+      {
+        name: recMedName.trim(),
+        dose: recDose.trim(),
+        frequency: recFreq.trim() || "As directed",
+        status: recStatus,
+        reasonForChange: recReason.trim() || undefined,
+      },
+    ]);
+    setRecMedName("");
+    setRecDose("");
+    setRecFreq("");
+    setRecReason("");
+    setNotice("Medication added to reconciliation worklist.");
+  };
+
+  const submitMedReconciliation = async () => {
+    if (!requireVisit()) return;
+    if (recMeds.length === 0) {
+      setNotice("Add at least one medication to the reconciliation worklist.");
+      return;
+    }
+    setSaving("med-rec");
+    try {
+      await api.post("/medication-administration/reconciliation", {
+        patientId: selectedPatientId,
+        encounterId: selectedVisit.id,
+        source: recSource,
+        medications: recMeds,
+      });
+      setNotice("Medication reconciliation recorded successfully.");
+      setRecMeds([]);
+      // Reload history
+      try {
+        const res = await api.get(`/medication-administration/reconciliation/patient/${selectedPatientId}`);
+        setReconciliationList(res.data || []);
+      } catch {}
+      await refreshAll();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Failed to record medication reconciliation.");
+    } finally {
+      setSaving("");
+    }
+  };
+
   const saveHandover = async () => {
     if (!requireVisit()) return;
     if (!handover.incomingNurseName.trim()) return setNotice("Enter the incoming nurse name.");
@@ -722,6 +824,9 @@ export default function NursingView() {
           <p className="pv-subtitle">Assessment, care planning, MAR, handover, fluid balance, and Braden risk monitoring.</p>
         </div>
         <div className="nursing-header-actions">
+          <button type="button" className="nursing-secondary-btn" style={{ background: '#059669', color: 'white', borderColor: '#059669' }} onClick={() => setShowOrdersWorklist(true)}>
+            <Layers size={15} /> Nursing Orders Worklist
+          </button>
           <button type="button" className="nursing-secondary-btn" onClick={refreshAll}>
             <RefreshCw size={15} /> Refresh
           </button>
@@ -766,7 +871,81 @@ export default function NursingView() {
                 )) : <p className="nursing-workflow-note">No active patients were returned.</p>}</div>
               ) : null}
               {workflowPopup === "waiting" ? (
-                <div className="nursing-workflow-list">{workflowLoading ? <p className="nursing-workflow-note">Loading waiting list...</p> : waitingRows.length ? waitingRows.map((row, index) => <div key={row.id || row.tokenId || row.tokenNumber || index}><strong>{row.patientName || row.name || row.patientCode || row.patientId || "Patient"}</strong><span>{row.tokenNumber || "-"} · {row.status || "WAITING"}</span></div>) : <p className="nursing-workflow-note">No patients are waiting for Nursing.</p>}</div>
+                <div className="nursing-workflow-list">
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", padding: "8px 12px", background: "#f1f5f9", borderRadius: "4px" }}>
+                    <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "#334155" }}>Check-in date:</span>
+                    <input
+                      type="date"
+                      value={waitingCheckInDate}
+                      onChange={(e) => setWaitingCheckInDate(e.target.value)}
+                      style={{ padding: "4px 8px", fontSize: "0.8rem", border: "1px solid #cbd5e1", borderRadius: "4px", background: "#ffffff" }}
+                    />
+                    <button
+                      type="button"
+                      className="nursing-secondary-btn"
+                      style={{ marginLeft: "auto", padding: "4px 10px", fontSize: "0.75rem" }}
+                      onClick={() => {
+                        setWorkflowLoading(true);
+                        api.get("/queue/board", { params: { departmentId: "NURSING" } })
+                          .then((res) => setWaitingRows(rowsFromResponse(res.data)))
+                          .catch(() => setWaitingRows([]))
+                          .finally(() => setWorkflowLoading(false));
+                      }}
+                    >
+                      <RefreshCw size={12} /> Refresh
+                    </button>
+                  </div>
+                  {workflowLoading ? (
+                    <p className="nursing-workflow-note">Loading waiting list...</p>
+                  ) : waitingRows.length ? (
+                    waitingRows.map((row, index) => (
+                      <div
+                        key={row.id || row.tokenId || row.tokenNumber || index}
+                        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", borderBottom: "1px solid #e2e8f0", gap: "12px" }}
+                      >
+                        <button
+                          type="button"
+                          style={{ background: "none", border: "none", textAlign: "left", cursor: "pointer", flex: 1 }}
+                          onClick={() => {
+                            const visit = activeVisits.find((v) => (v?.patientId || v?.patient?.id) === row.patientId);
+                            if (visit) setSelectedVisit(visit);
+                            setWorkflowPopup("");
+                          }}
+                        >
+                          <strong>{row.patientName || row.name || row.patientCode || row.patientId || "Patient"}</strong>
+                          <span style={{ display: "block", fontSize: "0.75rem", color: "#64748b", marginTop: "2px" }}>
+                            Token: {row.tokenNumber || row.token || "-"} · Priority: {row.priority || "NORMAL"} · Status: {row.status || "WAITING"}
+                            {row.issuedAt ? ` · Queued: ${new Date(row.issuedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="nursing-action-btn"
+                          style={{
+                            padding: "6px 12px",
+                            fontSize: "0.75rem",
+                            background: String(row.status || "").toUpperCase() === "IN_SERVICE" ? "#475569" : "#059669",
+                            color: "#ffffff",
+                            border: "none",
+                            borderRadius: "4px",
+                            cursor: "pointer",
+                            whiteSpace: "nowrap",
+                          }}
+                          disabled={saving === "check-in"}
+                          onClick={() => void checkInQueuedPatient(row)}
+                        >
+                          {saving === "check-in"
+                            ? "Updating..."
+                            : String(row.status || "").toUpperCase() === "IN_SERVICE"
+                            ? "Check Out"
+                            : "Check In"}
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="nursing-workflow-note">No patients are waiting for Nursing.</p>
+                  )}
+                </div>
               ) : null}
               {workflowPopup === "queue" ? (
                 <form className="module-form-content nursing-workflow-form" onSubmit={queueSelectedPatient}>
@@ -1111,11 +1290,88 @@ export default function NursingView() {
                     <div style={{ fontSize: "12px", fontWeight: "bold", marginBottom: "6px" }}>Recent VIP Cannula Inspections:</div>
                     <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                       {vipScores.slice(0, 3).map((v, i) => (
-                        <div key={i} style={{ fontSize: "11px", padding: "6px 8px", background: "#f8fafc", borderRadius: "4px", border: "1px solid #e2e8f0" }}>
+                        <div key={i} style={{ fontSize: "11px", padding: "6px 8px", background: "#f8fafc", borderRadius: "0px", border: "1px solid #e2e8f0" }}>
                           <strong>VIP Score: {v.vipScore}/5</strong> ({v.siteStatus}) at {v.cannulaLocation} | Action: {v.actionTaken} | Inspected: {formatDateTime(v.recordedAt)}
                         </div>
                       ))}
                     </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {activeTab === "reconciliation" ? (
+              <div className="nursing-clinical-card" style={{ borderRadius: "0px" }}>
+                <h3 className="form-title"><FileText size={18} /> Medication Reconciliation</h3>
+                <p style={{ fontSize: "12px", color: "var(--pv-text-muted, #64748b)", margin: "0 0 12px 0" }}>
+                  Compare patient-reported home regimens, prior admissions, and newly prescribed orders to prevent discrepancies, omissions, or duplicate therapy.
+                </p>
+
+                <div className="nursing-form-grid">
+                  <label>
+                    <span>Reconciliation Stage</span>
+                    <select value={recSource} onChange={(e) => setRecSource(e.target.value)} style={{ borderRadius: "0px" }}>
+                      <option value="ADMISSION">Admission (Home vs Inpatient)</option>
+                      <option value="TRANSFER">Transfer (Inter-ward / Step-down)</option>
+                      <option value="DISCHARGE">Discharge (Inpatient vs Discharge Rx)</option>
+                      <option value="CLINICAL_REVIEW">Clinical Review / Outpatient</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Medication Name</span>
+                    <input value={recMedName} onChange={(e) => setRecMedName(e.target.value)} placeholder="e.g. Lisinopril" style={{ borderRadius: "0px" }} />
+                  </label>
+                  <label>
+                    <span>Dose</span>
+                    <input value={recDose} onChange={(e) => setRecDose(e.target.value)} placeholder="e.g. 10mg" style={{ borderRadius: "0px" }} />
+                  </label>
+                  <label>
+                    <span>Frequency</span>
+                    <input value={recFreq} onChange={(e) => setRecFreq(e.target.value)} placeholder="e.g. Once daily" style={{ borderRadius: "0px" }} />
+                  </label>
+                  <label>
+                    <span>Reconciliation Decision</span>
+                    <select value={recStatus} onChange={(e: any) => setRecStatus(e.target.value)} style={{ borderRadius: "0px" }}>
+                      <option value="CONTINUE">Continue unchanged</option>
+                      <option value="MODIFY">Modify dose / route / frequency</option>
+                      <option value="DISCONTINUE">Discontinue (Not indicated / contraindicated)</option>
+                      <option value="NEW">New in-hospital initiation</option>
+                    </select>
+                  </label>
+                  <label className="wide">
+                    <span>Clinical Justification / Reason for change</span>
+                    <input value={recReason} onChange={(e) => setRecReason(e.target.value)} placeholder="e.g. Elevated creatinine, hold ACE inhibitor" style={{ borderRadius: "0px" }} />
+                  </label>
+                </div>
+
+                <div className="nursing-card-actions" style={{ marginTop: "10px", display: "flex", gap: "8px" }}>
+                  <button type="button" onClick={handleAddRecMed} style={{ padding: "6px 12px", background: "#2563eb", color: "#fff", border: "none", borderRadius: "0px", cursor: "pointer", fontSize: "12px", fontWeight: 600 }}>
+                    Add Medication to List
+                  </button>
+                  <button type="button" onClick={submitMedReconciliation} disabled={saving === "med-rec" || recMeds.length === 0} style={{ padding: "6px 12px", background: "#059669", color: "#fff", border: "none", borderRadius: "0px", cursor: "pointer", fontSize: "12px", fontWeight: 600 }}>
+                    {saving === "med-rec" ? "Saving..." : "Save Reconciliation"}
+                  </button>
+                </div>
+
+                {recMeds.length > 0 ? (
+                  <div style={{ marginTop: "16px", border: "1px solid #cbd5e1", borderRadius: "0px" }}>
+                    <div style={{ background: "#f1f5f9", padding: "8px 12px", fontWeight: 700, fontSize: "12px" }}>
+                      Pending Reconciliation Items ({recMeds.length})
+                    </div>
+                    {recMeds.map((m, idx) => (
+                      <div key={idx} style={{ padding: "8px 12px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
+                        <div>
+                          <strong>{m.name}</strong> - {m.dose} ({m.frequency})
+                          <span style={{ marginLeft: "8px", padding: "2px 6px", background: m.status === "CONTINUE" ? "#dcfce7" : m.status === "DISCONTINUE" ? "#fee2e2" : "#fef3c7", color: "#0f172a", borderRadius: "0px", fontSize: "10px", fontWeight: 700 }}>
+                            {m.status}
+                          </span>
+                          {m.reasonForChange ? <div style={{ fontSize: "11px", color: "#64748b" }}>Reason: {m.reasonForChange}</div> : null}
+                        </div>
+                        <button type="button" onClick={() => setRecMeds((p) => p.filter((_, i) => i !== idx))} style={{ color: "#ef4444", background: "none", border: "none", cursor: "pointer" }}>
+                          Remove
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 ) : null}
               </div>
@@ -1216,6 +1472,13 @@ export default function NursingView() {
           </div>
         </section>
       </div>
+
+      {showOrdersWorklist && (
+        <OrderInbox
+          destinationModule="NURSING"
+          onClose={() => setShowOrdersWorklist(false)}
+        />
+      )}
     </div>
   );
 }

@@ -532,6 +532,25 @@ export default function InsuranceView() {
                       {["DRAFT", "PENDING"].includes(String(claim.status)) ? (
                         <button type="button" onClick={() => submitExistingClaim(claim)}>Submit</button>
                       ) : null}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await api.get(`/insurance/claim/${claim.id}/scrub`);
+                            const data = res.data;
+                            if (data.clean) {
+                              showToast(`Claim is clean! Scrub score: ${data.score}%`, "success");
+                            } else {
+                              const issueMsgs = (data.issues || []).map((i: any) => `• [${i.severity}] ${i.message}`).join("\n");
+                              window.alert(`Scrub Score: ${data.score}%\n\nIssues found:\n${issueMsgs}`);
+                            }
+                          } catch (err: any) {
+                            showToast(String(err?.response?.data?.message || err?.message || "Claim scrub failed"), "error");
+                          }
+                        }}
+                      >
+                        Scrub
+                      </button>
                       <button type="button" onClick={() => openPreauthModal(claim)}>Pre-Auth</button>
                       {["UNDER_REVIEW", "SUBMITTED"].includes(String(claim.status)) ? (
                         <>

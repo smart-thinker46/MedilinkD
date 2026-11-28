@@ -21,7 +21,8 @@
         background: linear-gradient(135deg, #060f1e 0%, #0a2342 50%, #0d3060 100%);
         color: #fff;
         font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        transition: opacity 0.5s ease, visibility 0.5s ease;
+        transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        will-change: opacity, visibility;
       }
       #preload-splash.hidden {
         opacity: 0;
@@ -32,7 +33,7 @@
         width: 100px;
         height: 100px;
         background: url('/MedilinkAppIcon.png') no-repeat center / contain;
-        animation: ps-pulse 2s ease-in-out infinite alternate;
+        animation: ps-pulse 1.2s ease-in-out infinite alternate;
         margin-bottom: 20px;
         filter: drop-shadow(0 0 24px rgba(0, 140, 255, 0.6));
       }
@@ -55,7 +56,7 @@
         border: 3px solid rgba(255, 255, 255, 0.15);
         border-top-color: #3b9eff;
         border-radius: 50%;
-        animation: ps-spin 0.9s linear infinite;
+        animation: ps-spin 0.65s linear infinite;
         margin-bottom: 20px;
       }
       #preload-splash .ps-status {
