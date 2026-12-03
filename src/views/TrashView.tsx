@@ -4,7 +4,7 @@ import { useAppStore } from "../store/appStore";
 import { AlertTriangle, ArrowLeft, Calendar, CheckCircle2, Clock3, FileText, Filter, History, Layers, RefreshCw, RotateCcw, Search, ShieldCheck, Trash2, User, X } from "lucide-react";
 import { navigateToPath } from "../lib/navigation";
 
-const meta: Record<TrashItem["itemType"], { label: string; icon: typeof User; tone: string }> = { patient: { label: "Patient", icon: User, tone: "patient" }, appointment: { label: "Appointment", icon: Calendar, tone: "appointment" }, document: { label: "Document", icon: FileText, tone: "document" }, order: { label: "Clinical order", icon: Layers, tone: "order" }, invoice: { label: "Invoice", icon: FileText, tone: "invoice" }, other: { label: "Record", icon: Layers, tone: "other" } };
+const meta: Record<TrashItem["itemType"], { label: string; icon: typeof User; tone: string }> = { patient: { label: "Patient", icon: User, tone: "patient" }, appointment: { label: "Appointment", icon: Calendar, tone: "appointment" }, document: { label: "Document", icon: FileText, tone: "document" }, order: { label: "Clinical order", icon: Layers, tone: "order" }, invoice: { label: "Invoice", icon: FileText, tone: "invoice" }, user: { label: "User", icon: User, tone: "user" }, record: { label: "Clinical record", icon: FileText, tone: "record" }, other: { label: "Record", icon: Layers, tone: "other" } };
 const date = (value: string) => new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export function TrashView() {

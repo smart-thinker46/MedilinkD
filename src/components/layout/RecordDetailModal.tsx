@@ -412,11 +412,11 @@ export function RecordDetailModal({ record, onClose }: RecordDetailModalProps) {
     gender: pGender,
     phone: pPhone,
     bloodGroup: pBlood,
-    photoUrl: detailedPatient?.photoUrl || storePatient?.photoUrl || undefined,
+    photoUrl: detailedPatient?.photoUrl || (storePatient as any)?.photoUrl || undefined,
     currentEncounterId: activeEncounter?.id || detailedPatient?.currentEncounterId || undefined,
     currentLocation: latestMovement?.destination || detailedPatient?.currentLocation || record.moduleName,
     allergies: rawAllergies || undefined,
-    fallRisk: Boolean(detailedPatient?.fallRisk || storePatient?.fallRisk),
+    fallRisk: Boolean(detailedPatient?.fallRisk || (storePatient as any)?.fallRisk),
     insuranceStatus: pInsurance === "Not recorded"
       ? undefined
       : pInsurance.toLowerCase().includes("cash") || pInsurance.toLowerCase().includes("self")
@@ -440,7 +440,7 @@ export function RecordDetailModal({ record, onClose }: RecordDetailModalProps) {
     setShowCheckInModal(true);
   };
 
-  const confirmCheckIn = async (selectedDate: string) => {
+  const confirmCheckIn = async (_selectedDate: string) => {
     if (!pId) return;
     try {
       setLoadingPatient(true);

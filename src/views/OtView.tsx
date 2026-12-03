@@ -240,6 +240,64 @@ export default function OtView() {
     recommendation: "",
   });
   const [completionForm, setCompletionForm] = useState({ notes: "", complications: "", surgeonId: "" });
+  const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+  const [consentStatus, setConsentStatus] = useState<any>(null);
+  const [actualProcForm, setActualProcForm] = useState({
+    actualProcedure: "",
+    changeReason: "",
+    findings: "",
+    outcome: "COMPLETED",
+    authorizingClinician: "",
+  });
+  const [opReportForm, setOpReportForm] = useState({
+    action: "DRAFT",
+    narrative: "",
+    postOpDiagnosis: "",
+    complications: "",
+    followUpPlan: "",
+    procedureSummary: "",
+    amendReason: "",
+  });
+  const [chargeForm, setChargeForm] = useState({
+    serviceCode: "SURGERY_PROCEDURE",
+    serviceName: "",
+    chargeType: "SURGERY",
+    amount: "",
+    quantity: "1",
+    description: "",
+  });
+  const [consumeForm, setConsumeForm] = useState({
+    inventoryItemId: "",
+    itemName: "",
+    quantityUsed: "1",
+    lotNumber: "",
+    expiryDate: "",
+    notes: "",
+  });
+  const [theatres, setTheatres] = useState<any[]>([]);
+  const [theatreConfigForm, setTheatreConfigForm] = useState({
+    name: "Theatre 1",
+    theatreType: "GENERAL",
+    capacity: "1",
+    turnoverMinutes: "30",
+    operatingDayMinutes: "480",
+    recoveryCapacity: "4",
+    isLaminarFlow: false,
+  });
+  const [movementForm, setMovementForm] = useState({
+    fromLocation: "THEATRE-1",
+    toLocation: "PACU-RECOVERY",
+    movementType: "THEATRE_TRANSFER",
+    reason: "Post-operative recovery transfer",
+    notes: "",
+  });
+  const [rescheduleForm, setRescheduleForm] = useState({
+    scheduledDate: todayValue(),
+    scheduledTime: nowTime(),
+    otRoom: "Theatre 1",
+    estimatedDurationMinutes: "90",
+    reason: "",
+  });
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -249,7 +307,7 @@ export default function OtView() {
   const load = async () => {
     setLoading(true);
     try {
-      const [dashboardResult, bookingResult, patientResult, staffResult] = await Promise.allSettled([
+      const [dashboardResult, bookingResult, patientResult, staffResult, invResult, theatresResult] = await Promise.allSettled([
         api.get("/ot/dashboard"),
         api.get("/ot/bookings", { params: { limit: 2000 } }),
         api.get("/patients").catch((error) => {
@@ -257,12 +315,16 @@ export default function OtView() {
           throw error;
         }),
         api.get("/staff"),
+        api.get("/procurement/items").catch(() => ({ data: [] })),
+        api.get("/ot/theatres").catch(() => ({ data: [] })),
       ]);
       const nextBookings = bookingResult.status === "fulfilled" ? unwrapRows(bookingResult.value.data) : [];
       setDashboard(dashboardResult.status === "fulfilled" ? dashboardResult.value.data || {} : {});
       setBookings(nextBookings);
       setPatients(patientResult.status === "fulfilled" ? unwrapRows(patientResult.value.data) : []);
       setStaff(staffResult.status === "fulfilled" ? unwrapRows(staffResult.value.data) : []);
+      setInventoryItems(invResult.status === "fulfilled" ? unwrapRows((invResult.value as any).data) : []);
+      setTheatres(theatresResult.status === "fulfilled" ? unwrapRows((theatresResult.value as any).data) : []);
       setSelectedId((current) => nextBookings.some((row: any) => row.id === current) ? current : (nextBookings[0]?.id || ""));
       const failed = [dashboardResult, bookingResult, patientResult, staffResult].filter((result) => result.status === "rejected");
       if (failed.length) {
@@ -327,11 +389,15 @@ export default function OtView() {
   useEffect(() => {
     if (!selectedId) {
       setTimeline([]);
+      setConsentStatus(null);
       return;
     }
     api.get(`/ot/booking/${selectedId}/timeline`)
       .then((res: any) => setTimeline(Array.isArray(res.data?.timeline) ? res.data.timeline : []))
       .catch(() => setTimeline([]));
+    api.get(`/ot/booking/${selectedId}/consent-status`)
+      .then((res: any) => setConsentStatus(res.data || null))
+      .catch(() => setConsentStatus(null));
   }, [selectedId]);
 
   const filtered = useMemo(() => {
@@ -553,6 +619,130 @@ export default function OtView() {
       .finally(() => setSaving(""));
   };
 
+  const saveActualProcedure = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("actualproc");
+    api.post("/ot/actual-procedure", { bookingId: selectedId, ...actualProcForm })
+      .then(() => {
+        setToast("Actual procedure recorded alongside planned procedure.");
+        setModal("");
+        return load();
+      })
+      .catch((error: any) => setToast(error?.response?.data?.message || "Failed to record actual procedure."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveOpReport = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("opreport");
+    api.post("/ot/operative-report", { bookingId: selectedId, ...opReportForm })
+      .then((res: any) => {
+        setToast(`Operative report ${res?.data?.reportStatus || opReportForm.action} saved.`);
+        setModal("");
+        return load();
+      })
+      .catch((error: any) => setToast(error?.response?.data?.message || "Operative report action failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveChargeCapture = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("charge");
+    api.post("/ot/charge-capture", {
+      bookingId: selectedId,
+      ...chargeForm,
+      amount: Number(chargeForm.amount),
+      quantity: Number(chargeForm.quantity),
+    })
+      .then((res: any) => {
+        setToast(res?.data?.skipped ? res.data.reason : "Surgical charge captured to patient billing account.");
+        setModal("");
+        return load();
+      })
+      .catch((error: any) => setToast(error?.response?.data?.message || "Charge capture failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const theatreOptions = useMemo(() => {
+    const names = theatres.map((t) => String(t?.name || "").trim()).filter(Boolean);
+    return names.length ? names : ["Theatre 1", "Theatre 2", "Emergency Theatre", "Minor Theatre"];
+  }, [theatres]);
+
+  const saveInventoryConsume = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("consume");
+    api.post("/ot/inventory-consume", {
+      bookingId: selectedId,
+      ...consumeForm,
+      quantityUsed: Number(consumeForm.quantityUsed),
+      idempotencyKey: `ot-ui-${selectedId}-${consumeForm.inventoryItemId || consumeForm.itemName}-${Date.now()}`,
+    })
+      .then((res: any) => {
+        setToast(res?.data?.lowStockTriggered ? "Supply deducted. Low-stock alert triggered for theatre replenishment!" : "Surgical supply usage logged and stock deducted from inventory.");
+        setModal("");
+        return load();
+      })
+      .catch((error: any) => setToast(error?.response?.data?.message || "Supply consumption failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveTheatreConfig = (event: FormEvent) => {
+    event.preventDefault();
+    setSaving("theatres");
+    api.post("/ot/theatres", {
+      ...theatreConfigForm,
+      capacity: Number(theatreConfigForm.capacity),
+      turnoverMinutes: Number(theatreConfigForm.turnoverMinutes),
+      operatingDayMinutes: Number(theatreConfigForm.operatingDayMinutes),
+      recoveryCapacity: Number(theatreConfigForm.recoveryCapacity),
+    })
+      .then(() => {
+        setToast("Theatre capacity and turnover configuration saved.");
+        setModal("");
+        return load();
+      })
+      .catch((error: any) => setToast(error?.response?.data?.message || "Theatre configuration failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveMovementRequest = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("movement");
+    api.post("/ot/movement-request", { bookingId: selectedId, ...movementForm })
+      .then(() => {
+        setToast("Patient transfer requested through Patient Movement Engine.");
+        setModal("");
+        return load();
+      })
+      .catch((error: any) => setToast(error?.response?.data?.message || "Movement request failed."))
+      .finally(() => setSaving(""));
+  };
+
+  const saveReschedule = (event: FormEvent) => {
+    event.preventDefault();
+    if (!requireSelected()) return;
+    setSaving("reschedule");
+    const scheduledDate = `${rescheduleForm.scheduledDate}T${rescheduleForm.scheduledTime || "08:00"}:00`;
+    api.patch(`/ot/booking/${selectedId}/reschedule`, {
+      scheduledDate,
+      otRoom: rescheduleForm.otRoom,
+      estimatedDurationMinutes: Number(rescheduleForm.estimatedDurationMinutes),
+      reason: rescheduleForm.reason,
+    })
+      .then(() => {
+        setToast("Surgical case rescheduled with audit trail preserved.");
+        setModal("");
+        return load();
+      })
+      .catch((error: any) => setToast(error?.response?.data?.message || "Reschedule failed."))
+      .finally(() => setSaving(""));
+  };
+
   const updateStatus = (nextStatus: string) => {
     if (!requireSelected()) return;
     setSaving(nextStatus);
@@ -566,10 +756,48 @@ export default function OtView() {
   };
 
   const openModal = (name: string) => {
-    if (name !== "booking" && !requireSelected()) return;
+    if (!["booking", "theatres"].includes(name) && !requireSelected()) return;
     if (name === "checklist") setChecklistForm({ phase: "SIGN_IN", notes: "" });
     if (name === "team") setTeamForm({ staffId: "", role: "SURGEON" });
     if (name === "complete") setCompletionForm({ notes: "", complications: "", surgeonId: selected?.surgeonId || "" });
+    if (name === "actualproc") setActualProcForm({
+      actualProcedure: selected?.actualProcedure?.actualProcedure || selected?.procedure || "",
+      changeReason: selected?.actualProcedure?.changeReason || "",
+      findings: selected?.actualProcedure?.findings || "",
+      outcome: selected?.actualProcedure?.outcome || "COMPLETED",
+      authorizingClinician: selected?.surgeonId || "",
+    });
+    if (name === "opreport") setOpReportForm({
+      action: selected?.operativeReport?.reportStatus === "SIGNED" ? "AMEND" : selected?.operativeReport?.reportStatus === "DRAFT" ? "SIGN" : "DRAFT",
+      narrative: selected?.operativeReport?.narrative || "",
+      postOpDiagnosis: selected?.operativeReport?.postOpDiagnosis || "",
+      complications: selected?.operativeReport?.complications || "",
+      followUpPlan: selected?.operativeReport?.followUpPlan || "",
+      procedureSummary: selected?.operativeReport?.procedureSummary || selected?.procedure || "",
+      amendReason: "",
+    });
+    if (name === "charge") setChargeForm({
+      serviceCode: `SURGERY_${String(selected?.procedure || "PROC").replace(/\s+/g, "_").toUpperCase()}`,
+      serviceName: selected?.actualProcedure?.actualProcedure || selected?.procedure || "Surgical Procedure",
+      chargeType: "SURGERY",
+      amount: "",
+      quantity: "1",
+      description: `Theatre charge: ${selected?.actualProcedure?.actualProcedure || selected?.procedure || ""}`,
+    });
+    if (name === "movement") setMovementForm({
+      fromLocation: selected?.otRoom || "THEATRE-1",
+      toLocation: "PACU-RECOVERY",
+      movementType: "THEATRE_TRANSFER",
+      reason: `Post-operative transfer for ${selected?.procedure || "case"}`,
+      notes: "",
+    });
+    if (name === "reschedule") setRescheduleForm({
+      scheduledDate: todayValue(),
+      scheduledTime: nowTime(),
+      otRoom: selected?.otRoom || "Theatre 1",
+      estimatedDurationMinutes: String(selected?.estimatedDurationMinutes || 90),
+      reason: "",
+    });
     setModal(name);
   };
 
@@ -586,6 +814,13 @@ export default function OtView() {
     complication: "Complication Report",
     workflow: "OT Workflow Event",
     complete: "Complete Surgical Case",
+    actualproc: "Actual Procedure Performed",
+    opreport: "Operative Report & Amendment",
+    charge: "Capture Theatre Charge",
+    consume: "Consume Surgical Supplies",
+    movement: "Request Patient Transfer",
+    reschedule: "Reschedule Surgical Case",
+    theatres: "Configure Theatre Rooms & Rules",
   };
 
   return (
@@ -604,6 +839,7 @@ export default function OtView() {
           >
             <Layers size={15} /> Theatre Orders Worklist
           </button>
+          <button className="ot-btn is-neutral" style={{ borderRadius: "0px" }} type="button" onClick={() => openModal("theatres")}><Gauge size={15} /> Theatre Config</button>
           <button className="ot-btn is-neutral" type="button" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
           <button className="ot-btn is-primary" type="button" onClick={() => openModal("booking")}><Plus size={15} /> Book Surgery</button>
           <button className="ot-btn is-danger" type="button" onClick={() => {
@@ -688,11 +924,20 @@ export default function OtView() {
             <button type="button" onClick={() => openModal("workflow")}><ClipboardList size={16} /> Specimen / Handover</button>
             <button type="button" onClick={() => updateStatus("IN_PROGRESS")}><Scissors size={16} /> Start Case</button>
             <button type="button" onClick={() => openModal("complete")}><FileSignature size={16} /> Complete Case</button>
+            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("actualproc")}><Scissors size={16} /> Actual Procedure</button>
+            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("opreport")}><FileSignature size={16} /> Operative Report</button>
+            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("consume")}><PackageCheck size={16} /> Consume Supplies</button>
+            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("charge")}><ClipboardList size={16} /> Capture Charge</button>
+            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("movement")}><Activity size={16} /> Patient Transfer</button>
+            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("reschedule")}><CalendarClock size={16} /> Reschedule Case</button>
           </div>
           <div className="ot-safety-strip">
             <div><span>WHO phase</span><strong>{selected?.checklist?.phase?.replace("_", " ") || "Not started"}</strong></div>
             <div><span>Latest count</span><strong className={selected?.countRecord?.status === "STOP" ? "danger" : ""}>{selected?.countRecord?.status || "No count"}</strong></div>
             <div><span>Implant trace</span><strong>{selected?.implantRecord?.udi || selected?.implantRecord?.lotNumber || "None"}</strong></div>
+            <div><span>Consent</span><strong className={consentStatus && !consentStatus.verified ? "danger" : ""}>{consentStatus?.status || "Unverified"}</strong></div>
+            <div><span>Actual Proc</span><strong>{selected?.actualProcedure?.actualProcedure || (selected ? "As Planned" : "None")}</strong></div>
+            <div><span>Op Report</span><strong>{selected?.operativeReport?.reportStatus || "None"}</strong></div>
           </div>
           <div className="ot-analytics-card">
             <h3><Gauge size={16} /> Theatre Utilisation</h3>
@@ -722,7 +967,7 @@ export default function OtView() {
               <form className="module-form-body ot-form-grid" onSubmit={saveBooking}>
                 <label className="module-form-field"><span>Patient</span><select className="module-form-input" required value={bookingForm.patientId} onChange={(e) => setBookingForm({ ...bookingForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((row) => <option key={row.id} value={row.id}>{patientName(row)} {row.patientCode ? `(${row.patientCode})` : ""}</option>)}</select></label>
                 <label className="module-form-field"><span>Procedure</span><input className="module-form-input" required value={bookingForm.procedure} onChange={(e) => setBookingForm({ ...bookingForm, procedure: e.target.value })} placeholder="Laparotomy, CS, ORIF..." /></label>
-                <label className="module-form-field"><span>Theatre</span><select className="module-form-input" value={bookingForm.otRoom} onChange={(e) => setBookingForm({ ...bookingForm, otRoom: e.target.value })}><option>Theatre 1</option><option>Theatre 2</option><option>Emergency Theatre</option><option>Minor Theatre</option></select></label>
+                <label className="module-form-field"><span>Theatre</span><select className="module-form-input" value={bookingForm.otRoom} onChange={(e) => setBookingForm({ ...bookingForm, otRoom: e.target.value })}>{theatreOptions.map((room) => <option key={room}>{room}</option>)}</select></label>
                 <label className="module-form-field"><span>Priority</span><select className="module-form-input" value={bookingForm.priority} onChange={(e) => setBookingForm({ ...bookingForm, priority: e.target.value })}><option>ELECTIVE</option><option>URGENT</option><option>EMERGENCY</option></select></label>
                 <label className="module-form-field"><span>Date</span><input className="module-form-input" type="date" value={bookingForm.scheduledDate} onChange={(e) => setBookingForm({ ...bookingForm, scheduledDate: e.target.value })} /></label>
                 <label className="module-form-field"><span>Start time</span><input className="module-form-input" type="time" value={bookingForm.scheduledTime} onChange={(e) => setBookingForm({ ...bookingForm, scheduledTime: e.target.value })} /></label>
@@ -903,6 +1148,98 @@ export default function OtView() {
                 <label className="module-form-field is-wide"><span>Operative note</span><textarea className="module-form-input" required value={completionForm.notes} onChange={(e) => setCompletionForm({ ...completionForm, notes: e.target.value })} /></label>
                 <label className="module-form-field is-wide"><span>Complications</span><textarea className="module-form-input" value={completionForm.complications} onChange={(e) => setCompletionForm({ ...completionForm, complications: e.target.value })} /></label>
                 <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><FileSignature size={16} /> Complete Case</button></div>
+              </form>
+            ) : null}
+
+            {modal === "actualproc" ? (
+              <form className="module-form-body ot-form-grid" onSubmit={saveActualProcedure} style={{ borderRadius: "0px" }}>
+                <div className="module-form-alert is-warning" style={{ borderRadius: "0px" }}>
+                  Planned procedure: <strong>{selected?.procedure || "-"}</strong>. If the actual procedure differs, a documented change reason is required. Both planned and actual records are preserved.
+                </div>
+                <label className="module-form-field"><span>Actual procedure performed</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={actualProcForm.actualProcedure} onChange={(e) => setActualProcForm({ ...actualProcForm, actualProcedure: e.target.value })} /></label>
+                <label className="module-form-field"><span>Outcome</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={actualProcForm.outcome} onChange={(e) => setActualProcForm({ ...actualProcForm, outcome: e.target.value })}><option>COMPLETED</option><option>PARTIALLY_COMPLETED</option><option>CHANGED</option><option>ABORTED</option></select></label>
+                <label className="module-form-field"><span>Authorizing clinician</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={actualProcForm.authorizingClinician} onChange={(e) => setActualProcForm({ ...actualProcForm, authorizingClinician: e.target.value })}><option value="">Current clinician</option>{surgeons.map((row) => <option key={row.id} value={row.id}>{staffName(row)}</option>)}</select></label>
+                <label className="module-form-field is-wide"><span>Reason for change (required if altered)</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required={Boolean(selected && actualProcForm.actualProcedure.trim().toLowerCase() !== String(selected.procedure || "").trim().toLowerCase())} value={actualProcForm.changeReason} onChange={(e) => setActualProcForm({ ...actualProcForm, changeReason: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Intra-operative findings</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={actualProcForm.findings} onChange={(e) => setActualProcForm({ ...actualProcForm, findings: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><Scissors size={16} /> Record Actual Procedure</button></div>
+              </form>
+            ) : null}
+
+            {modal === "opreport" ? (
+              <form className="module-form-body ot-form-grid" onSubmit={saveOpReport} style={{ borderRadius: "0px" }}>
+                <div className="module-form-alert is-warning" style={{ borderRadius: "0px" }}>
+                  Current status: <strong>{selected?.operativeReport?.reportStatus || "NO REPORT"}</strong>. Signed reports are immutable; use AMEND to create an audited addendum.
+                </div>
+                <label className="module-form-field"><span>Action</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.action} onChange={(e) => setOpReportForm({ ...opReportForm, action: e.target.value })}><option value="DRAFT">Save Draft</option><option value="SIGN">Finalize &amp; Sign Report</option><option value="AMEND">Amend Signed Report</option></select></label>
+                <label className="module-form-field"><span>Post-op diagnosis</span><input className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.postOpDiagnosis} onChange={(e) => setOpReportForm({ ...opReportForm, postOpDiagnosis: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Operative narrative</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required={opReportForm.action === "DRAFT"} value={opReportForm.narrative} onChange={(e) => setOpReportForm({ ...opReportForm, narrative: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Complications</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.complications} onChange={(e) => setOpReportForm({ ...opReportForm, complications: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Follow-up plan</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.followUpPlan} onChange={(e) => setOpReportForm({ ...opReportForm, followUpPlan: e.target.value })} /></label>
+                {opReportForm.action === "AMEND" ? (
+                  <label className="module-form-field is-wide"><span>Amendment reason</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required value={opReportForm.amendReason} onChange={(e) => setOpReportForm({ ...opReportForm, amendReason: e.target.value })} /></label>
+                ) : null}
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><FileSignature size={16} /> Submit Report Action</button></div>
+              </form>
+            ) : null}
+
+            {modal === "consume" ? (
+              <form className="module-form-body ot-form-grid" onSubmit={saveInventoryConsume} style={{ borderRadius: "0px" }}>
+                <label className="module-form-field"><span>Inventory stock item</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={consumeForm.inventoryItemId} onChange={(e) => { const found = inventoryItems.find((item) => item.id === e.target.value); setConsumeForm({ ...consumeForm, inventoryItemId: e.target.value, itemName: found ? found.name : consumeForm.itemName }); }}><option value="">Custom / unlinked item</option>{inventoryItems.map((item) => <option key={item.id} value={item.id}>{item.name} (Stock: {item.quantity})</option>)}</select></label>
+                <label className="module-form-field"><span>Item / Supply name</span><input className="module-form-input" style={{ borderRadius: "0px" }} required={!consumeForm.inventoryItemId} value={consumeForm.itemName} onChange={(e) => setConsumeForm({ ...consumeForm, itemName: e.target.value })} /></label>
+                <label className="module-form-field"><span>Quantity used</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="1" required value={consumeForm.quantityUsed} onChange={(e) => setConsumeForm({ ...consumeForm, quantityUsed: e.target.value })} /></label>
+                <label className="module-form-field"><span>Batch / Lot number</span><input className="module-form-input" style={{ borderRadius: "0px" }} value={consumeForm.lotNumber} onChange={(e) => setConsumeForm({ ...consumeForm, lotNumber: e.target.value })} /></label>
+                <label className="module-form-field"><span>Batch expiry date</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="date" value={consumeForm.expiryDate} onChange={(e) => setConsumeForm({ ...consumeForm, expiryDate: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Notes</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={consumeForm.notes} onChange={(e) => setConsumeForm({ ...consumeForm, notes: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><PackageCheck size={16} /> Deduct Inventory Stock</button></div>
+              </form>
+            ) : null}
+
+            {modal === "charge" ? (
+              <form className="module-form-body ot-form-grid" onSubmit={saveChargeCapture} style={{ borderRadius: "0px" }}>
+                <label className="module-form-field"><span>Service code</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={chargeForm.serviceCode} onChange={(e) => setChargeForm({ ...chargeForm, serviceCode: e.target.value })} /></label>
+                <label className="module-form-field"><span>Service name</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={chargeForm.serviceName} onChange={(e) => setChargeForm({ ...chargeForm, serviceName: e.target.value })} /></label>
+                <label className="module-form-field"><span>Charge type</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={chargeForm.chargeType} onChange={(e) => setChargeForm({ ...chargeForm, chargeType: e.target.value })}><option>SURGERY</option><option>THEATRE_USAGE</option><option>ANAESTHESIA</option><option>IMPLANT</option><option>RECOVERY</option></select></label>
+                <label className="module-form-field"><span>Amount (KES)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="1" step="0.01" required value={chargeForm.amount} onChange={(e) => setChargeForm({ ...chargeForm, amount: e.target.value })} /></label>
+                <label className="module-form-field"><span>Quantity</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="1" required value={chargeForm.quantity} onChange={(e) => setChargeForm({ ...chargeForm, quantity: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Description</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={chargeForm.description} onChange={(e) => setChargeForm({ ...chargeForm, description: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><ClipboardList size={16} /> Capture Charge</button></div>
+              </form>
+            ) : null}
+
+            {modal === "movement" ? (
+              <form className="module-form-body ot-form-grid" onSubmit={saveMovementRequest} style={{ borderRadius: "0px" }}>
+                <label className="module-form-field"><span>From location</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={movementForm.fromLocation} onChange={(e) => setMovementForm({ ...movementForm, fromLocation: e.target.value })} /></label>
+                <label className="module-form-field"><span>To destination</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={movementForm.toLocation} onChange={(e) => setMovementForm({ ...movementForm, toLocation: e.target.value })}><option value="PACU-RECOVERY">PACU Recovery</option><option value="ICU">Intensive Care (ICU)</option><option value="SURGICAL-WARD">Surgical Ward</option><option value="HDU">High Dependency (HDU)</option><option value="THEATRE-1">Theatre 1</option><option value="THEATRE-2">Theatre 2</option></select></label>
+                <label className="module-form-field"><span>Movement type</span><input className="module-form-input" style={{ borderRadius: "0px" }} value={movementForm.movementType} onChange={(e) => setMovementForm({ ...movementForm, movementType: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Transfer reason</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={movementForm.reason} onChange={(e) => setMovementForm({ ...movementForm, reason: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Handover notes</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><Activity size={16} /> Request Patient Movement</button></div>
+              </form>
+            ) : null}
+
+            {modal === "reschedule" ? (
+              <form className="module-form-body ot-form-grid" onSubmit={saveReschedule} style={{ borderRadius: "0px" }}>
+                <label className="module-form-field"><span>New date</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="date" required value={rescheduleForm.scheduledDate} onChange={(e) => setRescheduleForm({ ...rescheduleForm, scheduledDate: e.target.value })} /></label>
+                <label className="module-form-field"><span>New start time</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="time" required value={rescheduleForm.scheduledTime} onChange={(e) => setRescheduleForm({ ...rescheduleForm, scheduledTime: e.target.value })} /></label>
+                <label className="module-form-field"><span>Theatre</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={rescheduleForm.otRoom} onChange={(e) => setRescheduleForm({ ...rescheduleForm, otRoom: e.target.value })}>{theatreOptions.map((room) => <option key={room}>{room}</option>)}</select></label>
+                <label className="module-form-field"><span>Estimated duration (min)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="30" step="15" value={rescheduleForm.estimatedDurationMinutes} onChange={(e) => setRescheduleForm({ ...rescheduleForm, estimatedDurationMinutes: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Reschedule reason</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required value={rescheduleForm.reason} onChange={(e) => setRescheduleForm({ ...rescheduleForm, reason: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><CalendarClock size={16} /> Reschedule Case</button></div>
+              </form>
+            ) : null}
+
+            {modal === "theatres" ? (
+              <form className="module-form-body ot-form-grid" onSubmit={saveTheatreConfig} style={{ borderRadius: "0px" }}>
+                <div className="module-form-alert is-warning" style={{ borderRadius: "0px" }}>
+                  Configured rooms ({theatres.length}): {theatres.map((t) => `${t.name} (${t.turnoverMinutes}m turnover / ${t.operatingDayMinutes}m day)`).join(", ") || "Using default facility policy (30m turnover / 480m day)"}
+                </div>
+                <label className="module-form-field"><span>Theatre room name</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={theatreConfigForm.name} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, name: e.target.value })} /></label>
+                <label className="module-form-field"><span>Theatre type</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={theatreConfigForm.theatreType} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, theatreType: e.target.value })}><option>GENERAL</option><option>EMERGENCY</option><option>ORTHOPAEDIC</option><option>CARDIOTHORACIC</option><option>MINOR</option></select></label>
+                <label className="module-form-field"><span>Turnover buffer (min)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="5" value={theatreConfigForm.turnoverMinutes} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, turnoverMinutes: e.target.value })} /></label>
+                <label className="module-form-field"><span>Operating day (min)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="60" value={theatreConfigForm.operatingDayMinutes} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, operatingDayMinutes: e.target.value })} /></label>
+                <label className="module-form-field"><span>Recovery bay capacity</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="0" value={theatreConfigForm.recoveryCapacity} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, recoveryCapacity: e.target.value })} /></label>
+                <label className="ot-check"><input type="checkbox" checked={theatreConfigForm.isLaminarFlow} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, isLaminarFlow: e.target.checked })} /> Laminar airflow equipped</label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><Gauge size={16} /> Save Theatre Config</button></div>
               </form>
             ) : null}
           </div>

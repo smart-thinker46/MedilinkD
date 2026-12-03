@@ -8,25 +8,38 @@ import { api } from "../lib/api";
 
 type ViewMode = "list" | "bay_board";
 
-const ED_BAYS = [
-  { id: "RESUS_BAY_1", name: "Resus Bay 1 (Red)", type: "RESUS", color: "#ef4444" },
-  { id: "RESUS_BAY_2", name: "Resus Bay 2 (Red)", type: "RESUS", color: "#ef4444" },
-  { id: "ACUTE_BAY_1", name: "Acute Bay 1 (Yellow)", type: "ACUTE", color: "#f59e0b" },
-  { id: "ACUTE_BAY_2", name: "Acute Bay 2 (Yellow)", type: "ACUTE", color: "#f59e0b" },
-  { id: "ACUTE_BAY_3", name: "Acute Bay 3 (Yellow)", type: "ACUTE", color: "#f59e0b" },
-  { id: "PROCEDURE_ROOM", name: "Procedure / Trauma Room", type: "PROCEDURE", color: "#8b5cf6" },
-  { id: "OBSERVATION_1", name: "Observation Bed 1", type: "OBS", color: "#3b82f6" },
-  { id: "OBSERVATION_2", name: "Observation Bed 2", type: "OBS", color: "#3b82f6" },
-  { id: "AWAITING_LAB_RAD", name: "Awaiting Lab / Rad", type: "HOLDING", color: "#64748b" },
-  { id: "READY_FOR_DISPO", name: "Ready for Disposition", type: "HOLDING", color: "#10b981" },
+const DEFAULT_ED_BAYS = [
+  { id: "RESUS_BAY_1", name: "Resus Bay 1 (Red)", type: "RESUS", area: "RESUS", color: "#ef4444" },
+  { id: "RESUS_BAY_2", name: "Resus Bay 2 (Red)", type: "RESUS", area: "RESUS", color: "#ef4444" },
+  { id: "ACUTE_BAY_1", name: "Acute Bay 1 (Yellow)", type: "ACUTE", area: "ACUTE", color: "#f59e0b" },
+  { id: "ACUTE_BAY_2", name: "Acute Bay 2 (Yellow)", type: "ACUTE", area: "ACUTE", color: "#f59e0b" },
+  { id: "ACUTE_BAY_3", name: "Acute Bay 3 (Yellow)", type: "ACUTE", area: "ACUTE", color: "#f59e0b" },
+  { id: "PROCEDURE_ROOM", name: "Procedure / Trauma Room", type: "PROCEDURE", area: "TRAUMA", color: "#8b5cf6" },
+  { id: "OBSERVATION_1", name: "Observation Bed 1", type: "OBS", area: "OBSERVATION", color: "#3b82f6" },
+  { id: "OBSERVATION_2", name: "Observation Bed 2", type: "OBS", area: "OBSERVATION", color: "#3b82f6" },
+  { id: "AWAITING_LAB_RAD", name: "Awaiting Lab / Rad", type: "HOLDING", area: "HOLDING", color: "#64748b" },
+  { id: "READY_FOR_DISPO", name: "Ready for Disposition", type: "HOLDING", area: "DISPOSITION", color: "#10b981" },
 ];
+
+const AREA_COLOR: Record<string, string> = {
+  RESUS: "#ef4444",
+  TRAUMA: "#8b5cf6",
+  ACUTE: "#f59e0b",
+  OBSERVATION: "#3b82f6",
+  OBS: "#3b82f6",
+  HOLDING: "#64748b",
+  DISPOSITION: "#10b981",
+};
 
 export default function EmergencyView() {
   const router = useRouter();
   const [dashboard, setDashboard] = useState<any>(null);
+  const [edConfig, setEdConfig] = useState<any>(null);
   const [cases, setCases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [areaFilter, setAreaFilter] = useState("ALL");
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [notice, setNotice] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
@@ -38,7 +51,13 @@ export default function EmergencyView() {
   const [statOrderModal, setStatOrderModal] = useState(false);
   const [dispositionModal, setDispositionModal] = useState(false);
   const [bayModal, setBayModal] = useState(false);
+  const [clinicalHubModal, setClinicalHubModal] = useState(false);
+  const [configModal, setConfigModal] = useState(false);
+  const [clinicalTab, setClinicalTab] = useState<
+    "vitals" | "note" | "meds" | "proc" | "referral" | "handover" | "reconcile" | "billing" | "timeline"
+  >("vitals");
   const [selectedCase, setSelectedCase] = useState<any>(null);
+  const [caseTimeline, setCaseTimeline] = useState<any[]>([]);
 
   // Quick unknown registering
   const [registering, setRegistering] = useState(false);
@@ -111,6 +130,8 @@ export default function EmergencyView() {
   // Formal Disposition State
   const [dispoForm, setDispoForm] = useState({
     outcome: "DISCHARGED",
+    wardId: "",
+    bedId: "",
     destinationWard: "General Medical Ward",
     destinationBed: "",
     admittingDoctor: "",
@@ -133,15 +154,119 @@ export default function EmergencyView() {
   const [transferBay, setTransferBay] = useState("ACUTE_BAY_1");
   const [transferNotes, setTransferNotes] = useState("");
 
+  // Clinical Care Hub & Reassessment State
+  const [vitalObsForm, setVitalObsForm] = useState({
+    systolicBp: "",
+    diastolicBp: "",
+    pulseRate: "",
+    respiratoryRate: "",
+    temperature: "",
+    oxygenSaturation: "",
+    gcs: "",
+    disabilityAvpu: "Alert",
+    painScale: "",
+    revisedAcuity: "",
+    notes: "",
+  });
+  const [clinicalNoteForm, setClinicalNoteForm] = useState({
+    historyPresentIllness: "",
+    physicalExam: "",
+    primarySurvey: "Airway patent, breathing symmetric, circulation stable",
+    workingDiagnosis: "",
+    plan: "",
+    notes: "",
+  });
+  const [medForm, setMedForm] = useState({
+    prescriptionId: "",
+    medicationName: "",
+    dose: "",
+    route: "IV",
+    status: "ADMINISTERED",
+    allergiesChecked: true,
+    allergyOverrideReason: "",
+    reason: "",
+    site: "",
+    isHighAlert: false,
+    witnessNurseName: "",
+    notes: "",
+  });
+  const [procForm, setProcForm] = useState({
+    procedureName: "",
+    indication: "",
+    findings: "",
+    complications: "None",
+    notes: "",
+  });
+  const [referralForm, setReferralForm] = useState({
+    referralType: "INTERNAL_SPECIALIST",
+    targetDepartment: "SURGERY",
+    urgency: "URGENT",
+    reason: "",
+    notes: "",
+  });
+  const [handoverForm, setHandoverForm] = useState({
+    handoverType: "SHIFT_CHANGE",
+    receivingClinician: "",
+    situation: "",
+    background: "",
+    assessment: "",
+    recommendation: "",
+  });
+  const [reconcileForm, setReconcileForm] = useState({
+    patientId: "",
+    confirmOverwrite: false,
+    notes: "",
+  });
+  const [billingForm, setBillingForm] = useState({
+    serviceCode: "ED_CONSULTATION",
+    serviceName: "Emergency Department Consultation",
+    amount: "2500",
+    quantity: "1",
+    description: "",
+  });
+  const [configForm, setConfigForm] = useState({
+    level1ReassessmentMinutes: "15",
+    level2ReassessmentMinutes: "30",
+    level3ReassessmentMinutes: "60",
+    level4ReassessmentMinutes: "120",
+    level5ReassessmentMinutes: "240",
+    referralEscalationSlaMinutes: "20",
+  });
+
+  const edBays = useMemo(() => {
+    if (Array.isArray(edConfig?.bays) && edConfig.bays.length > 0) {
+      return edConfig.bays.map((b: any) => ({
+        id: b.id,
+        name: b.name || b.id,
+        type: b.area || "ACUTE",
+        area: b.area || "ACUTE",
+        color: AREA_COLOR[String(b.area || "ACUTE").toUpperCase()] || "#64748b",
+      }));
+    }
+    return DEFAULT_ED_BAYS;
+  }, [edConfig]);
+
   const loadData = async () => {
     try {
       setLoading(true);
-      const [dashRes, boardRes] = await Promise.all([
+      const [dashRes, boardRes, cfgRes] = await Promise.all([
         api.get("/emergency/dashboard"),
         api.get("/emergency/board"),
+        api.get("/emergency/config").catch(() => ({ data: null })),
       ]);
       setDashboard(dashRes.data);
       setCases(boardRes.data || []);
+      if (cfgRes?.data) {
+        setEdConfig(cfgRes.data);
+        setConfigForm({
+          level1ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_1 ?? 15),
+          level2ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_2 ?? 30),
+          level3ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_3 ?? 60),
+          level4ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_4 ?? 120),
+          level5ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_5 ?? 240),
+          referralEscalationSlaMinutes: String(cfgRes.data.referralEscalationSlaMinutes ?? 20),
+        });
+      }
     } catch (err) {
       console.error("Failed to load ER data", err);
     } finally {
@@ -437,19 +562,235 @@ export default function EmergencyView() {
     }
   };
 
+  const loadTimeline = async (caseId: string) => {
+    try {
+      const res = await api.get(`/emergency/case/${caseId}/timeline`);
+      setCaseTimeline(res.data?.timeline || []);
+    } catch {
+      setCaseTimeline([]);
+    }
+  };
+
+  const openClinicalHub = (
+    row: any,
+    tab: "vitals" | "note" | "meds" | "proc" | "referral" | "handover" | "reconcile" | "billing" | "timeline" = "vitals",
+  ) => {
+    setSelectedCase(row);
+    setClinicalTab(tab);
+    setReconcileForm({ patientId: row.patientId || "", confirmOverwrite: false, notes: "" });
+    setClinicalHubModal(true);
+    if (tab === "timeline") {
+      loadTimeline(row.id);
+    }
+  };
+
+  const handleVitalObservationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      if (vitalObsForm.revisedAcuity) {
+        await api.post(`/emergency/case/${selectedCase.id}/reassessment`, {
+          revisedAcuity: vitalObsForm.revisedAcuity,
+          pulseRate: vitalObsForm.pulseRate ? Number(vitalObsForm.pulseRate) : undefined,
+          respiratoryRate: vitalObsForm.respiratoryRate ? Number(vitalObsForm.respiratoryRate) : undefined,
+          temperature: vitalObsForm.temperature ? Number(vitalObsForm.temperature) : undefined,
+          oxygenSaturation: vitalObsForm.oxygenSaturation ? Number(vitalObsForm.oxygenSaturation) : undefined,
+          bloodPressure:
+            vitalObsForm.systolicBp && vitalObsForm.diastolicBp
+              ? `${vitalObsForm.systolicBp}/${vitalObsForm.diastolicBp}`
+              : undefined,
+          gcs: vitalObsForm.gcs ? Number(vitalObsForm.gcs) : undefined,
+          disabilityAvpu: vitalObsForm.disabilityAvpu,
+          painScale: vitalObsForm.painScale ? Number(vitalObsForm.painScale) : undefined,
+          notes: vitalObsForm.notes,
+        });
+      } else {
+        await api.post(`/emergency/case/${selectedCase.id}/vitals`, {
+          systolicBp: vitalObsForm.systolicBp ? Number(vitalObsForm.systolicBp) : undefined,
+          diastolicBp: vitalObsForm.diastolicBp ? Number(vitalObsForm.diastolicBp) : undefined,
+          pulseRate: vitalObsForm.pulseRate ? Number(vitalObsForm.pulseRate) : undefined,
+          respiratoryRate: vitalObsForm.respiratoryRate ? Number(vitalObsForm.respiratoryRate) : undefined,
+          temperature: vitalObsForm.temperature ? Number(vitalObsForm.temperature) : undefined,
+          oxygenSaturation: vitalObsForm.oxygenSaturation ? Number(vitalObsForm.oxygenSaturation) : undefined,
+          gcs: vitalObsForm.gcs ? Number(vitalObsForm.gcs) : undefined,
+          disabilityAvpu: vitalObsForm.disabilityAvpu,
+          painScale: vitalObsForm.painScale ? Number(vitalObsForm.painScale) : undefined,
+          notes: vitalObsForm.notes,
+        });
+      }
+      setNotice("Serial observation & reassessment recorded.");
+      loadData();
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Observation failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleClinicalNoteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      await api.post(`/emergency/case/${selectedCase.id}/clinical-note`, clinicalNoteForm);
+      setNotice("ED clinical assessment note saved.");
+      loadData();
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Clinical note failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleMedicationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      await api.post(`/emergency/case/${selectedCase.id}/medication`, medForm);
+      setNotice(`Medication ${medForm.status}: ${medForm.medicationName}`);
+      loadData();
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Medication failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleProcedureSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      await api.post(`/emergency/case/${selectedCase.id}/procedure`, procForm);
+      setNotice(`ED procedure logged: ${procForm.procedureName}`);
+      loadData();
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Procedure failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleReferralSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      await api.post(`/emergency/case/${selectedCase.id}/referral`, referralForm);
+      setNotice(`Referral sent to ${referralForm.targetDepartment}`);
+      loadData();
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Referral failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleHandoverSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      await api.post(`/emergency/case/${selectedCase.id}/handover`, handoverForm);
+      setNotice(`ISBAR handover submitted to ${handoverForm.receivingClinician}`);
+      loadData();
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Handover failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleReconcileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      await api.patch(`/emergency/case/${selectedCase.id}/reconcile`, reconcileForm);
+      setNotice(`Patient identity reconciled to ${reconcileForm.patientId}`);
+      loadData();
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Identity reconciliation failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleBillingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase) return;
+    setSubmittingAction(true);
+    try {
+      const res = await api.post(`/emergency/case/${selectedCase.id}/billing`, {
+        ...billingForm,
+        amount: Number(billingForm.amount),
+        quantity: Number(billingForm.quantity || 1),
+      });
+      setNotice(
+        res.data?.skipped
+          ? `Charge already captured: ${billingForm.serviceCode}`
+          : `ED charge captured: ${billingForm.serviceCode}`,
+      );
+      loadTimeline(selectedCase.id);
+    } catch (err: any) {
+      setNotice(`Billing capture failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleConfigSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingAction(true);
+    try {
+      await api.post("/emergency/config", {
+        reassessmentSlaMinutes: {
+          LEVEL_1: Number(configForm.level1ReassessmentMinutes || 15),
+          LEVEL_2: Number(configForm.level2ReassessmentMinutes || 30),
+          LEVEL_3: Number(configForm.level3ReassessmentMinutes || 60),
+          LEVEL_4: Number(configForm.level4ReassessmentMinutes || 120),
+          LEVEL_5: Number(configForm.level5ReassessmentMinutes || 240),
+        },
+        referralEscalationSlaMinutes: Number(configForm.referralEscalationSlaMinutes || 20),
+        bays: edBays.map((b: any) => ({ id: b.id, name: b.name, area: b.area || b.type || "ACUTE", capacity: 1 })),
+      });
+      setNotice("ED configuration saved.");
+      setConfigModal(false);
+      loadData();
+    } catch (err: any) {
+      setNotice(`Config update failed: ${err?.response?.data?.message || err?.message}`);
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
   const filteredCases = useMemo(() => {
-    if (!search) return cases;
     const q = search.toLowerCase();
-    return cases.filter(
-      (c: any) =>
+    return cases.filter((c: any) => {
+      if (areaFilter !== "ALL" && String(c.treatmentArea || "").toUpperCase() !== areaFilter) {
+        return false;
+      }
+      if (overdueOnly && !c.reassessmentOverdue) return false;
+      if (!q) return true;
+      return (
         c.patientName?.toLowerCase().includes(q) ||
         c.patientCode?.toLowerCase().includes(q) ||
         c.id?.toLowerCase().includes(q) ||
         c.temporaryId?.toLowerCase().includes(q) ||
         c.status?.toLowerCase().includes(q) ||
         c.bedLocation?.toLowerCase().includes(q)
-    );
-  }, [cases, search]);
+      );
+    });
+  }, [cases, search, areaFilter, overdueOnly]);
 
   const tableRows = filteredCases.map((row: any) => {
     let colorClass = "bg-slate-100 text-slate-700";
@@ -460,7 +801,31 @@ export default function EmergencyView() {
 
     return {
       id: row.id,
-      patient: `${row.patientName || "Unknown Patient"} (${row.patientCode || row.temporaryId || "Temporary"})`,
+      patient: (
+        <div>
+          <div className="font-bold text-slate-900">
+            {row.patientName || "Unknown Patient"} ({row.patientCode || row.temporaryId || "Temporary"})
+          </div>
+          <div className="flex flex-wrap gap-1 mt-0.5">
+            {row.isUnknownPatient && (
+              <span
+                style={{ borderRadius: "0px" }}
+                className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300"
+              >
+                UNKNOWN IDENTITY
+              </span>
+            )}
+            {row.reassessmentOverdue && (
+              <span
+                style={{ borderRadius: "0px" }}
+                className="px-1.5 py-0.5 text-[10px] font-bold bg-red-700 text-white border border-red-900"
+              >
+                OVERDUE +{row.overdueMinutes || 1}m
+              </span>
+            )}
+          </div>
+        </div>
+      ),
       arrival: row.arrivedAt ? new Date(row.arrivedAt).toLocaleTimeString() : "-",
       complaint: row.chiefComplaint || "-",
       wait: row.waitingMinutes != null ? `${row.waitingMinutes} min` : "—",
@@ -471,7 +836,8 @@ export default function EmergencyView() {
             setTransferBay(row.bedLocation || "ACUTE_BAY_1");
             setBayModal(true);
           }}
-          className="text-xs px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium border"
+          style={{ borderRadius: "0px" }}
+          className="text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium border"
         >
           📍 {row.bedLocation || "Unassigned Bay"} ✎
         </button>
@@ -479,20 +845,29 @@ export default function EmergencyView() {
       vitals: row.vitalsSummary || (row.criticalFlags?.length ? row.criticalFlags.join(", ") : "Pending"),
       alerts: row.criticalFlags?.length ? row.criticalFlags.join(", ") : "—",
       triage: (
-        <span className={`px-2 py-1 rounded text-xs font-bold border ${colorClass}`}>
-          {row.triageLevel || "PENDING"}
+        <span style={{ borderRadius: "0px" }} className={`px-2 py-1 text-xs font-bold border ${colorClass}`}>
+          {row.triageLevel || "PENDING"} ({row.triageColor || "BLUE"})
         </span>
       ),
       status: row.status,
       actions: (
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            title="Clinical Care, Vitals, Meds, Referrals, Identity & Timeline"
+            onClick={() => openClinicalHub(row, "vitals")}
+            style={{ borderRadius: "0px" }}
+            className="p-1.5 text-xs bg-sky-50 text-sky-800 hover:bg-sky-100 font-bold border border-sky-300"
+          >
+            🩺 Care
+          </button>
           <button
             title="Resuscitation Timeline"
             onClick={() => {
               setSelectedCase(row);
               setResusModal(true);
             }}
-            className="p-1.5 text-xs rounded bg-red-50 text-red-700 hover:bg-red-100 font-bold border border-red-200"
+            style={{ borderRadius: "0px" }}
+            className="p-1.5 text-xs bg-red-50 text-red-700 hover:bg-red-100 font-bold border border-red-200"
           >
             ⚡ Resus
           </button>
@@ -502,7 +877,8 @@ export default function EmergencyView() {
               setSelectedCase(row);
               setTraumaModal(true);
             }}
-            className="p-1.5 text-xs rounded bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold border border-amber-200"
+            style={{ borderRadius: "0px" }}
+            className="p-1.5 text-xs bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold border border-amber-200"
           >
             🩹 Trauma
           </button>
@@ -512,7 +888,8 @@ export default function EmergencyView() {
               setSelectedCase(row);
               setStatOrderModal(true);
             }}
-            className="p-1.5 text-xs rounded bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold border border-purple-200"
+            style={{ borderRadius: "0px" }}
+            className="p-1.5 text-xs bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold border border-purple-200"
           >
             🧪 STAT
           </button>
@@ -522,7 +899,8 @@ export default function EmergencyView() {
               setSelectedCase(row);
               setDispositionModal(true);
             }}
-            className="p-1.5 text-xs rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold border border-emerald-200"
+            style={{ borderRadius: "0px" }}
+            className="p-1.5 text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold border border-emerald-200"
           >
             🚪 Dispo
           </button>
@@ -556,21 +934,22 @@ export default function EmergencyView() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-800">Emergency Department (ED)</h1>
-            <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-800 border border-red-200 animate-pulse">
+            <span style={{ borderRadius: "0px" }} className="px-2 py-0.5 text-xs font-semibold bg-red-100 text-red-800 border border-red-200">
               LIVE RESUS
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            Real-time trauma intake, resuscitation milestones, STAT pathways, and bed bay tracking.
+            Real-time trauma intake, resuscitation milestones, STAT pathways, reassessment SLAs, and bed bay tracking.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* View Mode Toggle */}
-          <div className="inline-flex rounded-lg border bg-slate-100 p-0.5 text-xs">
+          <div style={{ borderRadius: "0px" }} className="inline-flex border bg-slate-100 p-0.5 text-xs">
             <button
               onClick={() => setViewMode("list")}
-              className={`px-3 py-1.5 rounded-md font-medium transition ${
+              style={{ borderRadius: "0px" }}
+              className={`px-3 py-1.5 font-medium transition ${
                 viewMode === "list" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -578,7 +957,8 @@ export default function EmergencyView() {
             </button>
             <button
               onClick={() => setViewMode("bay_board")}
-              className={`px-3 py-1.5 rounded-md font-medium transition ${
+              style={{ borderRadius: "0px" }}
+              className={`px-3 py-1.5 font-medium transition ${
                 viewMode === "bay_board" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -587,8 +967,17 @@ export default function EmergencyView() {
           </div>
 
           <button
+            onClick={() => setConfigModal(true)}
+            style={{ borderRadius: "0px" }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300"
+          >
+            ⚙ ED Rules
+          </button>
+
+          <button
             onClick={() => setShowOrdersWorklist(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-emerald-600 hover:bg-emerald-700"
+            style={{ borderRadius: "0px" }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-emerald-600 hover:bg-emerald-700"
           >
             <Layers size={14} /> Orders Worklist
           </button>
@@ -596,36 +985,75 @@ export default function EmergencyView() {
           <button
             onClick={handleQuickUnknown}
             disabled={registering}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-red-700 hover:bg-red-800"
+            style={{ borderRadius: "0px" }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-red-700 hover:bg-red-800"
           >
             🚨 Quick Unknown (ER Mode)
           </button>
 
           <button
             onClick={() => setRegisterModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-rose-600 hover:bg-rose-700"
+            style={{ borderRadius: "0px" }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-rose-600 hover:bg-rose-700"
           >
             + Register Case
           </button>
         </div>
       </div>
 
+      {/* Filter Bar */}
+      <div className="px-4 py-2 bg-slate-50 border-b flex flex-wrap items-center gap-2 text-xs">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Filter by patient, temp ID, bay, complaint..."
+          style={{ borderRadius: "0px" }}
+          className="px-2.5 py-1.5 border bg-white text-xs w-64"
+        />
+        <select
+          value={areaFilter}
+          onChange={(e) => setAreaFilter(e.target.value)}
+          style={{ borderRadius: "0px" }}
+          className="px-2.5 py-1.5 border bg-white text-xs font-medium"
+        >
+          <option value="ALL">All Treatment Areas</option>
+          <option value="RESUS">Resuscitation</option>
+          <option value="TRAUMA">Trauma</option>
+          <option value="ACUTE">Acute / Adult</option>
+          <option value="OBSERVATION">Observation</option>
+          <option value="ISOLATION">Isolation</option>
+        </select>
+        <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border bg-white font-semibold text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={overdueOnly}
+            onChange={(e) => setOverdueOnly(e.target.checked)}
+          />
+          Overdue Reassessments Only ({dashboard?.totals?.overdueReassessments || 0})
+        </label>
+        <span className="ml-auto text-slate-500 font-medium">
+          Unreconciled Unknowns: {dashboard?.totals?.unreconciledUnknownPatients || 0} · Pending Referrals:{" "}
+          {dashboard?.totals?.pendingReferrals || 0}
+        </span>
+      </div>
+
       {/* Content View: Bay Board or Standard Table */}
       {viewMode === "bay_board" ? (
         <div className="p-4 bg-slate-50 min-h-[calc(100vh-140px)]">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-            {ED_BAYS.map((bay) => {
-              const bayPatients = cases.filter(
+            {edBays.map((bay: any) => {
+              const bayPatients = filteredCases.filter(
                 (c) =>
                   (c.bedLocation === bay.id || c.bedLocation === bay.name) &&
                   !["DISCHARGED", "DECEASED", "ABSCONDED", "LEFT_WITHOUT_BEING_SEEN"].includes(c.status)
               );
 
               return (
-                <div key={bay.id} className="bg-white rounded-xl border shadow-sm flex flex-col overflow-hidden">
+                <div key={bay.id} style={{ borderRadius: "0px" }} className="bg-white border shadow-sm flex flex-col overflow-hidden">
                   <div className="p-3 border-b flex items-center justify-between" style={{ borderTop: `4px solid ${bay.color}` }}>
                     <div className="font-bold text-xs text-slate-800">{bay.name}</div>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 font-semibold text-slate-600">
+                    <span style={{ borderRadius: "0px" }} className="text-xs px-2 py-0.5 bg-slate-100 font-semibold text-slate-600">
                       {bayPatients.length}
                     </span>
                   </div>
@@ -639,14 +1067,16 @@ export default function EmergencyView() {
                       bayPatients.map((pat) => (
                         <div
                           key={pat.id}
-                          className="p-2.5 rounded-lg border bg-slate-50 hover:bg-slate-100 transition space-y-1.5"
+                          style={{ borderRadius: "0px" }}
+                          className="p-2.5 border bg-slate-50 hover:bg-slate-100 transition space-y-1.5"
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-1">
                             <span className="text-xs font-bold text-slate-900 truncate">
                               {pat.patientName || "Unknown"}
                             </span>
                             <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded font-black ${
+                              style={{ borderRadius: "0px" }}
+                              className={`text-[10px] px-1.5 py-0.5 font-black ${
                                 pat.triageLevel === "LEVEL_1"
                                   ? "bg-red-600 text-white"
                                   : pat.triageLevel === "LEVEL_2"
@@ -660,6 +1090,7 @@ export default function EmergencyView() {
 
                           <div className="text-[11px] text-slate-600 truncate">
                             {pat.patientCode || pat.temporaryId} · Wait: {pat.waitingMinutes || 0}m
+                            {pat.reassessmentOverdue ? ` · OVERDUE +${pat.overdueMinutes}m` : ""}
                           </div>
 
                           <div className="text-[11px] text-slate-500 line-clamp-1 italic">
@@ -668,29 +1099,29 @@ export default function EmergencyView() {
 
                           <div className="pt-1 flex items-center gap-1 border-t">
                             <button
+                              onClick={() => openClinicalHub(pat, "vitals")}
+                              style={{ borderRadius: "0px" }}
+                              className="text-[10px] px-1.5 py-0.5 bg-sky-100 text-sky-800 font-semibold"
+                            >
+                              Care
+                            </button>
+                            <button
                               onClick={() => {
                                 setSelectedCase(pat);
                                 setResusModal(true);
                               }}
-                              className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-semibold"
+                              style={{ borderRadius: "0px" }}
+                              className="text-[10px] px-1.5 py-0.5 bg-red-100 text-red-700 font-semibold"
                             >
                               Resus
                             </button>
                             <button
                               onClick={() => {
                                 setSelectedCase(pat);
-                                setTraumaModal(true);
-                              }}
-                              className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold"
-                            >
-                              Trauma
-                            </button>
-                            <button
-                              onClick={() => {
-                                setSelectedCase(pat);
                                 setStatOrderModal(true);
                               }}
-                              className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-semibold"
+                              style={{ borderRadius: "0px" }}
+                              className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-700 font-semibold"
                             >
                               STAT
                             </button>
@@ -699,7 +1130,8 @@ export default function EmergencyView() {
                                 setSelectedCase(pat);
                                 setDispositionModal(true);
                               }}
-                              className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold ml-auto"
+                              style={{ borderRadius: "0px" }}
+                              className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-700 font-semibold ml-auto"
                             >
                               Dispo
                             </button>
@@ -716,13 +1148,13 @@ export default function EmergencyView() {
       ) : (
         <SimpleModulePlaceholder
           title="Emergency Room (ER) Active Cases"
-          subtitle="Live tracking of critical cases, triage levels, and rapid care workflows"
+          subtitle="Live tracking of critical cases, triage levels, reassessment SLAs, and rapid care workflows"
           icon={<ModuleIcon name="warning" />}
           stats={[
             { label: "Active ER Cases", value: dashboard?.totals?.activeCases || cases.length, color: "#1e3a8a" },
             { label: "Red / Resus (L1)", value: dashboard?.totals?.level1 || 0, color: "#dc2626" },
-            { label: "Orange / Emergent (L2)", value: dashboard?.totals?.level2 || 0, color: "#ea580c" },
-            { label: "Yellow / Urgent (L3)", value: dashboard?.totals?.level3 || 0, color: "#f59e0b" },
+            { label: "Overdue Reassessments", value: dashboard?.totals?.overdueReassessments || 0, color: "#b91c1c" },
+            { label: "Pending Referrals", value: dashboard?.totals?.pendingReferrals || 0, color: "#f59e0b" },
           ]}
           columns={[
             { label: "Patient", key: "patient", className: "font-bold" },
@@ -1172,6 +1604,7 @@ export default function EmergencyView() {
                   onChange={(e) => setDispoForm({ ...dispoForm, outcome: e.target.value })}
                 >
                   <option value="DISCHARGED">🏠 Discharged Home (Routine / Follow-up)</option>
+                  <option value="UNDER_OBSERVATION">👁️ Short-Stay ED Observation (Active Bay Retained)</option>
                   <option value="ADMITTED">🛏️ Admitted to Inpatient Ward</option>
                   <option value="TRANSFERRED_TO_ICU">🫁 Transferred to Intensive Care Unit (ICU)</option>
                   <option value="TRANSFERRED_TO_OT">🔪 Emergency Transfer to Operating Theatre</option>
@@ -1240,6 +1673,28 @@ export default function EmergencyView() {
                       placeholder="Dr. Specialist"
                       value={dispoForm.responsibleClinician}
                       onChange={(e) => setDispoForm({ ...dispoForm, responsibleClinician: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-700">Inpatient Ward ID (Optional)</label>
+                    <input
+                      type="text"
+                      style={{ borderRadius: "0px" }}
+                      className="w-full text-xs p-1.5 border bg-white mt-1"
+                      placeholder="Ward ID for direct bed link"
+                      value={dispoForm.wardId}
+                      onChange={(e) => setDispoForm({ ...dispoForm, wardId: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-slate-700">Inpatient Bed ID (Optional)</label>
+                    <input
+                      type="text"
+                      style={{ borderRadius: "0px" }}
+                      className="w-full text-xs p-1.5 border bg-white mt-1"
+                      placeholder="Bed ID for automatic allocation"
+                      value={dispoForm.bedId}
+                      onChange={(e) => setDispoForm({ ...dispoForm, bedId: e.target.value })}
                     />
                   </div>
                 </div>
@@ -1333,7 +1788,7 @@ export default function EmergencyView() {
                   value={transferBay}
                   onChange={(e) => setTransferBay(e.target.value)}
                 >
-                  {ED_BAYS.map((b) => (
+                  {edBays.map((b: any) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
                     </option>
@@ -1467,7 +1922,7 @@ export default function EmergencyView() {
                     value={formData.initialBay}
                     onChange={(e) => setFormData({ ...formData, initialBay: e.target.value })}
                   >
-                    {ED_BAYS.map((b) => (
+                    {edBays.map((b: any) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
@@ -1556,6 +2011,284 @@ export default function EmergencyView() {
                 className="w-full py-2.5 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-lg text-xs"
               >
                 {registering ? "Admitting Case..." : "Admit Patient to Emergency"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 7: Clinical Care Hub (Vitals, Assessment, Meds/MAR, Procedures, Referrals, Handover, Identity, Billing, Timeline) */}
+      {clinicalHubModal && selectedCase && (
+        <div className="module-form-overlay" onClick={() => setClinicalHubModal(false)}>
+          <div
+            className="module-form-panel emergency-modal max-w-4xl"
+            onClick={(e) => e.stopPropagation()}
+            style={{ borderRadius: "0px", '--module-form-accent': '#0284c7' } as any}
+          >
+            <div className="module-form-head border-b p-4 bg-slate-900 text-white flex justify-between items-center" style={{ borderRadius: "0px" }}>
+              <div>
+                <span className="text-xs uppercase tracking-wider text-sky-300">ED Clinical & Care Operations</span>
+                <h3 className="text-lg font-bold">
+                  {selectedCase.patientName} · {selectedCase.patientCode || selectedCase.temporaryId || selectedCase.id} ({selectedCase.triageLevel})
+                </h3>
+              </div>
+              <button type="button" className="text-white text-xl font-bold" onClick={() => setClinicalHubModal(false)}>
+                ×
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1 px-4 py-2 bg-slate-100 border-b text-xs">
+              {[
+                { key: "vitals", label: "Vitals & Reassess" },
+                { key: "note", label: "Clinical Note" },
+                { key: "meds", label: "ED Meds (MAR)" },
+                { key: "proc", label: "Procedures" },
+                { key: "referral", label: "Referral" },
+                { key: "handover", label: "ISBAR Handover" },
+                { key: "reconcile", label: "Reconcile ID" },
+                { key: "billing", label: "Billing Charge" },
+                { key: "timeline", label: "Audit Timeline" },
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  style={{ borderRadius: "0px" }}
+                  onClick={() => {
+                    setClinicalTab(t.key as any);
+                    if (t.key === "timeline") loadTimeline(selectedCase.id);
+                  }}
+                  className={`px-2.5 py-1 border font-semibold ${
+                    clinicalTab === t.key ? "bg-sky-700 text-white border-sky-800" : "bg-white text-slate-700 border-slate-300"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="p-4 max-h-[70vh] overflow-y-auto space-y-3 text-xs">
+              {clinicalTab === "vitals" && (
+                <form onSubmit={handleVitalObservationSubmit} className="space-y-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    <input type="number" placeholder="Systolic BP" value={vitalObsForm.systolicBp} onChange={(e) => setVitalObsForm({ ...vitalObsForm, systolicBp: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="number" placeholder="Diastolic BP" value={vitalObsForm.diastolicBp} onChange={(e) => setVitalObsForm({ ...vitalObsForm, diastolicBp: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="number" placeholder="Pulse (bpm)" value={vitalObsForm.pulseRate} onChange={(e) => setVitalObsForm({ ...vitalObsForm, pulseRate: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="number" placeholder="Resp Rate" value={vitalObsForm.respiratoryRate} onChange={(e) => setVitalObsForm({ ...vitalObsForm, respiratoryRate: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="number" step="0.1" placeholder="Temp (°C)" value={vitalObsForm.temperature} onChange={(e) => setVitalObsForm({ ...vitalObsForm, temperature: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="number" placeholder="SpO2 (%)" value={vitalObsForm.oxygenSaturation} onChange={(e) => setVitalObsForm({ ...vitalObsForm, oxygenSaturation: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="number" min="3" max="15" placeholder="GCS (3-15)" value={vitalObsForm.gcs} onChange={(e) => setVitalObsForm({ ...vitalObsForm, gcs: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <select value={vitalObsForm.revisedAcuity} onChange={(e) => setVitalObsForm({ ...vitalObsForm, revisedAcuity: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white font-semibold">
+                      <option value="">Routine Observation (Keep Acuity)</option>
+                      <option value="LEVEL_1">Reassign: LEVEL_1 (RED Resus)</option>
+                      <option value="LEVEL_2">Reassign: LEVEL_2 (ORANGE)</option>
+                      <option value="LEVEL_3">Reassign: LEVEL_3 (YELLOW)</option>
+                      <option value="LEVEL_4">Reassign: LEVEL_4 (GREEN)</option>
+                      <option value="LEVEL_5">Reassign: LEVEL_5 (BLUE)</option>
+                    </select>
+                  </div>
+                  <textarea rows={2} placeholder="Observation / deterioration findings..." value={vitalObsForm.notes} onChange={(e) => setVitalObsForm({ ...vitalObsForm, notes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-sky-700 text-white font-bold">
+                    {submittingAction ? "Saving..." : "Record Vitals & Reassessment"}
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "note" && (
+                <form onSubmit={handleClinicalNoteSubmit} className="space-y-2">
+                  <textarea rows={2} placeholder="Primary Survey (ABCDE)" value={clinicalNoteForm.primarySurvey} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, primarySurvey: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <textarea rows={2} placeholder="History of Presenting Illness (HPI)" value={clinicalNoteForm.historyPresentIllness} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, historyPresentIllness: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <textarea rows={2} placeholder="Physical Examination Findings" value={clinicalNoteForm.physicalExam} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, physicalExam: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <input type="text" required placeholder="Working Diagnosis *" value={clinicalNoteForm.workingDiagnosis} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, workingDiagnosis: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <textarea rows={2} placeholder="Acute Management Plan" value={clinicalNoteForm.plan} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, plan: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-slate-800 text-white font-bold">
+                    Save Clinical Note
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "meds" && (
+                <form onSubmit={handleMedicationSubmit} className="space-y-2">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                    <input type="text" required placeholder="Medication Name *" value={medForm.medicationName} onChange={(e) => setMedForm({ ...medForm, medicationName: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="text" required placeholder="Dose (e.g. 1g STAT) *" value={medForm.dose} onChange={(e) => setMedForm({ ...medForm, dose: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="text" placeholder="Route (IV/IM/PO)" value={medForm.route} onChange={(e) => setMedForm({ ...medForm, route: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <select value={medForm.status} onChange={(e) => setMedForm({ ...medForm, status: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white font-semibold">
+                      <option value="ADMINISTERED">ADMINISTERED</option>
+                      <option value="ORDERED">ORDERED (Prescribed Only)</option>
+                      <option value="DISPENSED">DISPENSED (Not Yet Given)</option>
+                      <option value="WITHHELD">WITHHELD</option>
+                      <option value="REFUSED">REFUSED</option>
+                      <option value="NOT_ADMINISTERED">NOT_ADMINISTERED</option>
+                    </select>
+                    <input type="text" placeholder="Prescription ID (for MAR link)" value={medForm.prescriptionId} onChange={(e) => setMedForm({ ...medForm, prescriptionId: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="text" placeholder="Witness Nurse (if high alert)" value={medForm.witnessNurseName} onChange={(e) => setMedForm({ ...medForm, witnessNurseName: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                  </div>
+                  <label className="inline-flex items-center gap-2 font-semibold">
+                    <input type="checkbox" checked={medForm.allergiesChecked} onChange={(e) => setMedForm({ ...medForm, allergiesChecked: e.target.checked })} />
+                    Patient Allergies Verified Before Ordering / Administration
+                  </label>
+                  <input type="text" placeholder="Reason if Withheld/Refused or Allergy Override Reason" value={medForm.reason} onChange={(e) => setMedForm({ ...medForm, reason: e.target.value, allergyOverrideReason: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-indigo-700 text-white font-bold">
+                    Record ED Medication Action
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "proc" && (
+                <form onSubmit={handleProcedureSubmit} className="space-y-2">
+                  <input type="text" required placeholder="Procedure Name (e.g. Chest Tube, Intubation, Suturing) *" value={procForm.procedureName} onChange={(e) => setProcForm({ ...procForm, procedureName: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <input type="text" placeholder="Clinical Indication" value={procForm.indication} onChange={(e) => setProcForm({ ...procForm, indication: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <textarea rows={2} placeholder="Procedure Findings & Immediate Response" value={procForm.findings} onChange={(e) => setProcForm({ ...procForm, findings: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <input type="text" placeholder="Complications" value={procForm.complications} onChange={(e) => setProcForm({ ...procForm, complications: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-amber-700 text-white font-bold">
+                    Log Emergency Procedure
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "referral" && (
+                <form onSubmit={handleReferralSubmit} className="space-y-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <select value={referralForm.referralType} onChange={(e) => setReferralForm({ ...referralForm, referralType: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white">
+                      <option value="INTERNAL_SPECIALIST">Internal Specialist Consult</option>
+                      <option value="EXTERNAL_FACILITY">External Hospital Transfer</option>
+                    </select>
+                    <input type="text" required placeholder="Target Dept / Facility *" value={referralForm.targetDepartment} onChange={(e) => setReferralForm({ ...referralForm, targetDepartment: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <select value={referralForm.urgency} onChange={(e) => setReferralForm({ ...referralForm, urgency: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white">
+                      <option value="STAT">STAT Immediate</option>
+                      <option value="URGENT">URGENT</option>
+                    </select>
+                  </div>
+                  <textarea rows={2} required placeholder="Referral Clinical Reason & Questions *" value={referralForm.reason} onChange={(e) => setReferralForm({ ...referralForm, reason: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-teal-700 text-white font-bold">
+                    Submit Referral
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "handover" && (
+                <form onSubmit={handleHandoverSubmit} className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={handoverForm.handoverType} onChange={(e) => setHandoverForm({ ...handoverForm, handoverType: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white">
+                      <option value="SHIFT_CHANGE">ED Shift Handover</option>
+                      <option value="WARD_TRANSFER">ED to Inpatient Ward</option>
+                      <option value="OT_TRANSFER">ED to Operating Theatre</option>
+                      <option value="AMBULANCE_EMS">EMS / Paramedic Handover</option>
+                    </select>
+                    <input type="text" required placeholder="Receiving Clinician / Dept *" value={handoverForm.receivingClinician} onChange={(e) => setHandoverForm({ ...handoverForm, receivingClinician: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                  </div>
+                  <textarea rows={2} required placeholder="Situation (ISBAR) *" value={handoverForm.situation} onChange={(e) => setHandoverForm({ ...handoverForm, situation: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <textarea rows={2} placeholder="Background" value={handoverForm.background} onChange={(e) => setHandoverForm({ ...handoverForm, background: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <textarea rows={2} placeholder="Assessment & Pending Results" value={handoverForm.assessment} onChange={(e) => setHandoverForm({ ...handoverForm, assessment: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <textarea rows={2} placeholder="Recommendation & Immediate Actions" value={handoverForm.recommendation} onChange={(e) => setHandoverForm({ ...handoverForm, recommendation: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-cyan-700 text-white font-bold">
+                    Submit Structured ISBAR Handover
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "reconcile" && (
+                <form onSubmit={handleReconcileSubmit} className="space-y-2">
+                  <div className="p-2 bg-amber-50 border border-amber-200 text-amber-900">
+                    Links temporary ED record ({selectedCase.temporaryId || selectedCase.id}) to verified Patient Registry identity without losing clinical notes, STAT orders, or bills.
+                  </div>
+                  <input type="text" required placeholder="Verified Patient ID *" value={reconcileForm.patientId} onChange={(e) => setReconcileForm({ ...reconcileForm, patientId: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
+                  <label className="inline-flex items-center gap-2 font-semibold">
+                    <input type="checkbox" checked={reconcileForm.confirmOverwrite} onChange={(e) => setReconcileForm({ ...reconcileForm, confirmOverwrite: e.target.checked })} />
+                    Confirm overwrite if non-temporary patient was already linked
+                  </label>
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-amber-600 text-white font-bold">
+                    Reconcile Unknown Patient Identity
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "billing" && (
+                <form onSubmit={handleBillingSubmit} className="space-y-2">
+                  <div className="p-2 bg-slate-50 border border-slate-200 text-slate-700">
+                    Idempotent billing capture tied to Service Code + Emergency Case ID. Never blocks urgent life-saving care.
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input type="text" required placeholder="Service Code *" value={billingForm.serviceCode} onChange={(e) => setBillingForm({ ...billingForm, serviceCode: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="text" required placeholder="Service Name *" value={billingForm.serviceName} onChange={(e) => setBillingForm({ ...billingForm, serviceName: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                    <input type="number" required placeholder="Amount (KES) *" value={billingForm.amount} onChange={(e) => setBillingForm({ ...billingForm, amount: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
+                  </div>
+                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-emerald-700 text-white font-bold">
+                    Capture Idempotent ED Charge
+                  </button>
+                </form>
+              )}
+
+              {clinicalTab === "timeline" && (
+                <div className="space-y-2">
+                  {caseTimeline.length === 0 ? (
+                    <div className="p-4 text-slate-500 text-center border">No timeline entries recorded yet.</div>
+                  ) : (
+                    caseTimeline.map((item: any, idx: number) => (
+                      <div key={idx} style={{ borderRadius: "0px" }} className="p-2.5 border bg-slate-50">
+                        <div className="flex justify-between font-bold text-slate-800">
+                          <span>{item.type}</span>
+                          <span className="text-slate-500 font-normal">{new Date(item.createdAt).toLocaleString()}</span>
+                        </div>
+                        <pre className="mt-1 text-[11px] text-slate-600 whitespace-pre-wrap break-all">
+                          {JSON.stringify(item.data, null, 2)}
+                        </pre>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 8: ED Rules & SLA Configuration */}
+      {configModal && (
+        <div className="module-form-overlay" onClick={() => setConfigModal(false)}>
+          <div
+            className="module-form-panel emergency-modal max-w-md"
+            onClick={(e) => e.stopPropagation()}
+            style={{ borderRadius: "0px", '--module-form-accent': '#0f172a' } as any}
+          >
+            <div className="module-form-head border-b p-4 bg-slate-900 text-white flex justify-between items-center" style={{ borderRadius: "0px" }}>
+              <div>
+                <span className="text-xs uppercase tracking-wider text-slate-300">Facility ED Operations Rules</span>
+                <h3 className="text-base font-bold">Reassessment & Escalation SLAs (Minutes)</h3>
+              </div>
+              <button type="button" className="text-white text-xl font-bold" onClick={() => setConfigModal(false)}>
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleConfigSubmit} className="p-4 space-y-2 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="font-semibold">
+                  Level 1 (RED) SLA (min)
+                  <input type="number" value={configForm.level1ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level1ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
+                </label>
+                <label className="font-semibold">
+                  Level 2 (ORANGE) SLA (min)
+                  <input type="number" value={configForm.level2ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level2ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
+                </label>
+                <label className="font-semibold">
+                  Level 3 (YELLOW) SLA (min)
+                  <input type="number" value={configForm.level3ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level3ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
+                </label>
+                <label className="font-semibold">
+                  Level 4 (GREEN) SLA (min)
+                  <input type="number" value={configForm.level4ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level4ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
+                </label>
+                <label className="font-semibold">
+                  Level 5 (BLUE) SLA (min)
+                  <input type="number" value={configForm.level5ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level5ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
+                </label>
+                <label className="font-semibold">
+                  Referral Escalation SLA (min)
+                  <input type="number" value={configForm.referralEscalationSlaMinutes} onChange={(e) => setConfigForm({ ...configForm, referralEscalationSlaMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
+                </label>
+              </div>
+              <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-slate-900 text-white font-bold">
+                Save Facility ED Rules
               </button>
             </form>
           </div>

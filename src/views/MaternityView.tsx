@@ -108,6 +108,11 @@ const emptyAnc = {
 };
 
 const emptyLabor = {
+  admissionSource: "ANC",
+  phase: "ACTIVE",
+  wardLocation: "LABOUR_WARD",
+  bedNumber: "",
+  admitInpatient: false,
   admissionDate: todayValue(),
   admissionTime: nowTime(),
   laborOnsetDate: todayValue(),
@@ -121,6 +126,7 @@ const emptyLabor = {
 };
 
 const emptyObservation = {
+  laborId: "",
   observedDate: todayValue(),
   observedTime: nowTime(),
   dilationCm: "",
@@ -138,9 +144,22 @@ const emptyObservation = {
   notes: "",
 };
 
+const emptyNewbornSlot = () => ({
+  birthOrder: 1,
+  newbornFirstName: "",
+  newbornSex: "FEMALE",
+  birthWeightKg: "",
+  outcome: "LIVE_BIRTH",
+  apgar1: "9",
+  apgar5: "10",
+  nicuTransfer: false,
+  nicuTransferReason: "",
+});
+
 const emptyDelivery = {
   deliveryDate: todayValue(),
   deliveryTime: nowTime(),
+  plannedModeOfDelivery: "VAGINAL",
   modeOfDelivery: "VAGINAL",
   csIndication: "",
   complications: "",
@@ -202,14 +221,33 @@ export default function MaternityView() {
   const [emergencyEscalations, setEmergencyEscalations] = useState<any[]>([]);
   const [resuscitations, setResuscitations] = useState<any[]>([]);
   const [dischargeReadiness, setDischargeReadiness] = useState<any[]>([]);
+  const [maternityOrders, setMaternityOrders] = useState<any[]>([]);
+  const [newborns, setNewborns] = useState<any[]>([]);
+  const [timelineEvents, setTimelineEvents] = useState<any[]>([]);
+  const [facilityConfig, setFacilityConfig] = useState<any>(null);
+  const [worklists, setWorklists] = useState<any>(null);
+  const [reportsData, setReportsData] = useState<any>(null);
+  const [selectedNewborn, setSelectedNewborn] = useState<any>(null);
   const [staff, setStaff] = useState<any[]>([]);
-  const [detailTab, setDetailTab] = useState<"anc" | "labor" | "delivery" | "postnatal" | "complications" | "emergency" | "discharge">("anc");
+  const [detailTab, setDetailTab] = useState<
+    "anc" | "orders" | "labor" | "delivery" | "newborns" | "postnatal" | "complications" | "emergency" | "discharge" | "timeline"
+  >("anc");
 
   // Detail sub-forms
   const [ancForm, setAncForm] = useState(emptyAnc);
   const [laborForm, setLaborForm] = useState(emptyLabor);
   const [observationForm, setObservationForm] = useState(emptyObservation);
   const [deliveryForm, setDeliveryForm] = useState(emptyDelivery);
+  const [multipleBirths, setMultipleBirths] = useState<any[]>([]);
+  const [datingForm, setDatingForm] = useState({ estimatedDueDate: "", datingSource: "ULTRASOUND", reason: "" });
+  const [orderForm, setOrderForm] = useState({ destinationModule: "LABORATORY", orderType: "LAB", testName: "", priority: "ROUTINE", clinicalIndication: "", notes: "" });
+  const [newbornPostnatalForm, setNewbornPostnatalForm] = useState({ weightKg: "", temperature: "36.8", heartRate: "140", respiratoryRate: "45", feedingStatus: "BREASTFEEDING_WELL", jaundiceStatus: "NONE", cordStatus: "CLEAN_AND_DRY", notes: "" });
+  const [maternityMedications, setMaternityMedications] = useState<any[]>([]);
+  const [medForm, setMedForm] = useState({ medicationName: "", dose: "", route: "IV", priority: "URGENT", indication: "", administered: false });
+  const [selectedDeliveryForAction, setSelectedDeliveryForAction] = useState<any>(null);
+  const [amendDeliveryForm, setAmendDeliveryForm] = useState({ modeOfDelivery: "VAGINAL", estimatedBloodLossMl: "", notes: "", reason: "" });
+  const [sequentialTwinForm, setSequentialTwinForm] = useState({ newbornFirstName: "", newbornSex: "FEMALE", birthWeightKg: "", modeOfDelivery: "VAGINAL", apgar1: "8", apgar5: "9", nicuTransfer: false, nicuTransferReason: "" });
+  const [configForm, setConfigForm] = useState({ ancRecommendedWeeks: "12,20,26,30,34,36,38,40", pphBloodLossThresholdMl: "500", hypertensionThresholdSystolic: "140", hypertensionThresholdDiastolic: "90", partographOverdueMinutes: "60", fhrNormalMin: "110", fhrNormalMax: "160", normalDeliveryCode: "", cSectionCode: "" });
   const [postnatalForm, setPostnatalForm] = useState({ reviewDate: todayValue(), reviewTime: nowTime(), uterineStatus: "", bleedingStatus: "", breastfeedingStatus: "", maternalVitals: "", neonatalVitals: "", dischargeReady: false, followUpDate: "", notes: "" });
   const [complicationForm, setComplicationForm] = useState({ subject: "MATERNAL", type: "", severity: "MODERATE", occurredDate: todayValue(), occurredTime: nowTime(), notes: "" });
 
@@ -229,6 +267,7 @@ export default function MaternityView() {
     parity: "0",
     riskLevel: "AUTO",
     riskOverrideReason: "",
+    duplicateOverrideReason: "",
     notes: "",
     riskFactors: [] as string[],
   });
@@ -286,8 +325,12 @@ export default function MaternityView() {
         api.get("/maternity/emergency-escalations", { params: { pregnancyId: id } }).catch(() => ({ data: [] })),
         api.get("/maternity/resuscitations", { params: { pregnancyId: id } }).catch(() => ({ data: [] })),
         api.get("/maternity/discharge-readiness", { params: { pregnancyId: id } }).catch(() => ({ data: [] })),
+        api.get("/maternity/orders", { params: { pregnancyId: id } }).catch(() => ({ data: [] })),
+        api.get("/maternity/newborns", { params: { pregnancyId: id } }).catch(() => ({ data: [] })),
+        api.get("/maternity/medications", { params: { pregnancyId: id } }).catch(() => ({ data: [] })),
+        api.get(`/maternity/pregnancy/${id}/timeline`).catch(() => ({ data: { timeline: [] } })),
       ]);
-      const [pregRes, ancRes, laborRes, obsRes, delRes, pncRes, cmpRes, staffRes, theatreRes, escalationRes, resusRes, dischargeRes] = results;
+      const [pregRes, ancRes, laborRes, obsRes, delRes, pncRes, cmpRes, staffRes, theatreRes, escalationRes, resusRes, dischargeRes, ordersRes, nbRes, medRes, tlRes] = results;
       if (pregRes.status === "fulfilled") setPregnancyDetail(pregRes.value.data);
       if (ancRes.status === "fulfilled") setAncVisits(unwrapRows(ancRes.value.data));
       if (laborRes.status === "fulfilled") setLaborRecords(unwrapRows(laborRes.value.data));
@@ -300,6 +343,10 @@ export default function MaternityView() {
       if (escalationRes.status === "fulfilled") setEmergencyEscalations(unwrapRows(escalationRes.value.data));
       if (resusRes.status === "fulfilled") setResuscitations(unwrapRows(resusRes.value.data));
       if (dischargeRes.status === "fulfilled") setDischargeReadiness(unwrapRows(dischargeRes.value.data));
+      if (ordersRes.status === "fulfilled") setMaternityOrders(unwrapRows(ordersRes.value.data));
+      if (nbRes.status === "fulfilled") setNewborns(unwrapRows(nbRes.value.data));
+      if (medRes.status === "fulfilled") setMaternityMedications(unwrapRows(medRes.value.data));
+      if (tlRes.status === "fulfilled") setTimelineEvents(unwrapRows(tlRes.value.data?.timeline || tlRes.value.data));
     } catch (err: any) {
       setToast(apiErrorMessage(err, "Pregnancy workspace could not be loaded."));
     } finally {
@@ -367,9 +414,83 @@ export default function MaternityView() {
       parity: "0",
       riskLevel: "AUTO",
       riskOverrideReason: "",
+      duplicateOverrideReason: "",
       notes: "",
       riskFactors: [],
     });
+  };
+
+  const openPolicyConfigModal = async () => {
+    try {
+      const res = await api.get("/maternity/config");
+      const cfg = res.data || {};
+      setFacilityConfig(cfg);
+      setConfigForm({
+        ancRecommendedWeeks: Array.isArray(cfg.ancRecommendedWeeks) ? cfg.ancRecommendedWeeks.join(",") : "12,20,26,30,34,36,38,40",
+        pphBloodLossThresholdMl: String(cfg.pphBloodLossThresholdMl ?? 500),
+        hypertensionThresholdSystolic: String(cfg.hypertensionThresholdSystolic ?? 140),
+        hypertensionThresholdDiastolic: String(cfg.hypertensionThresholdDiastolic ?? 90),
+        partographOverdueMinutes: String(cfg.partographOverdueMinutes ?? 60),
+        fhrNormalMin: String(cfg.fhrNormalMin ?? 110),
+        fhrNormalMax: String(cfg.fhrNormalMax ?? 160),
+        normalDeliveryCode: cfg.billingTariffs?.NORMAL_DELIVERY?.serviceCode || "",
+        cSectionCode: cfg.billingTariffs?.C_SECTION_DELIVERY?.serviceCode || "",
+      });
+      setModal("config");
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to load maternity configuration."));
+    }
+  };
+
+  const openWorklistsModal = async () => {
+    try {
+      const res = await api.get("/maternity/worklists");
+      setWorklists(res.data || {});
+      setModal("worklists");
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to load maternity worklists."));
+    }
+  };
+
+  const openReportsModal = async () => {
+    try {
+      const res = await api.get("/maternity/reports");
+      setReportsData(res.data || {});
+      setModal("reports");
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to load maternity reports."));
+    }
+  };
+
+  const submitPolicyConfig = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const billingTariffs: Record<string, any> = { ...(facilityConfig?.billingTariffs || {}) };
+      if (configForm.normalDeliveryCode.trim()) {
+        billingTariffs.NORMAL_DELIVERY = { serviceCode: configForm.normalDeliveryCode.trim(), serviceName: "Normal Vaginal Delivery" };
+      }
+      if (configForm.cSectionCode.trim()) {
+        billingTariffs.C_SECTION_DELIVERY = { serviceCode: configForm.cSectionCode.trim(), serviceName: "Caesarean Section Delivery" };
+      }
+      await api.post("/maternity/config", {
+        ancRecommendedWeeks: configForm.ancRecommendedWeeks.split(",").map((w) => Number(w.trim())).filter((n) => n > 0),
+        pphBloodLossThresholdMl: Number(configForm.pphBloodLossThresholdMl),
+        hypertensionThresholdSystolic: Number(configForm.hypertensionThresholdSystolic),
+        hypertensionThresholdDiastolic: Number(configForm.hypertensionThresholdDiastolic),
+        partographOverdueMinutes: Number(configForm.partographOverdueMinutes),
+        fhrNormalMin: Number(configForm.fhrNormalMin),
+        fhrNormalMax: Number(configForm.fhrNormalMax),
+        billingTariffs,
+      });
+      setToast("Maternity institutional policy saved.");
+      setModal("");
+      await loadData();
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to update policy configuration."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleEnroll = async (event: FormEvent) => {
@@ -387,6 +508,7 @@ export default function MaternityView() {
         parity: Number(formData.parity),
         riskLevel: formData.riskLevel,
         riskOverrideReason: formData.riskOverrideReason || undefined,
+        duplicateOverrideReason: formData.duplicateOverrideReason || undefined,
         registrationType: "ANC",
       });
       setToast("Pregnancy enrolled and ANC journey schedule created.");
@@ -395,6 +517,244 @@ export default function MaternityView() {
       await loadData();
     } catch (error: any) {
       setToast(error?.response?.data?.message || "Pregnancy enrollment failed.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitDatingAmendment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId || !datingForm.reason.trim()) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/pregnancy/${selectedPregnancyId}/dating`, datingForm);
+      setToast("Pregnancy dating amended with audit trail.");
+      setModal("");
+      setDatingForm({ estimatedDueDate: "", datingSource: "ULTRASOUND", reason: "" });
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to amend dating."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitOrder = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/pregnancy/${selectedPregnancyId}/order`, orderForm);
+      setToast("Clinical order dispatched via Orders Engine.");
+      setModal("");
+      setOrderForm({ destinationModule: "LABORATORY", orderType: "LAB", testName: "", priority: "ROUTINE", clinicalIndication: "", notes: "" });
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to dispatch clinical order."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReviewOrder = async (orderId: string) => {
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/order/${orderId}/review`, { resultStatus: "REVIEWED", clinicalAction: "Reviewed in Maternity workspace" });
+      setToast("Order result acknowledged and logged.");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Order review failed."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAdmitNicu = async (newbornId: string) => {
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/newborn/${newbornId}/admit-nicu`, { reason: "Neonatal stabilization & NICU monitoring" });
+      setToast("Newborn admitted to NICU with Patient Movement logged.");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "NICU admission failed."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitNewbornPostnatal = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId || !selectedNewborn) return;
+    setSaving(true);
+    try {
+      const nbId = selectedNewborn.newbornPatientId || selectedNewborn.id;
+      await api.post(`/maternity/newborn/${nbId}/postnatal`, {
+        ...newbornPostnatalForm,
+        weightKg: Number(newbornPostnatalForm.weightKg || selectedNewborn.birthWeightKg || 3),
+        temperature: Number(newbornPostnatalForm.temperature || 36.8),
+        heartRate: Number(newbornPostnatalForm.heartRate || 140),
+        respiratoryRate: Number(newbornPostnatalForm.respiratoryRate || 45),
+      });
+      setToast("Newborn postnatal examination recorded.");
+      setModal("");
+      setSelectedNewborn(null);
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Newborn postnatal assessment failed."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAcknowledgeEscalation = async (escalationId: string) => {
+    if (!selectedPregnancyId) return;
+    try {
+      await api.post(`/maternity/escalation/${escalationId}/acknowledge`, { notes: "Obstetric escalation acknowledged by clinician" });
+      setToast("Emergency escalation acknowledged.");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to acknowledge escalation."));
+    }
+  };
+
+  const handleResolveEscalation = async (escalationId: string) => {
+    if (!selectedPregnancyId) return;
+    try {
+      await api.post(`/maternity/escalation/${escalationId}/resolve`, { actionTaken: "Intervention completed & patient stabilized" });
+      setToast("Emergency escalation marked resolved.");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to resolve escalation."));
+    }
+  };
+
+  const handleDischargeMother = async () => {
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      const res = await api.post(`/maternity/mother/${selectedPregnancyId}/discharge`, { dischargePlan: dischargeForm.dischargePlanNotes });
+      const babiesRemaining = res.data?.babiesStillAdmittedCount || 0;
+      setToast(babiesRemaining > 0 ? `Mother discharged independently (${babiesRemaining} newborn(s) remain admitted).` : "Mother discharged cleanly.");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Mother discharge failed."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDischargeNewborn = async (newbornId: string) => {
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/newborn/${newbornId}/discharge`, { feedingPlan: "Exclusive breastfeeding" });
+      setToast("Newborn discharged cleanly.");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Newborn discharge failed."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitPostnatal = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      await api.post("/maternity/postnatal-record", {
+        ...postnatalForm,
+        pregnancyId: selectedPregnancyId,
+        reviewDateTime: dateTimeValue(postnatalForm.reviewDate, postnatalForm.reviewTime),
+      });
+      setToast("Maternal postnatal review recorded.");
+      setModal("");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to record postnatal review."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitComplication = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      await api.post("/maternity/complication", {
+        ...complicationForm,
+        pregnancyId: selectedPregnancyId,
+        occurredAt: dateTimeValue(complicationForm.occurredDate, complicationForm.occurredTime),
+      });
+      setToast("Clinical complication logged.");
+      setModal("");
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to save complication."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitMedication = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/pregnancy/${selectedPregnancyId}/medication`, medForm);
+      setToast("Maternity medication order/MAR saved.");
+      setModal("");
+      setMedForm({ medicationName: "", dose: "", route: "IV", priority: "URGENT", indication: "", administered: false });
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Medication submission failed."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitAmendDelivery = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId || !selectedDeliveryForAction) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/delivery/${selectedDeliveryForAction.deliveryId}/amend`, {
+        modeOfDelivery: amendDeliveryForm.modeOfDelivery,
+        estimatedBloodLossMl: amendDeliveryForm.estimatedBloodLossMl ? Number(amendDeliveryForm.estimatedBloodLossMl) : undefined,
+        notes: amendDeliveryForm.notes,
+        reason: amendDeliveryForm.reason,
+      });
+      setToast("Delivery record amended with audit trail.");
+      setModal("");
+      setSelectedDeliveryForAction(null);
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Delivery amendment failed."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitSequentialTwin = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedPregnancyId || !selectedDeliveryForAction) return;
+    setSaving(true);
+    try {
+      await api.post(`/maternity/delivery/${selectedDeliveryForAction.deliveryId}/newborn`, {
+        ...sequentialTwinForm,
+        birthWeightKg: Number(sequentialTwinForm.birthWeightKg),
+        apgar1: Number(sequentialTwinForm.apgar1),
+        apgar5: Number(sequentialTwinForm.apgar5),
+      });
+      setToast("Additional multiple birth newborn registered cleanly.");
+      setModal("");
+      setSelectedDeliveryForAction(null);
+      await loadPregnancyWorkspace(selectedPregnancyId);
+    } catch (err: any) {
+      setToast(apiErrorMessage(err, "Failed to register additional twin."));
     } finally {
       setSaving(false);
     }
@@ -436,9 +796,10 @@ export default function MaternityView() {
       await api.post("/maternity/labor-record", {
         ...laborForm,
         pregnancyId: selectedPregnancyId,
-        admissionDateTime: dateTimeValue(laborForm.admissionDate, laborForm.admissionTime),
-        laborOnsetDateTime: dateTimeValue(laborForm.laborOnsetDate, laborForm.laborOnsetTime),
-        activeLaborStartDateTime: dateTimeValue(laborForm.activeLaborStartDate, laborForm.activeLaborStartTime),
+        admissionTime: dateTimeValue(laborForm.admissionDate, laborForm.admissionTime),
+        laborOnsetTime: dateTimeValue(laborForm.laborOnsetDate, laborForm.laborOnsetTime),
+        membraneRuptureTime: laborForm.membraneRuptureDate ? dateTimeValue(laborForm.membraneRuptureDate, laborForm.membraneRuptureTime) : undefined,
+        activeLaborStartTime: dateTimeValue(laborForm.activeLaborStartDate, laborForm.activeLaborStartTime),
       });
       setToast("Labor record initiated.");
       setModal("");
@@ -454,10 +815,16 @@ export default function MaternityView() {
   const submitObservation = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedPregnancyId) return;
+    const activeLaborId = observationForm.laborId || laborRecords[0]?.laborId;
+    if (!activeLaborId) {
+      setToast("Initiate a labor record before recording partograph observations.");
+      return;
+    }
     setSaving(true);
     try {
       await api.post("/maternity/labor-observation", {
         ...observationForm,
+        laborId: activeLaborId,
         pregnancyId: selectedPregnancyId,
         observedAt: dateTimeValue(observationForm.observedDate, observationForm.observedTime),
         dilationCm: Number(observationForm.dilationCm),
@@ -481,17 +848,30 @@ export default function MaternityView() {
     if (!selectedPregnancyId) return;
     setSaving(true);
     try {
+      const payloadNewborns =
+        multipleBirths.length > 0
+          ? multipleBirths.map((nb, i) => ({
+              ...nb,
+              birthOrder: i + 1,
+              birthWeightKg: Number(nb.birthWeightKg),
+              apgar1: Number(nb.apgar1),
+              apgar5: Number(nb.apgar5),
+            }))
+          : undefined;
       await api.post("/maternity/delivery", {
         ...deliveryForm,
         pregnancyId: selectedPregnancyId,
+        laborId: laborRecords[0]?.laborId || undefined,
         deliveryDateTime: dateTimeValue(deliveryForm.deliveryDate, deliveryForm.deliveryTime),
-        birthWeightKg: Number(deliveryForm.birthWeightKg),
+        birthWeightKg: payloadNewborns ? payloadNewborns[0].birthWeightKg : Number(deliveryForm.birthWeightKg),
         apgar1: apgarTotal(deliveryForm, "apgar1"),
         apgar5: apgarTotal(deliveryForm, "apgar5"),
+        newborns: payloadNewborns,
       });
-      setToast("Delivery record saved and newborn record initialized.");
+      setToast(payloadNewborns && payloadNewborns.length > 1 ? `Multiple delivery (${payloadNewborns.length} newborns) saved.` : "Delivery record saved and newborn record initialized.");
       setModal("");
       setDeliveryForm(emptyDelivery);
+      setMultipleBirths([]);
       await loadPregnancyWorkspace(selectedPregnancyId);
     } catch (err: any) {
       setToast(err?.response?.data?.message || "Delivery record failed.");
@@ -522,14 +902,20 @@ export default function MaternityView() {
             </div>
           </div>
           <div className="nursing-header-actions">
-            <button type="button" className="nursing-secondary-btn" onClick={() => loadPregnancyWorkspace(selectedPregnancyId)}>
+            <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => loadPregnancyWorkspace(selectedPregnancyId)}>
               <RefreshCw size={15} /> Refresh
             </button>
-            <button type="button" className="nursing-action-btn" onClick={() => setModal("anc")}>
+            <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => { setDatingForm({ estimatedDueDate: String(pregnancyDetail.estimatedDueDate || "").slice(0, 10), datingSource: "ULTRASOUND", reason: "" }); setModal("dating"); }}>
+              Amend Dating
+            </button>
+            <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("order")}>
+              Order Investigation
+            </button>
+            <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("anc")}>
               <Plus size={15} /> Record ANC Visit
             </button>
-            <button type="button" className="nursing-action-btn" onClick={() => setModal("labor")}>
-              <Activity size={15} /> Labor & Delivery
+            <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("labor")}>
+              <Activity size={15} /> Labor Admission
             </button>
           </div>
         </div>
@@ -542,43 +928,232 @@ export default function MaternityView() {
         ) : null}
 
         {/* Tab switcher */}
-        <div className="flex gap-2 border-b border-border mb-4 pb-2">
+        <div className="flex flex-wrap gap-2 border-b border-border mb-4 pb-2">
           <button
             type="button"
-            className={`px-3 py-1.5 rounded text-sm font-medium ${detailTab === "anc" ? "bg-primary text-white" : "bg-muted"}`}
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "anc" ? "bg-primary text-white" : "bg-muted"}`}
             onClick={() => setDetailTab("anc")}
           >
             ANC Visits ({ancVisits.length})
           </button>
           <button
             type="button"
-            className={`px-3 py-1.5 rounded text-sm font-medium ${detailTab === "labor" ? "bg-primary text-white" : "bg-muted"}`}
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "orders" ? "bg-primary text-white" : "bg-muted"}`}
+            onClick={() => setDetailTab("orders")}
+          >
+            Orders & Results ({maternityOrders.length})
+          </button>
+          <button
+            type="button"
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "labor" ? "bg-primary text-white" : "bg-muted"}`}
             onClick={() => setDetailTab("labor")}
           >
             Partograph & Labor ({laborObservations.length} obs)
           </button>
           <button
             type="button"
-            className={`px-3 py-1.5 rounded text-sm font-medium ${detailTab === "delivery" ? "bg-primary text-white" : "bg-muted"}`}
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "delivery" ? "bg-primary text-white" : "bg-muted"}`}
             onClick={() => setDetailTab("delivery")}
           >
-            Delivery & Newborn ({deliveries.length})
+            Delivery ({deliveries.length})
           </button>
           <button
             type="button"
-            className={`px-3 py-1.5 rounded text-sm font-medium ${detailTab === "emergency" ? "bg-red-600 text-white" : "bg-muted"}`}
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "newborns" ? "bg-primary text-white" : "bg-muted"}`}
+            onClick={() => setDetailTab("newborns")}
+          >
+            Newborns &amp; NICU ({newborns.length})
+          </button>
+          <button
+            type="button"
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "postnatal" ? "bg-primary text-white" : "bg-muted"}`}
+            onClick={() => setDetailTab("postnatal")}
+          >
+            Postnatal ({postnatalRecords.length})
+          </button>
+          <button
+            type="button"
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "complications" ? "bg-orange-600 text-white" : "bg-muted"}`}
+            onClick={() => setDetailTab("complications")}
+          >
+            Complications ({complications.length})
+          </button>
+          <button
+            type="button"
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "emergency" ? "bg-red-600 text-white" : "bg-muted"}`}
             onClick={() => setDetailTab("emergency")}
           >
-            Emergency & Theatre ({theatreRequests.length + emergencyEscalations.length})
+            Emergency &amp; Theatre ({theatreRequests.length + emergencyEscalations.length})
           </button>
           <button
             type="button"
-            className={`px-3 py-1.5 rounded text-sm font-medium ${detailTab === "discharge" ? "bg-green-700 text-white" : "bg-muted"}`}
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "discharge" ? "bg-green-700 text-white" : "bg-muted"}`}
             onClick={() => setDetailTab("discharge")}
           >
-            Discharge Readiness ({dischargeReadiness.length})
+            Discharge Gate ({dischargeReadiness.length})
+          </button>
+          <button
+            type="button"
+            style={{ borderRadius: "0px" }}
+            className={`px-3 py-1.5 text-sm font-medium ${detailTab === "timeline" ? "bg-primary text-white" : "bg-muted"}`}
+            onClick={() => setDetailTab("timeline")}
+          >
+            Timeline ({timelineEvents.length})
           </button>
         </div>
+
+        {detailTab === "orders" && (
+          <div className="pv-table-wrap">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-base">Dispatched Clinical Orders &amp; Maternity Medications / MAR</h3>
+              <div className="flex gap-2">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("medication")}>
+                  <Plus size={14} /> Meds / MAR
+                </button>
+                <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("order")}>
+                  <Plus size={14} /> New Investigation Order
+                </button>
+              </div>
+            </div>
+            <table className="pv-table">
+              <thead>
+                <tr><th>Order ID</th><th>Destination</th><th>Type / Test</th><th>Priority</th><th>Indication</th><th>Status</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                {maternityOrders.length === 0 ? (
+                  <tr><td colSpan={7} className="pv-empty">No clinical orders dispatched yet.</td></tr>
+                ) : maternityOrders.map((ord: any) => (
+                  <tr key={ord.maternityOrderId || ord.clinicalOrderId}>
+                    <td><strong>{ord.maternityOrderId}</strong></td>
+                    <td>{ord.destinationModule}</td>
+                    <td>{ord.testOrItemName || ord.orderType}</td>
+                    <td><span className={`pv-badge ${ord.priority === "STAT" ? "is-danger" : ""}`}>{ord.priority}</span></td>
+                    <td>{ord.clinicalIndication || "-"}</td>
+                    <td><span className={`pv-badge ${ord.resultReviewed ? "is-success" : "is-warning"}`}>{ord.resultReviewed ? "REVIEWED" : ord.status}</span></td>
+                    <td>
+                      {!ord.resultReviewed && (
+                        <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => handleReviewOrder(ord.maternityOrderId)}>
+                          Acknowledge Result
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {maternityMedications.length > 0 && (
+              <div className="mt-5">
+                <h4 className="font-semibold text-sm mb-2">Maternity Prescriptions &amp; Intrapartum / Postpartum MAR ({maternityMedications.length})</h4>
+                <table className="pv-table">
+                  <thead><tr><th>Medication</th><th>Subject</th><th>Dose / Route</th><th>Indication</th><th>MAR Status</th><th>Time</th></tr></thead>
+                  <tbody>
+                    {maternityMedications.map((m: any, i: number) => (
+                      <tr key={m.medicationRecordId || i}>
+                        <td><strong>{m.medicationName}</strong></td>
+                        <td>{m.subject || "MATERNAL"}</td>
+                        <td>{[m.dose, m.route].filter(Boolean).join(" / ") || "-"}</td>
+                        <td>{m.indication || "-"}</td>
+                        <td><span className={`pv-badge ${m.administered ? "is-success" : "is-warning"}`} style={{ borderRadius: "0px" }}>{m.administered ? "ADMINISTERED" : "ORDERED"}</span></td>
+                        <td>{formatDateTime(m.recordedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {detailTab === "newborns" && (
+          <div className="pv-table-wrap">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-base">Linked Newborn Registry & Independent Care</h3>
+              <span className="pv-badge" style={{ borderRadius: "0px" }}>
+                Mother Status: {pregnancyDetail.motherDischargeStatus || "ADMITTED"}
+              </span>
+            </div>
+            <table className="pv-table">
+              <thead>
+                <tr><th>Baby Code</th><th>Birth Order</th><th>Name / Sex</th><th>Weight</th><th>Apgar 1/5</th><th>Status & Location</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                {newborns.length === 0 ? (
+                  <tr><td colSpan={7} className="pv-empty">No newborn records created for this pregnancy yet.</td></tr>
+                ) : newborns.map((nb: any) => {
+                  const nbId = nb.newbornPatientId || nb.id;
+                  return (
+                    <tr key={nbId}>
+                      <td><strong>{nb.newbornPatientCode || nbId}</strong></td>
+                      <td>#{nb.birthOrder || 1} ({nb.outcome || "LIVE_BIRTH"})</td>
+                      <td>{nb.firstName} {nb.lastName} | {nb.newbornSex}</td>
+                      <td>{nb.birthWeightKg} kg</td>
+                      <td>{nb.apgar1} / {nb.apgar5}</td>
+                      <td>
+                        <span className={`pv-badge ${nb.clinicalStatus === "NICU_ADMITTED" ? "is-danger" : nb.clinicalStatus === "DISCHARGED" ? "is-success" : "is-warning"}`} style={{ borderRadius: "0px" }}>
+                          {nb.clinicalStatus || "POSTNATAL_ADMITTED"}
+                        </span>
+                        {nb.nicuAdmissionId ? <div className="text-xs opacity-75">NICU: {nb.nicuAdmissionId}</div> : null}
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap gap-1">
+                          {nb.clinicalStatus !== "DISCHARGED" && nb.clinicalStatus !== "DECEASED" && (
+                            <>
+                              <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => { setSelectedNewborn(nb); setNewbornPostnatalForm((f) => ({ ...f, weightKg: String(nb.birthWeightKg || "") })); setModal("newbornPostnatal"); }}>
+                                Newborn Review
+                              </button>
+                              {nb.clinicalStatus !== "NICU_ADMITTED" && (
+                                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px", borderColor: "#dc2626", color: "#dc2626" }} onClick={() => handleAdmitNicu(nbId)}>
+                                  Admit NICU
+                                </button>
+                              )}
+                              <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => handleDischargeNewborn(nbId)}>
+                                Discharge Baby
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {detailTab === "timeline" && (
+          <div className="pv-table-wrap">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-base">Chronological Maternal & Newborn Clinical Timeline</h3>
+            </div>
+            <table className="pv-table">
+              <thead><tr><th>Time</th><th>Event</th><th>Recorded By</th><th>Summary</th></tr></thead>
+              <tbody>
+                {timelineEvents.length === 0 ? (
+                  <tr><td colSpan={4} className="pv-empty">No timeline events logged yet.</td></tr>
+                ) : timelineEvents.map((ev: any, idx: number) => (
+                  <tr key={ev.id || idx}>
+                    <td>{formatDateTime(ev.recordedAt)}</td>
+                    <td><span className="pv-badge" style={{ borderRadius: "0px" }}>{ev.eventType}</span></td>
+                    <td>{ev.recordedBy || "-"}</td>
+                    <td className="text-xs">
+                      {ev.data?.reason || ev.data?.emergencyType || ev.data?.modeOfDelivery || ev.data?.testOrItemName || ev.data?.notes || JSON.stringify(ev.data).slice(0, 90)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {detailTab === "anc" && (
           <div className="pv-table-wrap">
@@ -751,30 +1326,41 @@ export default function MaternityView() {
                 <tr>
                   <th>Delivered At</th>
                   <th>Mode</th>
-                  <th>Sex</th>
+                  <th>Sex / Births</th>
                   <th>Weight</th>
                   <th>Apgar 1m / 5m</th>
                   <th>Blood Loss</th>
                   <th>NICU Transfer</th>
                   <th>Newborn Vaccines</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {deliveries.length === 0 ? (
-                  <tr><td colSpan={8} className="pv-empty">No deliveries recorded for this pregnancy.</td></tr>
+                  <tr><td colSpan={9} className="pv-empty">No deliveries recorded for this pregnancy.</td></tr>
                 ) : (
                   deliveries.map((d, idx) => (
-                    <tr key={d.id || idx}>
+                    <tr key={d.deliveryId || d.id || idx}>
                       <td>{formatDateTime(d.deliveryDateTime)}</td>
-                      <td><strong>{d.modeOfDelivery}</strong></td>
-                      <td>{d.newbornSex}</td>
+                      <td><strong>{d.modeOfDelivery}</strong>{d.plannedModeOfDelivery && d.plannedModeOfDelivery !== d.modeOfDelivery ? <div className="text-xs opacity-70">Planned: {d.plannedModeOfDelivery}</div> : null}</td>
+                      <td>{d.newbornSex}{d.multipleBirth ? ` (${d.birthCount} births)` : ""}</td>
                       <td>{d.birthWeightKg} kg</td>
                       <td>
                         <span className="font-bold">{d.apgar1}/10</span> at 1m, <span className="font-bold">{d.apgar5}/10</span> at 5m
                       </td>
                       <td>{d.estimatedBloodLossMl ? `${d.estimatedBloodLossMl} mL` : "-"}</td>
-                      <td>{d.nicuTransfer ? <span className="text-red-500 font-bold">YES ({d.nicuTransferReason})</span> : "NO"}</td>
+                      <td>{d.nicuTransfer ? <span className="text-red-500 font-bold">YES ({d.nicuTransferReason || "Admitted"})</span> : "NO"}</td>
                       <td>{[d.bcgGiven && "BCG", d.opv0Given && "OPV0", d.hepbGiven && "HepB"].filter(Boolean).join(", ") || "-"}</td>
+                      <td>
+                        <div className="flex flex-wrap gap-1">
+                          <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => { setSelectedDeliveryForAction(d); setAmendDeliveryForm({ modeOfDelivery: d.modeOfDelivery || "VAGINAL", estimatedBloodLossMl: String(d.estimatedBloodLossMl || ""), notes: d.notes || "", reason: "" }); setModal("amendDelivery"); }}>
+                            Amend
+                          </button>
+                          <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => { setSelectedDeliveryForAction(d); setSequentialTwinForm({ newbornFirstName: "", newbornSex: "FEMALE", birthWeightKg: "", modeOfDelivery: d.modeOfDelivery || "VAGINAL", apgar1: "8", apgar5: "9", nicuTransfer: false, nicuTransferReason: "" }); setModal("sequentialTwin"); }}>
+                            + Sequential Twin
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -799,6 +1385,62 @@ export default function MaternityView() {
                 </table>
               </div>
             )}
+          </div>
+        )}
+
+        {detailTab === "postnatal" && (
+          <div className="pv-table-wrap">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-base">Maternal Postnatal Assessments &amp; Puerperal Monitoring</h3>
+              <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("postnatal")}>
+                <Plus size={14} /> Record Postnatal Check
+              </button>
+            </div>
+            <table className="pv-table">
+              <thead><tr><th>Review Date</th><th>Uterine Status</th><th>Bleeding / Lochia</th><th>Breastfeeding</th><th>Follow-Up</th><th>Ready</th><th>Notes</th></tr></thead>
+              <tbody>
+                {postnatalRecords.length === 0 ? (
+                  <tr><td colSpan={7} className="pv-empty">No maternal postnatal assessments recorded yet.</td></tr>
+                ) : postnatalRecords.map((p: any, i: number) => (
+                  <tr key={p.postnatalRecordId || i}>
+                    <td>{formatDateTime(p.reviewDateTime)}</td>
+                    <td>{p.uterineStatus || "-"}</td>
+                    <td>{p.bleedingStatus || "-"}</td>
+                    <td>{p.breastfeedingStatus || "-"}</td>
+                    <td>{p.followUpDate ? formatDate(p.followUpDate) : "-"}</td>
+                    <td><span className={`pv-badge ${p.dischargeReady ? "is-success" : "is-warning"}`} style={{ borderRadius: "0px" }}>{p.dischargeReady ? "READY" : "OBSERVING"}</span></td>
+                    <td>{p.notes || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {detailTab === "complications" && (
+          <div className="pv-table-wrap">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold text-base text-orange-700">Maternal &amp; Neonatal Complications Log</h3>
+              <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("complication")}>
+                <Plus size={14} /> Log Complication
+              </button>
+            </div>
+            <table className="pv-table">
+              <thead><tr><th>Occurred At</th><th>Subject</th><th>Type</th><th>Severity</th><th>Notes</th></tr></thead>
+              <tbody>
+                {complications.length === 0 ? (
+                  <tr><td colSpan={5} className="pv-empty">No clinical complications logged.</td></tr>
+                ) : complications.map((c: any, i: number) => (
+                  <tr key={c.complicationId || i}>
+                    <td>{formatDateTime(c.occurredAt)}</td>
+                    <td>{c.subject || "MATERNAL"}</td>
+                    <td><strong>{c.type}</strong></td>
+                    <td><span className={`pv-badge ${["HIGH", "CRITICAL"].includes(c.severity) ? "is-danger" : "is-warning"}`} style={{ borderRadius: "0px" }}>{c.severity}</span></td>
+                    <td>{c.notes || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 
@@ -873,19 +1515,34 @@ export default function MaternityView() {
 
             {/* Emergency Escalations table */}
             <div>
-              <h4 className="font-semibold text-sm mb-2">Emergency Escalations Log</h4>
+              <h4 className="font-semibold text-sm mb-2">Emergency Escalations Log & Blood Bank Dispatch</h4>
               <table className="pv-table">
-                <thead><tr><th>Type</th><th>Blood Loss</th><th>BP</th><th>Targets</th><th>Time</th></tr></thead>
+                <thead><tr><th>Type</th><th>Severity</th><th>Blood Loss</th><th>Blood Request</th><th>Status</th><th>Time</th><th>Actions</th></tr></thead>
                 <tbody>
                   {emergencyEscalations.length === 0 ? (
-                    <tr><td colSpan={5} className="pv-empty">No emergency escalations recorded.</td></tr>
+                    <tr><td colSpan={7} className="pv-empty">No emergency escalations recorded.</td></tr>
                   ) : emergencyEscalations.map((e: any, i: number) => (
-                    <tr key={e.id || i}>
-                      <td><span className="pv-badge is-danger">{e.emergencyType}</span></td>
-                      <td>{e.bloodLossMl ? `${e.bloodLossMl} mL` : "-"}</td>
-                      <td>{e.bpSystolic && e.bpDiastolic ? `${e.bpSystolic}/${e.bpDiastolic}` : "-"}</td>
-                      <td>{e.escalationTargets || "-"}</td>
-                      <td>{formatDateTime(e.createdAt)}</td>
+                    <tr key={e.escalationId || e.id || i}>
+                      <td><span className="pv-badge is-danger" style={{ borderRadius: "0px" }}>{e.emergencyType || e.reason}</span></td>
+                      <td>{e.severity || "HIGH"}</td>
+                      <td>{e.bloodLossEstimateMl || e.bloodLossMl ? `${e.bloodLossEstimateMl || e.bloodLossMl} mL` : "-"}</td>
+                      <td>{e.bloodRequestId || "-"}</td>
+                      <td><span className={`pv-badge ${e.status === "RESOLVED" ? "is-success" : e.status === "ACKNOWLEDGED" ? "is-warning" : "is-danger"}`} style={{ borderRadius: "0px" }}>{e.status || "OPEN"}</span></td>
+                      <td>{formatDateTime(e.escalatedAt || e.createdAt)}</td>
+                      <td>
+                        <div className="flex gap-1">
+                          {e.status === "OPEN" && e.escalationId && (
+                            <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => handleAcknowledgeEscalation(e.escalationId)}>
+                              Acknowledge
+                            </button>
+                          )}
+                          {e.status !== "RESOLVED" && e.escalationId && (
+                            <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => handleResolveEscalation(e.escalationId)}>
+                              Resolve
+                            </button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -944,9 +1601,20 @@ export default function MaternityView() {
                 <label><span className="text-sm font-medium">Evaluating Clinician</span><input className="mt-1 w-full border border-border rounded px-2 py-1 text-sm" value={dischargeForm.evaluatingClinician} onChange={e => setDischargeForm(f => ({ ...f, evaluatingClinician: e.target.value }))} placeholder="Dr. / Midwife name" /></label>
                 <label><span className="text-sm font-medium">Discharge Plan Notes</span><textarea className="mt-1 w-full border border-border rounded px-2 py-1 text-sm" rows={2} value={dischargeForm.dischargePlanNotes} onChange={e => setDischargeForm(f => ({ ...f, dischargePlanNotes: e.target.value }))} /></label>
               </div>
-              <button type="button" className="nursing-action-btn" disabled={saving} onClick={submitDischarge}>
-                <Save size={14} /> {saving ? "Saving..." : "Save Discharge Assessment"}
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving} onClick={submitDischarge}>
+                  <Save size={14} /> {saving ? "Saving..." : "Save Discharge Assessment"}
+                </button>
+                <button
+                  type="button"
+                  className="nursing-secondary-btn"
+                  style={{ borderRadius: "0px", borderColor: "#15803d", color: "#15803d" }}
+                  disabled={saving || pregnancyDetail.motherDischargeStatus === "DISCHARGED"}
+                  onClick={handleDischargeMother}
+                >
+                  {pregnancyDetail.motherDischargeStatus === "DISCHARGED" ? "Mother Discharged" : "Execute Maternal Discharge"}
+                </button>
+              </div>
               {dischargeReadiness.length > 0 && (
                 <div className="mt-5">
                   <h4 className="font-semibold text-sm mb-2">Past Assessments</h4>
@@ -1209,31 +1877,323 @@ export default function MaternityView() {
 
         {modal === "delivery" && (
           <div className="module-modal-backdrop">
-            <form className="module-modal maternity-modal" onSubmit={submitDelivery}>
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitDelivery}>
               <div className="module-modal-header">
-                <h3>Document Delivery & Newborn</h3>
+                <h3>Document Delivery &amp; Newborn(s)</h3>
                 <FormRailDetails action="Document Delivery & Newborn" />
                 <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
               </div>
               <div className="nursing-form-grid">
                 <label><span>Delivery Date</span><input type="date" required value={deliveryForm.deliveryDate} onChange={(e) => setDeliveryForm({ ...deliveryForm, deliveryDate: e.target.value })} /></label>
                 <label><span>Delivery Time</span><input type="time" required value={deliveryForm.deliveryTime} onChange={(e) => setDeliveryForm({ ...deliveryForm, deliveryTime: e.target.value })} /></label>
-                <label><span>Mode of Delivery</span><select value={deliveryForm.modeOfDelivery} onChange={(e) => setDeliveryForm({ ...deliveryForm, modeOfDelivery: e.target.value })}><option>VAGINAL</option><option>VACUUM</option><option>FORCEPS</option><option>EMERGENCY_CS</option><option>ELECTIVE_CS</option></select></label>
-                <label><span>Newborn Sex</span><select value={deliveryForm.newbornSex} onChange={(e) => setDeliveryForm({ ...deliveryForm, newbornSex: e.target.value })}><option>FEMALE</option><option>MALE</option><option>INDETERMINATE</option></select></label>
-                <label><span>Birth Weight (kg)</span><input type="number" step="0.01" required value={deliveryForm.birthWeightKg} onChange={(e) => setDeliveryForm({ ...deliveryForm, birthWeightKg: e.target.value })} /></label>
+                <label><span>Planned Mode</span><select value={deliveryForm.plannedModeOfDelivery} onChange={(e) => setDeliveryForm({ ...deliveryForm, plannedModeOfDelivery: e.target.value })}><option value="VAGINAL">Vaginal</option><option value="ELECTIVE_CS">Elective CS</option><option value="ASSISTED">Assisted</option></select></label>
+                <label><span>Actual Mode of Delivery</span><select value={deliveryForm.modeOfDelivery} onChange={(e) => setDeliveryForm({ ...deliveryForm, modeOfDelivery: e.target.value })}><option>VAGINAL</option><option>VACUUM</option><option>FORCEPS</option><option>EMERGENCY_CS</option><option>ELECTIVE_CS</option></select></label>
                 <label><span>Estimated Blood Loss (mL)</span><input type="number" value={deliveryForm.estimatedBloodLossMl} onChange={(e) => setDeliveryForm({ ...deliveryForm, estimatedBloodLossMl: e.target.value })} /></label>
-                <div className="wide flex items-center gap-4 py-2">
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={deliveryForm.nicuTransfer} onChange={(e) => setDeliveryForm({ ...deliveryForm, nicuTransfer: e.target.checked })} /> Transfer to NICU</label>
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={deliveryForm.bcgGiven} onChange={(e) => setDeliveryForm({ ...deliveryForm, bcgGiven: e.target.checked })} /> BCG Given</label>
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={deliveryForm.opv0Given} onChange={(e) => setDeliveryForm({ ...deliveryForm, opv0Given: e.target.checked })} /> OPV0 Given</label>
+                <div className="wide flex justify-between items-center py-2 border-t border-border mt-2">
+                  <strong className="text-sm">{multipleBirths.length > 0 ? `Multiple Birth Newborns (${multipleBirths.length})` : "Single Newborn Details"}</strong>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className="nursing-secondary-btn"
+                      style={{ borderRadius: "0px" }}
+                      onClick={() => {
+                        if (multipleBirths.length === 0) {
+                          setMultipleBirths([
+                            { ...emptyNewbornSlot(), birthOrder: 1, newbornSex: deliveryForm.newbornSex, birthWeightKg: deliveryForm.birthWeightKg, nicuTransfer: deliveryForm.nicuTransfer, nicuTransferReason: deliveryForm.nicuTransferReason },
+                            { ...emptyNewbornSlot(), birthOrder: 2 },
+                          ]);
+                        } else {
+                          setMultipleBirths([...multipleBirths, { ...emptyNewbornSlot(), birthOrder: multipleBirths.length + 1 }]);
+                        }
+                      }}
+                    >
+                      + Add Twin / Multiple
+                    </button>
+                    {multipleBirths.length > 0 && (
+                      <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setMultipleBirths([])}>
+                        Single Baby Mode
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {deliveryForm.nicuTransfer ? (
-                  <label className="wide"><span>NICU Transfer Reason</span><input value={deliveryForm.nicuTransferReason} onChange={(e) => setDeliveryForm({ ...deliveryForm, nicuTransferReason: e.target.value })} placeholder="Respiratory distress, low birth weight..." /></label>
-                ) : null}
+                {multipleBirths.length === 0 ? (
+                  <>
+                    <label><span>Newborn Sex</span><select value={deliveryForm.newbornSex} onChange={(e) => setDeliveryForm({ ...deliveryForm, newbornSex: e.target.value })}><option>FEMALE</option><option>MALE</option><option>INDETERMINATE</option></select></label>
+                    <label><span>Birth Weight (kg)</span><input type="number" step="0.01" required value={deliveryForm.birthWeightKg} onChange={(e) => setDeliveryForm({ ...deliveryForm, birthWeightKg: e.target.value })} /></label>
+                    <div className="wide flex items-center gap-4 py-2">
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={deliveryForm.nicuTransfer} onChange={(e) => setDeliveryForm({ ...deliveryForm, nicuTransfer: e.target.checked })} /> Transfer to NICU</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={deliveryForm.bcgGiven} onChange={(e) => setDeliveryForm({ ...deliveryForm, bcgGiven: e.target.checked })} /> BCG Given</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={deliveryForm.opv0Given} onChange={(e) => setDeliveryForm({ ...deliveryForm, opv0Given: e.target.checked })} /> OPV0 Given</label>
+                    </div>
+                    {deliveryForm.nicuTransfer ? (
+                      <label className="wide"><span>NICU Transfer Reason</span><input value={deliveryForm.nicuTransferReason} onChange={(e) => setDeliveryForm({ ...deliveryForm, nicuTransferReason: e.target.value })} placeholder="Respiratory distress, low birth weight..." /></label>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="wide flex flex-col gap-3">
+                    {multipleBirths.map((nb, idx) => (
+                      <div key={idx} className="p-3 border border-border bg-muted/30" style={{ borderRadius: "0px" }}>
+                        <div className="text-xs font-bold mb-2">Newborn #{idx + 1}</div>
+                        <div className="nursing-form-grid">
+                          <label><span>Name</span><input placeholder={`Twin ${idx + 1}`} value={nb.newbornFirstName} onChange={(e) => setMultipleBirths((prev) => prev.map((row, i) => (i === idx ? { ...row, newbornFirstName: e.target.value } : row)))} /></label>
+                          <label><span>Sex</span><select value={nb.newbornSex} onChange={(e) => setMultipleBirths((prev) => prev.map((row, i) => (i === idx ? { ...row, newbornSex: e.target.value } : row)))}><option>FEMALE</option><option>MALE</option><option>OTHER</option></select></label>
+                          <label><span>Weight (kg)</span><input type="number" step="0.01" required value={nb.birthWeightKg} onChange={(e) => setMultipleBirths((prev) => prev.map((row, i) => (i === idx ? { ...row, birthWeightKg: e.target.value } : row)))} /></label>
+                          <label><span>Outcome</span><select value={nb.outcome} onChange={(e) => setMultipleBirths((prev) => prev.map((row, i) => (i === idx ? { ...row, outcome: e.target.value } : row)))}><option value="LIVE_BIRTH">Live Birth</option><option value="STILLBIRTH">Stillbirth</option><option value="NEONATAL_DEATH">Neonatal Death</option></select></label>
+                          <label><span>Apgar 1m</span><input type="number" min="0" max="10" value={nb.apgar1} onChange={(e) => setMultipleBirths((prev) => prev.map((row, i) => (i === idx ? { ...row, apgar1: e.target.value } : row)))} /></label>
+                          <label><span>Apgar 5m</span><input type="number" min="0" max="10" value={nb.apgar5} onChange={(e) => setMultipleBirths((prev) => prev.map((row, i) => (i === idx ? { ...row, apgar5: e.target.value } : row)))} /></label>
+                          <label className="flex items-center gap-2"><input type="checkbox" checked={nb.nicuTransfer} onChange={(e) => setMultipleBirths((prev) => prev.map((row, i) => (i === idx ? { ...row, nicuTransfer: e.target.checked } : row)))} /> Admit Twin #{idx + 1} to NICU</label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="module-modal-footer">
-                <button type="button" className="nursing-secondary-btn" onClick={() => setModal("")}>Cancel</button>
-                <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Saving..." : "Save Delivery Record"}</button>
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Save Delivery Record"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "labor" && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitLabor}>
+              <div className="module-modal-header">
+                <h3>Initiate Labour Admission</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Admission Source</span>
+                  <select value={laborForm.admissionSource} onChange={(e) => setLaborForm({ ...laborForm, admissionSource: e.target.value })}>
+                    <option value="ANC">ANC Clinic Follow-up</option>
+                    <option value="DIRECT">Direct Maternity Presentation</option>
+                    <option value="ED_TRANSFER">Emergency Dept Transfer</option>
+                    <option value="EXTERNAL_REFERRAL">External Referral</option>
+                    <option value="INPATIENT">Inpatient Antenatal Ward</option>
+                  </select>
+                </label>
+                <label><span>Labour Phase</span>
+                  <select value={laborForm.phase} onChange={(e) => setLaborForm({ ...laborForm, phase: e.target.value })}>
+                    <option value="LATENT">Latent Phase</option>
+                    <option value="ACTIVE">Active Phase (Partograph Ready)</option>
+                  </select>
+                </label>
+                <label><span>Admission Date</span><input type="date" required value={laborForm.admissionDate} onChange={(e) => setLaborForm({ ...laborForm, admissionDate: e.target.value })} /></label>
+                <label><span>Admission Time</span><input type="time" required value={laborForm.admissionTime} onChange={(e) => setLaborForm({ ...laborForm, admissionTime: e.target.value })} /></label>
+                <label><span>Ward Location</span><input value={laborForm.wardLocation} onChange={(e) => setLaborForm({ ...laborForm, wardLocation: e.target.value })} /></label>
+                <label><span>Bed Number</span><input value={laborForm.bedNumber} onChange={(e) => setLaborForm({ ...laborForm, bedNumber: e.target.value })} /></label>
+                <label><span>Midwife Name</span><input value={laborForm.midwifeName} onChange={(e) => setLaborForm({ ...laborForm, midwifeName: e.target.value })} /></label>
+                <label className="wide flex items-center gap-2 py-1">
+                  <input type="checkbox" checked={laborForm.admitInpatient} onChange={(e) => setLaborForm({ ...laborForm, admitInpatient: e.target.checked })} />
+                  <span>Create formal Inpatient Ward / Bed Admission (`InPatient` episode)</span>
+                </label>
+                <label className="wide"><span>Clinical Admission Notes</span><textarea value={laborForm.notes} onChange={(e) => setLaborForm({ ...laborForm, notes: e.target.value })} /></label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Admit to Labour Ward"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "postnatal" && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitPostnatal}>
+              <div className="module-modal-header">
+                <h3>Record Maternal Postnatal Assessment</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Review Date</span><input type="date" required value={postnatalForm.reviewDate} onChange={(e) => setPostnatalForm({ ...postnatalForm, reviewDate: e.target.value })} /></label>
+                <label><span>Review Time</span><input type="time" required value={postnatalForm.reviewTime} onChange={(e) => setPostnatalForm({ ...postnatalForm, reviewTime: e.target.value })} /></label>
+                <label><span>Uterine Involution / Status</span><input value={postnatalForm.uterineStatus} onChange={(e) => setPostnatalForm({ ...postnatalForm, uterineStatus: e.target.value })} placeholder="Firm / Well contracted" /></label>
+                <label><span>Bleeding / Lochia</span><input value={postnatalForm.bleedingStatus} onChange={(e) => setPostnatalForm({ ...postnatalForm, bleedingStatus: e.target.value })} placeholder="Lochia rubra normal" /></label>
+                <label><span>Breastfeeding Status</span><input value={postnatalForm.breastfeedingStatus} onChange={(e) => setPostnatalForm({ ...postnatalForm, breastfeedingStatus: e.target.value })} placeholder="Latching well" /></label>
+                <label><span>Follow-Up Date</span><input type="date" value={postnatalForm.followUpDate} onChange={(e) => setPostnatalForm({ ...postnatalForm, followUpDate: e.target.value })} /></label>
+                <label className="wide flex items-center gap-2"><input type="checkbox" checked={postnatalForm.dischargeReady} onChange={(e) => setPostnatalForm({ ...postnatalForm, dischargeReady: e.target.checked })} /> Cleared medically for maternal discharge</label>
+                <label className="wide"><span>Notes</span><textarea value={postnatalForm.notes} onChange={(e) => setPostnatalForm({ ...postnatalForm, notes: e.target.value })} /></label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Save Postnatal Check"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "complication" && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitComplication}>
+              <div className="module-modal-header">
+                <h3>Log Maternal or Neonatal Complication</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Subject</span><select value={complicationForm.subject} onChange={(e) => setComplicationForm({ ...complicationForm, subject: e.target.value })}><option value="MATERNAL">Maternal</option><option value="NEONATAL">Neonatal</option></select></label>
+                <label><span>Severity</span><select value={complicationForm.severity} onChange={(e) => setComplicationForm({ ...complicationForm, severity: e.target.value })}><option value="MILD">Mild</option><option value="MODERATE">Moderate</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option></select></label>
+                <label className="wide"><span>Complication Type</span><input required value={complicationForm.type} onChange={(e) => setComplicationForm({ ...complicationForm, type: e.target.value })} placeholder="e.g. PPH, SEPSIS, RETAINED_PLACENTA, BIRTH_ASPHYXIA" /></label>
+                <label><span>Occurred Date</span><input type="date" value={complicationForm.occurredDate} onChange={(e) => setComplicationForm({ ...complicationForm, occurredDate: e.target.value })} /></label>
+                <label><span>Occurred Time</span><input type="time" value={complicationForm.occurredTime} onChange={(e) => setComplicationForm({ ...complicationForm, occurredTime: e.target.value })} /></label>
+                <label className="wide"><span>Clinical Notes &amp; Actions</span><textarea value={complicationForm.notes} onChange={(e) => setComplicationForm({ ...complicationForm, notes: e.target.value })} /></label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Log Complication"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "medication" && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitMedication}>
+              <div className="module-modal-header">
+                <h3>Maternity Medication Order &amp; MAR</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Medication Name</span><input required value={medForm.medicationName} onChange={(e) => setMedForm({ ...medForm, medicationName: e.target.value })} placeholder="e.g. Oxytocin 10 IU / MgSO4 / Vitamin K" /></label>
+                <label><span>Dose</span><input value={medForm.dose} onChange={(e) => setMedForm({ ...medForm, dose: e.target.value })} placeholder="e.g. 10 IU" /></label>
+                <label><span>Route</span><select value={medForm.route} onChange={(e) => setMedForm({ ...medForm, route: e.target.value })}><option>IV</option><option>IM</option><option>ORAL</option><option>TOPICAL</option></select></label>
+                <label><span>Priority</span><select value={medForm.priority} onChange={(e) => setMedForm({ ...medForm, priority: e.target.value })}><option>STAT</option><option>URGENT</option><option>ROUTINE</option></select></label>
+                <label className="wide"><span>Clinical Indication</span><input value={medForm.indication} onChange={(e) => setMedForm({ ...medForm, indication: e.target.value })} placeholder="Active management 3rd stage / PPH prophylaxis" /></label>
+                <label className="wide flex items-center gap-2"><input type="checkbox" checked={medForm.administered} onChange={(e) => setMedForm({ ...medForm, administered: e.target.checked })} /> Mark as already administered (MAR recorded)</label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Submit Medication"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "amendDelivery" && selectedDeliveryForAction && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitAmendDelivery}>
+              <div className="module-modal-header">
+                <h3>Authorized Delivery Amendment ({selectedDeliveryForAction.deliveryId})</h3>
+                <button type="button" className="module-modal-close" onClick={() => { setModal(""); setSelectedDeliveryForAction(null); }}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Mode of Delivery</span><select value={amendDeliveryForm.modeOfDelivery} onChange={(e) => setAmendDeliveryForm({ ...amendDeliveryForm, modeOfDelivery: e.target.value })}><option value="VAGINAL">Vaginal</option><option value="ASSISTED">Assisted</option><option value="C_SECTION">C-Section</option></select></label>
+                <label><span>Estimated Blood Loss (mL)</span><input type="number" value={amendDeliveryForm.estimatedBloodLossMl} onChange={(e) => setAmendDeliveryForm({ ...amendDeliveryForm, estimatedBloodLossMl: e.target.value })} /></label>
+                <label className="wide"><span>Audit Amendment Reason (Required)</span><textarea required value={amendDeliveryForm.reason} onChange={(e) => setAmendDeliveryForm({ ...amendDeliveryForm, reason: e.target.value })} placeholder="Clinical correction / operative measurement update..." /></label>
+                <label className="wide"><span>Updated Notes</span><textarea value={amendDeliveryForm.notes} onChange={(e) => setAmendDeliveryForm({ ...amendDeliveryForm, notes: e.target.value })} /></label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => { setModal(""); setSelectedDeliveryForAction(null); }}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Save Amendment"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "sequentialTwin" && selectedDeliveryForAction && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitSequentialTwin}>
+              <div className="module-modal-header">
+                <h3>Add Sequential Twin / Multiple Newborn</h3>
+                <button type="button" className="module-modal-close" onClick={() => { setModal(""); setSelectedDeliveryForAction(null); }}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Baby Name</span><input value={sequentialTwinForm.newbornFirstName} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, newbornFirstName: e.target.value })} placeholder="Twin 2" /></label>
+                <label><span>Sex</span><select value={sequentialTwinForm.newbornSex} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, newbornSex: e.target.value })}><option>FEMALE</option><option>MALE</option><option>OTHER</option></select></label>
+                <label><span>Birth Weight (kg)</span><input type="number" step="0.01" required value={sequentialTwinForm.birthWeightKg} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, birthWeightKg: e.target.value })} /></label>
+                <label><span>Delivery Mode for This Twin</span><select value={sequentialTwinForm.modeOfDelivery} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, modeOfDelivery: e.target.value })}><option value="VAGINAL">Vaginal</option><option value="ASSISTED">Assisted</option><option value="C_SECTION">Emergency C-Section</option></select></label>
+                <label><span>Apgar 1m</span><input type="number" min="0" max="10" value={sequentialTwinForm.apgar1} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, apgar1: e.target.value })} /></label>
+                <label><span>Apgar 5m</span><input type="number" min="0" max="10" value={sequentialTwinForm.apgar5} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, apgar5: e.target.value })} /></label>
+                <label className="wide flex items-center gap-2"><input type="checkbox" checked={sequentialTwinForm.nicuTransfer} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, nicuTransfer: e.target.checked })} /> Transfer Newborn to NICU</label>
+                {sequentialTwinForm.nicuTransfer && <label className="wide"><span>NICU Reason</span><input value={sequentialTwinForm.nicuTransferReason} onChange={(e) => setSequentialTwinForm({ ...sequentialTwinForm, nicuTransferReason: e.target.value })} /></label>}
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => { setModal(""); setSelectedDeliveryForAction(null); }}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Register Newborn"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "dating" && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitDatingAmendment}>
+              <div className="module-modal-header">
+                <h3>Amend Pregnancy Dating (Audited)</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>New Estimated Due Date</span><input type="date" required value={datingForm.estimatedDueDate} onChange={(e) => setDatingForm({ ...datingForm, estimatedDueDate: e.target.value })} /></label>
+                <label><span>Dating Source</span>
+                  <select value={datingForm.datingSource} onChange={(e) => setDatingForm({ ...datingForm, datingSource: e.target.value })}>
+                    <option value="ULTRASOUND">Obstetric Ultrasound</option>
+                    <option value="LMP">Corrected LMP</option>
+                    <option value="CLINICAL">Clinical Assessment</option>
+                  </select>
+                </label>
+                <label className="wide"><span>Audit Justification (Required)</span><textarea required value={datingForm.reason} onChange={(e) => setDatingForm({ ...datingForm, reason: e.target.value })} placeholder="First-trimester CRL scan measurement..." /></label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Commit Dating Amendment"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "order" && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitOrder}>
+              <div className="module-modal-header">
+                <h3>Dispatch Maternity Clinical Order</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Destination Engine</span>
+                  <select value={orderForm.destinationModule} onChange={(e) => setOrderForm({ ...orderForm, destinationModule: e.target.value })}>
+                    <option value="LABORATORY">Laboratory (ANC Panel / Group &amp; Crossmatch)</option>
+                    <option value="RADIOLOGY">Radiology (Obstetric Ultrasound)</option>
+                    <option value="PHARMACY">Pharmacy (Oxytocin / Supplements / MgSO4)</option>
+                    <option value="BLOOD_BANK">Blood Bank</option>
+                  </select>
+                </label>
+                <label><span>Priority</span>
+                  <select value={orderForm.priority} onChange={(e) => setOrderForm({ ...orderForm, priority: e.target.value })}>
+                    <option value="ROUTINE">Routine</option>
+                    <option value="URGENT">Urgent</option>
+                    <option value="STAT">STAT</option>
+                  </select>
+                </label>
+                <label className="wide"><span>Order / Test / Medication</span><input required value={orderForm.testName} onChange={(e) => setOrderForm({ ...orderForm, testName: e.target.value })} placeholder="e.g. Obstetric Dating Ultrasound / Hb & Blood Group" /></label>
+                <label className="wide"><span>Clinical Indication</span><input required value={orderForm.clinicalIndication} onChange={(e) => setOrderForm({ ...orderForm, clinicalIndication: e.target.value })} placeholder="Routine ANC screen / pre-eclampsia workup..." /></label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Sending..." : "Dispatch Order"}</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {modal === "newbornPostnatal" && selectedNewborn && (
+          <div className="module-modal-backdrop">
+            <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitNewbornPostnatal}>
+              <div className="module-modal-header">
+                <h3>Newborn Postnatal Check — {selectedNewborn.newbornPatientCode}</h3>
+                <button type="button" className="module-modal-close" onClick={() => { setModal(""); setSelectedNewborn(null); }}>×</button>
+              </div>
+              <div className="nursing-form-grid">
+                <label><span>Weight (kg)</span><input type="number" step="0.01" required value={newbornPostnatalForm.weightKg} onChange={(e) => setNewbornPostnatalForm({ ...newbornPostnatalForm, weightKg: e.target.value })} /></label>
+                <label><span>Temp (°C)</span><input type="number" step="0.1" value={newbornPostnatalForm.temperature} onChange={(e) => setNewbornPostnatalForm({ ...newbornPostnatalForm, temperature: e.target.value })} /></label>
+                <label><span>Heart Rate (bpm)</span><input type="number" value={newbornPostnatalForm.heartRate} onChange={(e) => setNewbornPostnatalForm({ ...newbornPostnatalForm, heartRate: e.target.value })} /></label>
+                <label><span>Resp Rate (/min)</span><input type="number" value={newbornPostnatalForm.respiratoryRate} onChange={(e) => setNewbornPostnatalForm({ ...newbornPostnatalForm, respiratoryRate: e.target.value })} /></label>
+                <label><span>Feeding Status</span><input value={newbornPostnatalForm.feedingStatus} onChange={(e) => setNewbornPostnatalForm({ ...newbornPostnatalForm, feedingStatus: e.target.value })} /></label>
+                <label><span>Jaundice</span><input value={newbornPostnatalForm.jaundiceStatus} onChange={(e) => setNewbornPostnatalForm({ ...newbornPostnatalForm, jaundiceStatus: e.target.value })} /></label>
+                <label className="wide"><span>Notes</span><textarea value={newbornPostnatalForm.notes} onChange={(e) => setNewbornPostnatalForm({ ...newbornPostnatalForm, notes: e.target.value })} /></label>
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => { setModal(""); setSelectedNewborn(null); }}>Cancel</button>
+                <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Save Newborn Review"}</button>
               </div>
             </form>
           </div>
@@ -1251,10 +2211,19 @@ export default function MaternityView() {
           <p className="pv-subtitle">ANC journey tracking, partograph monitoring, safe delivery records, newborn linkage, and high-risk alerts.</p>
         </div>
         <div className="nursing-header-actions">
-          <button type="button" className="nursing-secondary-btn" onClick={loadData}>
+          <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={openWorklistsModal}>
+            Worklists
+          </button>
+          <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={openReportsModal}>
+            Reports
+          </button>
+          <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={openPolicyConfigModal}>
+            Policy Config
+          </button>
+          <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={loadData}>
             <RefreshCw size={15} /> Refresh
           </button>
-          <button type="button" className="nursing-action-btn" onClick={() => setModal("enroll")}>
+          <button type="button" className="nursing-action-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("enroll")}>
             <Plus size={15} /> Enroll Pregnancy
           </button>
         </div>
@@ -1481,6 +2450,10 @@ export default function MaternityView() {
                 </div>
               </label>
               <label className="wide">
+                <span>Duplicate Active Override Reason (only if patient already has an active pregnancy)</span>
+                <input value={formData.duplicateOverrideReason} onChange={(event) => setFormData({ ...formData, duplicateOverrideReason: event.target.value })} placeholder="Authorized clinical justification if overriding existing active episode" />
+              </label>
+              <label className="wide">
                 <span>Notes</span>
                 <textarea value={formData.notes} onChange={(event) => setFormData({ ...formData, notes: event.target.value })} placeholder="Initial ANC notes, doctor review instructions, CHW context..." />
               </label>
@@ -1494,6 +2467,74 @@ export default function MaternityView() {
           </form>
         </div>
       ) : null}
+
+      {modal === "config" && (
+        <div className="module-modal-backdrop">
+          <form className="module-modal maternity-modal" style={{ borderRadius: "0px" }} onSubmit={submitPolicyConfig}>
+            <div className="module-modal-header">
+              <h3>Facility Maternity Clinical &amp; Tariff Policy</h3>
+              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+            </div>
+            <div className="nursing-form-grid">
+              <label className="wide"><span>ANC Schedule Weeks (comma-separated)</span><input value={configForm.ancRecommendedWeeks} onChange={(e) => setConfigForm({ ...configForm, ancRecommendedWeeks: e.target.value })} /></label>
+              <label><span>PPH Threshold (mL)</span><input type="number" value={configForm.pphBloodLossThresholdMl} onChange={(e) => setConfigForm({ ...configForm, pphBloodLossThresholdMl: e.target.value })} /></label>
+              <label><span>Overdue Observation (min)</span><input type="number" value={configForm.partographOverdueMinutes} onChange={(e) => setConfigForm({ ...configForm, partographOverdueMinutes: e.target.value })} /></label>
+              <label><span>Hypertension Sys Limit</span><input type="number" value={configForm.hypertensionThresholdSystolic} onChange={(e) => setConfigForm({ ...configForm, hypertensionThresholdSystolic: e.target.value })} /></label>
+              <label><span>Hypertension Dia Limit</span><input type="number" value={configForm.hypertensionThresholdDiastolic} onChange={(e) => setConfigForm({ ...configForm, hypertensionThresholdDiastolic: e.target.value })} /></label>
+              <label><span>FHR Normal Min (bpm)</span><input type="number" value={configForm.fhrNormalMin} onChange={(e) => setConfigForm({ ...configForm, fhrNormalMin: e.target.value })} /></label>
+              <label><span>FHR Normal Max (bpm)</span><input type="number" value={configForm.fhrNormalMax} onChange={(e) => setConfigForm({ ...configForm, fhrNormalMax: e.target.value })} /></label>
+              <label><span>Normal Delivery Tariff Code</span><input value={configForm.normalDeliveryCode} onChange={(e) => setConfigForm({ ...configForm, normalDeliveryCode: e.target.value })} placeholder="ChargeMaster code (optional)" /></label>
+              <label><span>C-Section Tariff Code</span><input value={configForm.cSectionCode} onChange={(e) => setConfigForm({ ...configForm, cSectionCode: e.target.value })} placeholder="ChargeMaster code (optional)" /></label>
+            </div>
+            <div className="module-modal-footer">
+              <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button>
+              <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Save Policy"}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {modal === "worklists" && worklists && (
+        <div className="module-modal-backdrop">
+          <section className="module-modal maternity-modal" style={{ borderRadius: "0px" }}>
+            <div className="module-modal-header">
+              <h3>Maternity Clinical &amp; Escalation Worklists</h3>
+              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+            </div>
+            <div className="text-sm flex flex-col gap-3">
+              <div><strong>Missed ANC Follow-ups:</strong> {(worklists.missedAncList || []).length}</div>
+              <div><strong>Overdue Partograph Observations:</strong> {(worklists.overduePartographObservations || []).length}</div>
+              <div><strong>Unacknowledged Escalations:</strong> {(worklists.unacknowledgedEscalations || []).length}</div>
+              <div><strong>Mothers Discharged / Newborn Still Admitted:</strong> {(worklists.motherDischargedNewbornAdmitted || []).length}</div>
+            </div>
+            <div className="module-modal-footer">
+              <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Close</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {modal === "reports" && reportsData && (
+        <div className="module-modal-backdrop">
+          <section className="module-modal maternity-modal" style={{ borderRadius: "0px" }}>
+            <div className="module-modal-header">
+              <h3>Maternity Operational &amp; Outcome Reports</h3>
+              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="p-2 border border-border"><strong>Total Deliveries:</strong> {reportsData.deliveryBreakdown?.totalDeliveries || 0} (Multiples: {reportsData.deliveryBreakdown?.multipleBirths || 0})</div>
+              <div className="p-2 border border-border"><strong>Modes:</strong> Vaginal {reportsData.deliveryBreakdown?.modes?.VAGINAL || 0} / Assisted {reportsData.deliveryBreakdown?.modes?.ASSISTED || 0} / CS {reportsData.deliveryBreakdown?.modes?.C_SECTION || 0}</div>
+              <div className="p-2 border border-border"><strong>Live Births / Stillbirths:</strong> {reportsData.neonatalOutcomes?.liveBirths || 0} / {reportsData.neonatalOutcomes?.stillbirths || 0}</div>
+              <div className="p-2 border border-border"><strong>NICU Admissions / Discharged Babies:</strong> {reportsData.neonatalOutcomes?.nicuAdmissions || 0} / {reportsData.neonatalOutcomes?.dischargedNewborns || 0}</div>
+              <div className="p-2 border border-border"><strong>Theatre Requests:</strong> {reportsData.safetyAndEscalations?.theatreRequestsTotal || 0}</div>
+              <div className="p-2 border border-border"><strong>Open Escalations:</strong> {reportsData.safetyAndEscalations?.openEscalations || 0}</div>
+            </div>
+            <div className="module-modal-footer">
+              <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Close</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
