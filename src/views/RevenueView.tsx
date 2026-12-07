@@ -49,6 +49,7 @@ export default function RevenueView() {
   const [payer, setPayer] = useState("ALL");
   const [bucket, setBucket] = useState("ALL");
   const [selected, setSelected] = useState<any | null>(null);
+  const [enterpriseDash, setEnterpriseDash] = useState<any>(null);
   const [modal, setModal] = useState<"followup" | "denial" | "">("");
   const [actionForm, setActionForm] = useState(emptyActionForm);
   const [loading, setLoading] = useState(true);
@@ -78,15 +79,17 @@ export default function RevenueView() {
         api.get("/revenue-cycle/remittances", { params: { limit: 100 } }),
         api.get("/revenue-cycle/payer-reconciliations", { params: { limit: 100 } }),
         api.get("/revenue-cycle/captured-charges", { params: { limit: 100 } }),
+        api.get("/revenue-cycle/enterprise-dashboard", { params }),
       ]);
       const labels = ["dashboard", "AR report", "first-pass report", "claims", "denials", "appeals", "leakage flags", "remittances", "reconciliations", "captured charges"];
-      setSourceErrors(results.flatMap((result, index) => result.status === "rejected" ? [`${labels[index]}${result.reason?.response?.status ? ` (${result.reason.response.status})` : ""}`] : []));
-      const valueAt = (index: number) => results[index].status === "fulfilled" ? results[index].value : null;
+      setSourceErrors(results.slice(0, 10).flatMap((result, index) => result.status === "rejected" ? [`${labels[index]}${result.reason?.response?.status ? ` (${result.reason.response.status})` : ""}`] : []));
+      const valueAt = (index: number) => results[index]?.status === "fulfilled" ? (results[index] as any).value : null;
       const dashData = valueAt(0);
       const arData = valueAt(1);
       const firstPassData = valueAt(2);
       const claimsData = valueAt(3);
       setDashboard(unwrap(dashData) || null);
+      setEnterpriseDash(unwrap(valueAt(10)) || null);
       setArReport(unwrap(arData) || null);
       setFirstPass(unwrap(firstPassData) || null);
       const nextClaims = rowsFrom(claimsData);
@@ -175,6 +178,9 @@ export default function RevenueView() {
     { label: "Open Appeals", value: dashboard?.openAppeals || 0, color: "#7c3aed", icon: <FileSearch size={20} /> },
     { label: "Denials", value: dashboard?.totalDenials || operational.denials.length, color: "#b91c1c", icon: <AlertTriangle size={20} /> },
     { label: "Unbilled Charges", value: dashboard?.capturedUnclaimed || operational.charges.filter((row: any) => ["CAPTURED", "PENDING_REVIEW"].includes(String(row.chargeStatus || "").toUpperCase())).length, color: "#d97706", icon: <BarChart3 size={20} /> },
+    { label: "Unmatched Remit", value: enterpriseDash?.totals?.unmatchedRemittanceItems || 0, color: "#9333ea", icon: <AlertTriangle size={20} /> },
+    { label: "Appeal Recovery", value: percent(enterpriseDash?.totals?.appealRecoveryRate || 0), color: "#0d9488", icon: <CheckCircle2 size={20} /> },
+    { label: "Unverified Cover", value: enterpriseDash?.totals?.unverifiedCoverage || 0, color: "#e11d48", icon: <ShieldCheck size={20} /> },
   ];
 
   const openFollowup = (row?: any) => {
@@ -613,7 +619,30 @@ export default function RevenueView() {
         <section className="rcm-panel compact">
           <div className="rcm-panel-title"><h2>Remittance Reconciliation</h2><span>{operational.remittances.length} remittances</span></div>
           <div className="rcm-queue-list">
-            {operational.remittances.slice(0, 5).map((row: any, index: number) => <button type="button" key={row.id || index} onClick={() => setSelected(row)}><span><strong>{row.remittanceNumber || row.referenceNumber || "Remittance"}</strong><small>{row.payerName || row.payer || row.status || "Pending reconciliation"}</small></span><b>{money(row.totalPaidAmount ?? row.totalPaid ?? row.amount ?? row.remittanceAmount)}</b></button>)}
+            {operational.remittances.slice(0, 5).map((row: any, index: number) => (
+              <button
+                type="button"
+                key={row.id || index}
+                onClick={async () => {
+                  setSelected(row);
+                  if (!row.paymentReceived) {
+                    const ref = window.prompt("Enter verified Bank / EFT reference to record actual cash receipt via Billing:", `EFT-${Date.now()}`);
+                    if (ref?.trim()) {
+                      try {
+                        await api.post(`/revenue-cycle/remittances/${row.id}/settle`, { bankReference: ref.trim(), method: "BANK_TRANSFER" });
+                        showNotice("Remittance settled via authoritative Billing & GL.", "success");
+                        await loadData();
+                      } catch (err: any) {
+                        showNotice(String(err?.response?.data?.message || err?.message || "Settlement failed."), "error");
+                      }
+                    }
+                  }
+                }}
+              >
+                <span><strong>{row.remittanceNumber || row.referenceNumber || "Remittance"}</strong><small>{row.payerName || row.payer || (row.paymentReceived ? "Settled via Billing" : "Advisory Only — Click to Settle")}</small></span>
+                <b>{money(row.totalPaidAmount ?? row.totalPaid ?? row.amount ?? row.remittanceAmount)}</b>
+              </button>
+            ))}
             {!operational.remittances.length ? <p className="rcm-empty">No remittances received.</p> : null}
           </div>
         </section>

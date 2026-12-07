@@ -1,22 +1,32 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import {
   Activity,
   AlertTriangle,
+  Archive,
   ArrowLeft,
   Bot,
   Calendar,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
+  Download,
+  Edit3,
   Eye,
+  FilePlus2,
   FileText,
   FlaskConical,
   HeartPulse,
+  PenTool,
   Pill,
   PlusCircle,
+  Printer,
   Radio,
   Save,
   Search,
+  ShieldCheck,
+  UploadCloud,
+  X,
 } from "lucide-react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
@@ -24,7 +34,8 @@ import { api } from "../lib/api";
 import { PrescriptionForm } from "../components/clinical/PrescriptionForm";
 import { LabRequestForm } from "../components/clinical/LabRequestForm";
 import { AdmissionForm } from "../components/clinical/AdmissionForm";
-type TabKey = "timeline" | "notes" | "orders" | "vitals" | "ai";
+
+type TabKey = "timeline" | "notes" | "documents" | "forms" | "consent" | "orders" | "vitals" | "ai";
 
 const NOTE_TEMPLATES = [
   {
@@ -122,15 +133,15 @@ const vitalSeverity = (key: string, value: number) => {
 };
 
 function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: () => void }) {
-  // patientId is passed as prop
-  
   const [patient, setPatient] = useState<any>(null);
+  const [timelineBundle, setTimelineBundle] = useState<any>({});
   const [timeline, setTimeline] = useState<any[]>([]);
   const [centralOrders, setCentralOrders] = useState<any[]>([]);
   const [movementTimeline, setMovementTimeline] = useState<any[]>([]);
   const [currentLocation, setCurrentLocation] = useState<any>(null);
   const [vitals, setVitals] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>("timeline");
+  const [timelineTypeFilter, setTimelineTypeFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [templateId, setTemplateId] = useState("general");
@@ -145,24 +156,95 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
   const [acceptedAiCode, setAcceptedAiCode] = useState("");
   const [timelineSearch, setTimelineSearch] = useState("");
 
+  // Structured Clinical Documents State
+  const [clinicalDocForm, setClinicalDocForm] = useState({
+    documentType: "PROGRESS_NOTE",
+    title: "",
+    content: "",
+    status: "DRAFT",
+  });
+
+  // Patient Documents Upload & Preview State
+  const [docUpload, setDocUpload] = useState({
+    documentType: "External Investigation Report",
+    title: "",
+    department: "OPD",
+    accessLevel: "CLINICAL",
+    fileName: "",
+    mimeType: "application/pdf",
+    fileSizeBytes: "",
+    fileContentBase64: "",
+    ocrText: "",
+    idempotencyKey: "",
+  });
+  const [previewDoc, setPreviewDoc] = useState<any>(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const previewUrlRef = useRef("");
+
+  // Dynamic Forms State
+  const [formTemplates, setFormTemplates] = useState<any[]>([]);
+  const [selectedFormTplId, setSelectedFormTplId] = useState("");
+  const [formValues, setFormValues] = useState<Record<string, any>>({});
+  const [showFormBuilder, setShowFormBuilder] = useState(false);
+  const [builderForm, setBuilderForm] = useState({
+    specialty: "OPD",
+    category: "OPD Forms",
+    title: "",
+    fieldsJson: JSON.stringify(
+      [
+        { key: "chiefConcern", label: "Primary Concern", type: "text", required: true },
+        { key: "severityScore", label: "Severity (1-10)", type: "number", required: true, validation: { min: 1, max: 10 } },
+        { key: "followUpRequired", label: "Follow-up Required?", type: "select", options: ["YES", "NO"], required: true },
+        { key: "followUpDays", label: "Follow-up Interval (days)", type: "number", visibleWhen: { field: "followUpRequired", equals: "YES" } },
+      ],
+      null,
+      2,
+    ),
+  });
+
+  // Consent Capture State
+  const [consentForm, setConsentForm] = useState({
+    consentType: "PROCEDURE_SPECIFIC_CONSENT",
+    sourceModule: "CLINICAL",
+    consentGivenBy: "",
+    relationshipToPatient: "SELF",
+    witnessName: "",
+    patientSignature: "",
+    witnessSignature: "",
+    decision: "CONSENTED",
+    notes: "",
+  });
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    };
+  }, []);
+
   const fetchPatientData = async () => {
     setLoading(true);
     try {
-      const [patientRes, timelineRes, vitalsRes, orderRes, movementRes, locationRes] = await Promise.all([
+      const [patientRes, timelineRes, vitalsRes, orderRes, movementRes, locationRes, tplRes] = await Promise.all([
         api.get(`/patients/${patientId}`),
         api.get(`/medical-records/patient/${patientId}/timeline`).catch(() => ({ data: { timeline: [] } })),
         api.get(`/vitals/patient/${patientId}`).catch(() => ({ data: [] })),
         api.get(`/orchestration/orders`, { params: { patientId, limit: 200 } }).catch(() => ({ data: { data: [] } })),
         api.get(`/orchestration/movements/patient/${patientId}/timeline`).catch(() => ({ data: { data: [] } })),
         api.get(`/orchestration/movements/patient/${patientId}/location`).catch(() => ({ data: null })),
+        api.get(`/specialty-forms`, { params: { active: "true" } }).catch(() => ({ data: [] })),
       ]);
       setPatient(patientRes.data);
-      const rows = Array.isArray(timelineRes.data?.timeline) ? timelineRes.data.timeline : [];
+      const bundle = timelineRes.data || {};
+      setTimelineBundle(bundle);
+      const rows = Array.isArray(bundle?.timeline) ? bundle.timeline : [];
       setTimeline(rows);
       setVitals(Array.isArray(vitalsRes.data) ? vitalsRes.data : []);
       setCentralOrders(Array.isArray(orderRes.data?.data) ? orderRes.data.data : Array.isArray(orderRes.data) ? orderRes.data : []);
       setMovementTimeline(Array.isArray(movementRes.data?.data) ? movementRes.data.data : []);
       setCurrentLocation(locationRes.data || null);
+      const tpls = Array.isArray(tplRes.data) ? tplRes.data : [];
+      setFormTemplates(tpls);
+      if (tpls[0]?.id && !selectedFormTplId) setSelectedFormTplId(tpls[0].id);
       setActiveVisitId((current) => (current && rows.some((row: any) => row.id === current) ? current : rows[0]?.id || ""));
     } catch (err: any) {
       setNotice(`Failed to load EMR: ${err?.response?.data?.message || err.message}`);
@@ -183,7 +265,8 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
       return;
     }
     let active = true;
-    void api.get(`/medical-records/visit/${currentVisitId}/versions`)
+    void api
+      .get(`/medical-records/visit/${currentVisitId}/versions`)
       .then((response) => {
         if (active) setVisitVersions(Array.isArray(response.data?.versions) ? response.data.versions : []);
       })
@@ -194,7 +277,12 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
       active = false;
     };
   }, [currentVisitId]);
-  const allergies = splitList(patient?.allergies);
+
+  const allergies = useMemo(() => {
+    const structured = (timelineBundle?.activeAllergies || []).map((a: any) => `${a.allergenName} (${a.severity})`);
+    return Array.from(new Set([...structured, ...splitList(patient?.allergies)]));
+  }, [patient?.allergies, timelineBundle]);
+
   const chronicProfileProblems = splitList(patient?.chronicConditions);
 
   const problemList = useMemo(() => {
@@ -228,20 +316,31 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
       (visit.orders?.radiology || []).forEach((order: any) => rows.push({ ...order, type: "Radiology", visitDate: visit.visitDate }));
       (visit.orders?.prescriptions || []).forEach((order: any) => rows.push({ ...order, type: "Prescription", name: order.medication, visitDate: visit.visitDate }));
     });
-    centralOrders.forEach((order) => rows.push({
-      ...order,
-      id: order.id,
-      type: order.orderType || "Clinical order",
-      name: order.orderNumber || order.destinationModule || order.orderType,
-      status: order.status,
-      createdAt: order.orderedAt,
-      central: true,
-    }));
+    centralOrders.forEach((order) =>
+      rows.push({
+        ...order,
+        id: order.id,
+        type: order.orderType || "Clinical order",
+        name: order.orderNumber || order.destinationModule || order.orderType,
+        status: order.status,
+        createdAt: order.orderedAt,
+        central: true,
+      }),
+    );
     return rows.sort((a, b) => new Date(b.createdAt || b.visitDate || 0).getTime() - new Date(a.createdAt || a.visitDate || 0).getTime());
   }, [timeline, centralOrders]);
 
-  const criticalResults = useMemo(() => centralOrders.flatMap((order) => (order.results || []).filter((result: any) => result.critical && !((order.acknowledgements || []).some((ack: any) => ack.resultId === result.id))).map((result: any) => ({ order, result }))), [centralOrders]);
+  const criticalResults = useMemo(
+    () =>
+      centralOrders.flatMap((order) =>
+        (order.results || [])
+          .filter((result: any) => result.critical && !(order.acknowledgements || []).some((ack: any) => ack.resultId === result.id))
+          .map((result: any) => ({ order, result })),
+      ),
+    [centralOrders],
+  );
 
+  // Unified Cross-Module Timeline Events (reusing authoritative references)
   const timelineEvents = useMemo(() => {
     const events: any[] = [];
     timeline.forEach((visit) => {
@@ -254,46 +353,124 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
       if (visit.soap?.history || visit.soap?.assessment || visit.soap?.plan) {
         events.push({
           type: "Note",
-          title: "Clinical note",
+          title: "Encounter SOAP Clinical Note",
           date: visit.visitDate,
           description: [visit.soap?.history, visit.soap?.examination, visit.soap?.assessment, visit.soap?.plan].filter(Boolean).join("\n\n"),
         });
       }
-      (visit.diagnoses || []).forEach((diagnosis: any) => events.push({
-        type: "Diagnosis",
-        title: diagnosis.code ? `${diagnosis.code} - ${diagnosis.label}` : diagnosis.label,
-        date: visit.visitDate,
-        description: diagnosis.chronic ? "Added to problem list" : diagnosis.type || "Encounter diagnosis",
-      }));
-      (visit.vitals || []).forEach((row: any) => events.push({
-        type: "Vitals",
-        title: "Vital signs recorded",
-        date: row.recordedAt,
-        description: `BP ${row.bpSystolic || "-"}/${row.bpDiastolic || "-"} · HR ${row.pulseBpm || row.heartRate || "-"} · SpO2 ${row.spo2Percent || row.oxygenSaturation || "-"}% · Temp ${row.temperatureC || row.temperature || "-"}C`,
-      }));
-      (visit.orders?.lab || []).forEach((row: any) => events.push({ type: "Lab", title: row.name, date: row.createdAt, description: `Status: ${row.status}${row.resultCount ? ` · ${row.resultCount} result(s)` : ""}` }));
-      (visit.orders?.radiology || []).forEach((row: any) => events.push({ type: "Radiology", title: row.name, date: row.createdAt, description: `Status: ${row.status}${row.reportCount ? ` · ${row.reportCount} report(s)` : ""}` }));
-      (visit.orders?.prescriptions || []).forEach((row: any) => events.push({ type: "Prescription", title: row.medication, date: row.createdAt, description: `${row.dosage || ""} ${row.frequency || ""} for ${row.duration || ""} · ${row.status || "PENDING"}` }));
+      (visit.diagnoses || []).forEach((diagnosis: any) =>
+        events.push({
+          type: "Diagnosis",
+          title: diagnosis.code ? `${diagnosis.code} - ${diagnosis.label}` : diagnosis.label,
+          date: visit.visitDate,
+          description: diagnosis.chronic ? "Added to problem list" : diagnosis.type || "Encounter diagnosis",
+        }),
+      );
+      (visit.vitals || []).forEach((row: any) =>
+        events.push({
+          type: "Vitals",
+          title: "Vital signs recorded",
+          date: row.recordedAt,
+          description: `BP ${row.bpSystolic || "-"}/${row.bpDiastolic || "-"} · HR ${row.pulseBpm || row.heartRate || "-"} · SpO2 ${row.spo2Percent || row.oxygenSaturation || "-"}% · Temp ${row.temperatureC || row.temperature || "-"}C`,
+        }),
+      );
+      (visit.nursingNotes || []).forEach((n: any) =>
+        events.push({
+          type: "Nursing",
+          title: `Nursing Note${n.nurseName ? ` · ${n.nurseName}` : ""}`,
+          date: n.recordedAt,
+          description: n.note,
+        }),
+      );
+      (visit.medicationAdministrations || []).forEach((m: any) =>
+        events.push({
+          type: "MAR",
+          title: `Medication Admin: ${m.medication || "Drug"}`,
+          date: m.administeredAt,
+          description: m.notes || "Administered",
+        }),
+      );
+      (visit.orders?.lab || []).forEach((row: any) =>
+        events.push({ type: "Lab", title: row.name, date: row.createdAt, description: `Status: ${row.status}${row.resultCount ? ` · ${row.resultCount} result(s)` : ""}` }),
+      );
+      (visit.orders?.radiology || []).forEach((row: any) =>
+        events.push({ type: "Radiology", title: row.name, date: row.createdAt, description: `Status: ${row.status}${row.reportCount ? ` · ${row.reportCount} report(s)` : ""}` }),
+      );
+      (visit.orders?.prescriptions || []).forEach((row: any) =>
+        events.push({ type: "Prescription", title: row.medication, date: row.createdAt, description: `${row.dosage || ""} ${row.frequency || ""} · ${row.status || "PENDING"}` }),
+      );
+      (visit.otProcedures || []).forEach((ot: any) =>
+        events.push({ type: "Operative", title: `OT: ${ot.procedure}`, date: ot.scheduledDate, description: `Theatre status: ${ot.status}` }),
+      );
     });
-    movementTimeline.forEach((event: any) => events.push({
-      type: "Movement",
-      title: `${event.originModule || "Care"} → ${event.destinationModule || "Destination"}`,
-      date: event.occurredAt,
-      description: `${event.toStatus || "Movement update"}${event.reason ? ` · ${event.reason}` : ""}`,
-    }));
+
+    (timelineBundle?.clinicalDocuments || []).forEach((doc: any) =>
+      events.push({
+        type: "ClinicalDoc",
+        title: `${doc.title} [${doc.status}] v${doc.currentVersion || 1}`,
+        date: doc.createdAt,
+        description: `${doc.documentType} · By ${doc.authorName}: ${doc.content?.slice(0, 180)}`,
+      }),
+    );
+    (timelineBundle?.documents || []).forEach((doc: any) =>
+      events.push({
+        type: "Document",
+        title: `Uploaded: ${doc.title} (${doc.documentType})`,
+        date: doc.uploadedAt,
+        description: `v${doc.version} · ${doc.accessLevel} · ${doc.fileName}`,
+      }),
+    );
+    (timelineBundle?.consents || []).forEach((c: any) =>
+      events.push({
+        type: "Consent",
+        title: `Consent: ${c.consentType} [${c.decision || c.status}]`,
+        date: c.completedAt || c.createdAt,
+        description: `Given by ${c.consentGivenBy || "Patient"} · Module ${c.sourceModule || "CLINICAL"}`,
+      }),
+    );
+    (timelineBundle?.formEntries || []).forEach((f: any) =>
+      events.push({
+        type: "Form",
+        title: `Form: ${f.template?.title || "Clinical Form"} [${f.status || "SUBMITTED"}]`,
+        date: f.createdAt,
+        description: `${f.template?.specialty || "General"} · v${f.templateVersion || 1}`,
+      }),
+    );
+    (timelineBundle?.inpatientAdmissions || []).forEach((adm: any) =>
+      events.push({
+        type: "Admission",
+        title: `Inpatient Admission [${adm.status}]`,
+        date: adm.admissionDate,
+        description: `Ward ${adm.bedAllocations?.[0]?.bed?.ward?.name || "-"} · Bed ${adm.bedAllocations?.[0]?.bed?.bedNumber || "-"}`,
+      }),
+    );
+    (timelineBundle?.signatures || []).forEach((sig: any) =>
+      events.push({
+        type: "Signature",
+        title: `Signed by ${sig.signatoryName} (${sig.signatoryRole})`,
+        date: sig.signedAt,
+        description: `Version v${sig.documentVersion} · Method ${sig.signatureMethod} · Hash ${String(sig.entityHash || "").slice(0, 12)}...`,
+      }),
+    );
+    movementTimeline.forEach((event: any) =>
+      events.push({
+        type: "Movement",
+        title: `${event.originModule || "Care"} → ${event.destinationModule || "Destination"}`,
+        date: event.occurredAt,
+        description: `${event.toStatus || "Movement update"}${event.reason ? ` · ${event.reason}` : ""}`,
+      }),
+    );
     return events.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
-  }, [timeline, movementTimeline]);
+  }, [timeline, movementTimeline, timelineBundle]);
 
   const filteredTimelineEvents = useMemo(() => {
     const query = timelineSearch.trim().toLowerCase();
-    if (!query) return timelineEvents;
-    return timelineEvents.filter((event) =>
-      [event.type, event.title, event.description, formatDate(event.date)]
-        .join(" ")
-        .toLowerCase()
-        .includes(query),
-    );
-  }, [timelineEvents, timelineSearch]);
+    return timelineEvents.filter((event) => {
+      if (timelineTypeFilter !== "ALL" && event.type !== timelineTypeFilter) return false;
+      if (!query) return true;
+      return [event.type, event.title, event.description, formatDate(event.date)].join(" ").toLowerCase().includes(query);
+    });
+  }, [timelineEvents, timelineSearch, timelineTypeFilter]);
 
   const aiSuggestions = useMemo(() => {
     const context = `${note.chiefComplaint} ${note.history} ${note.examination} ${note.assessment} ${note.plan}`.toLowerCase();
@@ -305,7 +482,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
     return [
       `Patient: ${fullName(patient)} (${patient?.patientCode || "No MRN"})`,
       `Admission/encounter summary: ${latest?.soap?.chiefComplaint || latest?.visitType || "Clinical encounter"}.`,
-      `Key diagnoses: ${timeline.flatMap((visit) => visit.diagnoses || []).map((d: any) => d.code ? `${d.code} ${d.label}` : d.label).slice(0, 5).join("; ") || "Not documented"}.`,
+      `Key diagnoses: ${timeline.flatMap((visit) => visit.diagnoses || []).map((d: any) => (d.code ? `${d.code} ${d.label}` : d.label)).slice(0, 5).join("; ") || "Not documented"}.`,
       `Treatment/orders: ${orders.slice(0, 6).map((order) => `${order.type}: ${order.name} (${order.status})`).join("; ") || "No orders recorded"}.`,
       `Follow-up plan: ${latest?.soap?.plan || "Doctor to review, edit, and sign."}`,
     ].join("\n");
@@ -369,13 +546,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
         });
         setAmendingNote(false);
         setNote({ ...emptyNote });
-        setNotice("Formal amendment saved. The original signed note remains preserved in the record history.");
-        try {
-          const versionsResponse = await api.get(`/medical-records/visit/${currentVisitId}/versions`);
-          setVisitVersions(Array.isArray(versionsResponse.data?.versions) ? versionsResponse.data.versions : []);
-        } catch {
-          // The amendment succeeded; history can be refreshed on the next load.
-        }
+        setNotice("Formal amendment saved. Prior signed note remains preserved.");
         await fetchPatientData();
         return;
       }
@@ -443,29 +614,223 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
   };
 
   const finalizeEncounter = async () => {
-    if (!currentVisitId) {
-      setNotice("Open an EMR encounter before finalizing the record.");
-      return;
-    }
+    if (!currentVisitId) return setNotice("Open an EMR encounter before finalizing.");
     if (!window.confirm("Finalize this encounter? It will become read-only and require a formal amendment for corrections.")) return;
     setFinalizingVisit(true);
     try {
-      await api.post(`/medical-records/finalize/${currentVisitId}`, {
-        reason: "Clinician reviewed and finalized EMR encounter",
-      });
-      setNotice("Encounter finalized and locked. Future corrections must be recorded as formal amendments.");
-      try {
-        const versionsResponse = await api.get(`/medical-records/visit/${currentVisitId}/versions`);
-        setVisitVersions(Array.isArray(versionsResponse.data?.versions) ? versionsResponse.data.versions : []);
-      } catch {
-        // The finalization succeeded; history can be refreshed on the next load.
-      }
+      await api.post(`/medical-records/finalize/${currentVisitId}`, { reason: "Clinician reviewed and finalized EMR encounter" });
+      setNotice("Encounter finalized and locked.");
       await fetchPatientData();
     } catch (err: any) {
       setNotice(`Encounter could not be finalized: ${err?.response?.data?.message || err.message}`);
     } finally {
       setFinalizingVisit(false);
     }
+  };
+
+  const signEncounter = async () => {
+    if (!currentVisitId) return setNotice("Select an encounter before signing.");
+    try {
+      const res = await api.post(`/medical-records/sign/${currentVisitId}`, {
+        signatureMethod: "AUTHENTICATED_SESSION",
+        attestation: "Attending clinician encounter sign-off",
+      });
+      setNotice(`Encounter signed (${res.data?.signature?.signatureId || "VERIFIED"}).`);
+      await fetchPatientData();
+    } catch (err: any) {
+      setNotice(`Encounter sign-off failed: ${err?.response?.data?.message || err.message}`);
+    }
+  };
+
+  const saveStructuredDoc = async (status: "DRAFT" | "FINALIZED") => {
+    if (!clinicalDocForm.title.trim() || !clinicalDocForm.content.trim()) {
+      return setNotice("Enter clinical document title and body.");
+    }
+    try {
+      await api.post("/medical-records/clinical-documents", {
+        patientId,
+        visitId: currentVisitId || undefined,
+        documentType: clinicalDocForm.documentType,
+        title: clinicalDocForm.title.trim(),
+        content: clinicalDocForm.content.trim(),
+        status,
+      });
+      setClinicalDocForm({ documentType: "PROGRESS_NOTE", title: "", content: "", status: "DRAFT" });
+      setNotice(`Clinical document saved as ${status}.`);
+      await fetchPatientData();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Failed to save clinical document.");
+    }
+  };
+
+  const amendStructuredDoc = async (doc: any) => {
+    const reason = window.prompt("Amendment reason (required):")?.trim();
+    if (!reason) return;
+    const addition = window.prompt("Addendum / corrected content:", doc.content || "")?.trim();
+    if (!addition) return;
+    try {
+      await api.post(`/medical-records/clinical-documents/${doc.docId}/amend`, { reason, content: addition });
+      setNotice("Clinical document amended; prior version preserved.");
+      await fetchPatientData();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Amendment failed.");
+    }
+  };
+
+  const handleUploadFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const fileContentBase64 = typeof reader.result === "string" ? reader.result : "";
+      setDocUpload((prev) => ({
+        ...prev,
+        fileName: file.name,
+        mimeType: file.type || "application/octet-stream",
+        fileSizeBytes: String(file.size),
+        fileContentBase64,
+        idempotencyKey: `ehr-doc-${patientId}-${file.name}-${file.size}-${Date.now()}`,
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const uploadPatientDocument = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!docUpload.title.trim()) return setNotice("Enter document title.");
+    try {
+      await api.post("/documents/documents", {
+        ...docUpload,
+        patientId,
+        encounterId: currentVisitId || undefined,
+      });
+      setDocUpload({
+        documentType: "External Investigation Report",
+        title: "",
+        department: "OPD",
+        accessLevel: "CLINICAL",
+        fileName: "",
+        mimeType: "application/pdf",
+        fileSizeBytes: "",
+        fileContentBase64: "",
+        ocrText: "",
+        idempotencyKey: "",
+      });
+      setNotice("Document uploaded and linked to patient medical record.");
+      await fetchPatientData();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Document upload failed.");
+    }
+  };
+
+  const previewPatientDoc = async (doc: any) => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = "";
+    }
+    setPreviewUrl("");
+    try {
+      const res = await api.get(`/documents/documents/${doc.id}/content`);
+      const data = res.data?.data ?? res.data;
+      setPreviewDoc(data);
+      if (data?.contentBase64 && data?.mimeType) {
+        const bin = atob(data.contentBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: data.mimeType }));
+        previewUrlRef.current = url;
+        setPreviewUrl(url);
+      }
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Document preview failed.");
+    }
+  };
+
+  const submitDynamicForm = async (status: "DRAFT" | "SUBMITTED" | "FINALIZED") => {
+    const tpl = formTemplates.find((t) => t.id === selectedFormTplId);
+    if (!tpl) return setNotice("Select a clinical form template first.");
+    try {
+      await api.post(`/specialty-forms/${encodeURIComponent(tpl.specialty)}/entries`, {
+        templateId: tpl.id,
+        patientId,
+        visitId: currentVisitId || undefined,
+        status,
+        data: formValues,
+      });
+      setFormValues({});
+      setNotice(`Clinical form "${tpl.title}" saved as ${status}.`);
+      await fetchPatientData();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Form submission validation failed.");
+    }
+  };
+
+  const saveFormTemplateDefinition = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      const fields = JSON.parse(builderForm.fieldsJson);
+      await api.post("/specialty-forms", {
+        specialty: builderForm.specialty,
+        category: builderForm.category,
+        title: builderForm.title,
+        fields,
+      });
+      setShowFormBuilder(false);
+      setNotice("New declarative clinical form template created.");
+      await fetchPatientData();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Failed to save form template definition.");
+    }
+  };
+
+  const submitConsentWorkflow = async (e: FormEvent) => {
+    e.preventDefault();
+    const isConsented = consentForm.decision === "CONSENTED";
+    if (isConsented && (!consentForm.patientSignature.trim() || !consentForm.witnessName.trim() || !consentForm.witnessSignature.trim())) {
+      return setNotice("Witness name, patient/guardian signature, and witness signature are required when recording consent.");
+    }
+    try {
+      await api.post("/consent/templates/seed-defaults").catch(() => null);
+      await api.post("/consent/workflows/complete", {
+        patientId,
+        encounterId: currentVisitId || undefined,
+        sourceModule: consentForm.sourceModule,
+        consentType: consentForm.consentType,
+        consentGivenBy: consentForm.consentGivenBy.trim() || fullName(patient),
+        relationshipToPatient: consentForm.relationshipToPatient,
+        witnessName: consentForm.witnessName.trim() || undefined,
+        patientSignature: consentForm.patientSignature.trim() || undefined,
+        witnessSignature: consentForm.witnessSignature.trim() || undefined,
+        decision: consentForm.decision,
+        consented: isConsented,
+        decisionDocumented: true,
+        capacityConfirmed: true,
+        procedureExplained: true,
+        risksExplained: true,
+        alternativesExplained: true,
+        questionsAllowed: true,
+        notes: consentForm.notes,
+      });
+      setNotice("Consent decision recorded and linked to patient medical record.");
+      await fetchPatientData();
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Consent recording failed.");
+    }
+  };
+
+  const exportMedicalRecordJson = () => {
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), ...timelineBundle }, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `medical-record-${patient?.patientCode || patientId}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setNotice("Authorised medical record export downloaded (reference copy).");
   };
 
   const createRadiologyRequest = async () => {
@@ -504,8 +869,11 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
     }
   };
 
-  if (loading) return <div className="emr-shell"><div className="emr-empty">Loading EMR...</div></div>;
+  if (loading) return <div className="emr-shell"><div className="emr-empty">Loading Unified Medical Record...</div></div>;
   if (!patient) return <div className="emr-shell"><div className="emr-empty">Patient not found.</div></div>;
+
+  const selectedFormTemplate = formTemplates.find((t) => t.id === selectedFormTplId) || null;
+  const activeVisitFinalized = visitVersions.some((v) => v.eventName === "emr.record.finalized");
 
   return (
     <div className="emr-shell">
@@ -515,26 +883,47 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           <h1>{fullName(patient)} <span>{patient.patientCode || patient.mrn || "No MRN"}</span></h1>
           <p>{patient.gender || "Gender N/A"} · DOB {patient.dateOfBirth ? new Date(patient.dateOfBirth).toLocaleDateString() : "N/A"} · {patient.phone || patient.phonePrimary || "No phone"}</p>
         </div>
-        <button type="button" className="emr-primary-btn" onClick={createVisit} disabled={savingNote}>
-          <PlusCircle size={16} /> Open EMR Encounter
-        </button>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          {timeline.length > 0 ? (
+            <select
+              value={currentVisitId}
+              onChange={(e) => setActiveVisitId(e.target.value)}
+              style={{ padding: "8px", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "12px" }}
+            >
+              {timeline.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.visitType} · {new Date(v.visitDate).toLocaleDateString()} ({v.status})
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={createVisit} disabled={savingNote}>
+            <PlusCircle size={16} /> Open Encounter
+          </button>
+          <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={exportMedicalRecordJson}>
+            <Download size={16} /> Export JSON
+          </button>
+          <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => window.print()}>
+            <Printer size={16} /> Print Record
+          </button>
+        </div>
       </div>
 
       {allergies.length > 0 ? (
-        <div className="emr-allergy-banner">
+        <div className="emr-allergy-banner" style={{ borderRadius: "0px" }}>
           <AlertTriangle size={18} />
           <strong>Allergies:</strong>
           <span>{allergies.join(" · ")}</span>
         </div>
       ) : (
-        <div className="emr-safe-banner"><CheckCircle2 size={18} /> No allergies documented. Confirm allergy status during prescribing.</div>
+        <div className="emr-safe-banner" style={{ borderRadius: "0px" }}><CheckCircle2 size={18} /> No allergies documented. Confirm allergy status during prescribing.</div>
       )}
-      {currentLocation ? <div className="emr-safe-banner"><Activity size={18} /><strong>Current location:</strong><span>{currentLocation.module} · {currentLocation.location}{currentLocation.responsibleTeam ? ` · ${currentLocation.responsibleTeam}` : ""}</span></div> : null}
+      {currentLocation ? <div className="emr-safe-banner" style={{ borderRadius: "0px" }}><Activity size={18} /><strong>Current location:</strong><span>{currentLocation.module} · {currentLocation.location}{currentLocation.responsibleTeam ? ` · ${currentLocation.responsibleTeam}` : ""}</span></div> : null}
 
-      {notice ? <div className={`module-notice-toast is-${notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("could not") ? "error" : "success"}`} role="status" aria-live="polite"><div><strong>EMR &amp; Clinical Notes</strong><span>{notice}</span></div><button type="button" className="module-notice-close" onClick={() => setNotice("")} aria-label="Dismiss notification">×</button></div> : null}
+      {notice ? <div className={`module-notice-toast is-${notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("could not") ? "error" : "success"}`} style={{ borderRadius: "0px" }} role="status"><div><strong>EMR &amp; Clinical Notes</strong><span>{notice}</span></div><button type="button" className="module-notice-close" onClick={() => setNotice("")}>×</button></div> : null}
 
       <div className="emr-layout">
-        <aside className="emr-side">
+        <aside className="emr-side" style={{ borderRadius: "0px" }}>
           <section>
             <h2><ClipboardList size={16} /> Problem List</h2>
             {problemList.length === 0 ? <p className="emr-muted">No chronic problems recorded.</p> : problemList.map((problem) => (
@@ -549,15 +938,15 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
             {activeMedications.length === 0 ? <p className="emr-muted">No active medication orders.</p> : activeMedications.map((med) => <div key={med} className="emr-med">{med}</div>)}
           </section>
           <section>
-            <h2><Activity size={16} /> Latest Vitals</h2>
-            {vitals[0] ? (
-              <div className="emr-vitals-mini">
-                <span>BP {vitals[0].bpSystolic || "-"}/{vitals[0].bpDiastolic || "-"}</span>
-                <span>SpO2 {vitals[0].spo2Percent || vitals[0].oxygenSaturation || "-"}%</span>
-                <span>Temp {vitals[0].temperatureC || vitals[0].temperature || "-"}C</span>
-                <span>HR {vitals[0].pulseBpm || vitals[0].heartRate || "-"}</span>
-              </div>
-            ) : <p className="emr-muted">No vital signs recorded.</p>}
+            <h2><Activity size={16} /> Cross-Module Links</h2>
+            <div className="emr-vitals-mini">
+              <span>Admissions: {(timelineBundle?.inpatientAdmissions || []).length}</span>
+              <span>Operative OT: {(timelineBundle?.otProcedures || []).length}</span>
+              <span>Maternity: {(timelineBundle?.maternityRecords || []).length}</span>
+              <span>NICU / Newborn: {(timelineBundle?.nicuRecords || []).length}</span>
+              <span>Consents: {(timelineBundle?.consents || []).length}</span>
+              <span>Uploads: {(timelineBundle?.documents || []).length}</span>
+            </div>
           </section>
         </aside>
 
@@ -565,11 +954,11 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           <div className="emr-stat-row">
             {[
               { label: "Timeline Events", value: timelineEvents.length, tab: "timeline", icon: Calendar },
-              { label: "Active Problems", value: problemList.length, tab: "notes", icon: ClipboardList },
-              { label: "Tracked Orders", value: orders.length, tab: "orders", icon: FlaskConical },
-              { label: "Vital Recordings", value: vitals.length, tab: "vitals", icon: HeartPulse },
+              { label: "Documents & Media", value: (timelineBundle?.documents || []).length, tab: "documents", icon: FileText },
+              { label: "Forms Completed", value: (timelineBundle?.formEntries || []).length, tab: "forms", icon: ClipboardCheck },
+              { label: "Consents & Signatures", value: (timelineBundle?.consents || []).length + (timelineBundle?.signatures || []).length, tab: "consent", icon: ShieldCheck },
             ].map(({ label, value, tab, icon: Icon }) => (
-              <button key={label} type="button" className="emr-stat-card" onClick={() => setActiveTab(tab as TabKey)}>
+              <button key={label} type="button" className="emr-stat-card" style={{ borderRadius: "0px" }} onClick={() => setActiveTab(tab as TabKey)}>
                 <Icon size={17} />
                 <span>{label}</span>
                 <strong>{value}</strong>
@@ -579,30 +968,40 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
 
           <div className="emr-tabs">
             {[
-              ["timeline", "Timeline", Calendar],
-              ["notes", "Clinical Notes", FileText],
+              ["timeline", "Unified Timeline", Calendar],
+              ["notes", "Clinical Notes & Sign-Off", FileText],
+              ["documents", "Documents & Upload", UploadCloud],
+              ["forms", "Dynamic Forms", ClipboardCheck],
+              ["consent", "Consents & Signatures", ShieldCheck],
               ["orders", "Orders", FlaskConical],
               ["vitals", "Vital Trends", HeartPulse],
               ["ai", "AI Assist", Bot],
             ].map(([key, label, Icon]: any) => (
-              <button key={key} type="button" className={activeTab === key ? "active" : ""} onClick={() => setActiveTab(key)}>
+              <button key={key} type="button" className={activeTab === key ? "active" : ""} style={{ borderRadius: "0px" }} onClick={() => setActiveTab(key)}>
                 <Icon size={15} /> {label}
               </button>
             ))}
           </div>
 
+          {/* 1. UNIFIED TIMELINE */}
           {activeTab === "timeline" ? (
-            <section className="emr-card">
-              <div className="emr-card-head"><h2>Unified Patient Timeline</h2><span>{filteredTimelineEvents.length} of {timelineEvents.length} events</span></div>
-              <label className="emr-search">
-                <Search size={16} />
-                <input
-                  value={timelineSearch}
-                  onChange={(event) => setTimelineSearch(event.target.value)}
-                  placeholder="Search visits, notes, diagnoses, orders, vitals"
-                />
-              </label>
-              {filteredTimelineEvents.length === 0 ? <div className="emr-empty">{timelineEvents.length === 0 ? "No clinical events recorded yet." : "No timeline events match your search."}</div> : (
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
+              <div className="emr-card-head">
+                <h2>Unified Cross-Module Patient Timeline</h2>
+                <span>{filteredTimelineEvents.length} of {timelineEvents.length} events</span>
+              </div>
+              <div style={{ display: "flex", gap: "8px", marginBottom: "10px", flexWrap: "wrap" }}>
+                <label className="emr-search" style={{ flex: 1 }}>
+                  <Search size={16} />
+                  <input value={timelineSearch} onChange={(e) => setTimelineSearch(e.target.value)} placeholder="Search visits, notes, nursing, lab, radiology, consent, documents..." />
+                </label>
+                <select value={timelineTypeFilter} onChange={(e) => setTimelineTypeFilter(e.target.value)} style={{ padding: "6px 10px", border: "1px solid #cbd5e1", borderRadius: "0px" }}>
+                  {["ALL", "Visit", "Note", "ClinicalDoc", "Document", "Consent", "Form", "Nursing", "MAR", "Lab", "Radiology", "Prescription", "Operative", "Admission", "Signature", "Movement"].map((t) => (
+                    <option key={t} value={t}>{t === "ALL" ? "All Categories" : t}</option>
+                  ))}
+                </select>
+              </div>
+              {filteredTimelineEvents.length === 0 ? <div className="emr-empty">No timeline events match current filter.</div> : (
                 <div className="emr-timeline">
                   {filteredTimelineEvents.map((event, index) => (
                     <article key={`${event.type}-${event.date}-${index}`}>
@@ -619,9 +1018,13 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
             </section>
           ) : null}
 
+          {/* 2. CLINICAL NOTES, STRUCTURED DOCUMENTS & SIGNATURES */}
           {activeTab === "notes" ? (
-            <section className="emr-card">
-              <div className="emr-card-head"><div><h2>Template-Based Clinical Notes</h2><span className="emr-card-subtitle">{currentVisitId ? "Encounter linked" : "New encounter will be created"}</span></div><span className="emr-lock-state">{visitVersions.some((version) => version.eventName === "emr.record.finalized") ? "FINAL · LOCKED" : "DRAFT"}</span></div>
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
+              <div className="emr-card-head">
+                <div><h2>Encounter SOAP &amp; Clinical Notes</h2><span className="emr-card-subtitle">{currentVisitId ? "Encounter linked" : "New encounter will be created"}</span></div>
+                <span className="emr-lock-state">{activeVisitFinalized ? "FINAL · LOCKED" : "DRAFT"}</span>
+              </div>
               <div className="emr-form-grid module-form-grid">
                 <label className="module-form-field"><span>Template</span><select className="module-form-input" value={templateId} onChange={(event) => applyTemplate(event.target.value)}>{NOTE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select></label>
                 <label className="module-form-field"><span>Diagnosis / problem</span><input className="module-form-input" value={note.diagnosisLabel} onChange={(event) => setNote({ ...note, diagnosisLabel: event.target.value })} placeholder="e.g. Type 2 diabetes mellitus" /></label>
@@ -636,32 +1039,200 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
                 ].map(([key, label]) => (
                   <label key={key} className="wide module-form-field"><span>{label}</span><textarea className="module-form-input" value={(note as any)[key]} onChange={(event) => setNote({ ...note, [key]: event.target.value })} /></label>
                 ))}
-                <label className="module-form-field"><span>Temperature C</span><input className="module-form-input" value={note.temperature} onChange={(event) => setNote({ ...note, temperature: event.target.value })} /></label>
-                <label className="module-form-field"><span>Blood pressure</span><input className="module-form-input" value={note.bloodPressure} onChange={(event) => setNote({ ...note, bloodPressure: event.target.value })} placeholder="145/90" /></label>
-                <label className="module-form-field"><span>Pulse</span><input className="module-form-input" value={note.pulseRate} onChange={(event) => setNote({ ...note, pulseRate: event.target.value })} /></label>
-                <label className="module-form-field"><span>Resp rate</span><input className="module-form-input" value={note.respiratoryRate} onChange={(event) => setNote({ ...note, respiratoryRate: event.target.value })} /></label>
-                <label className="module-form-field"><span>SpO2 %</span><input className="module-form-input" value={note.oxygenSaturation} onChange={(event) => setNote({ ...note, oxygenSaturation: event.target.value })} /></label>
-                <label className="module-form-field"><span>Weight kg</span><input className="module-form-input" value={note.weight} onChange={(event) => setNote({ ...note, weight: event.target.value })} /></label>
-                <label className="module-form-field"><span>Height cm</span><input className="module-form-input" value={note.height} onChange={(event) => setNote({ ...note, height: event.target.value })} /></label>
-                <label className="module-form-field"><span>Pain score</span><input className="module-form-input" value={note.painScore} onChange={(event) => setNote({ ...note, painScore: event.target.value })} placeholder="0-10" /></label>
               </div>
-              {aiSuggestions.length > 0 ? (
-                <div className="emr-ai-strip">
-                  <Bot size={16} /> AI ICD-10 suggestions require approval:
-                  {aiSuggestions.map((suggestion) => (
-                    <button key={suggestion.code} type="button" onClick={() => { setAcceptedAiCode(suggestion.code); setNote((prev) => ({ ...prev, icd10: suggestion.code, diagnosisLabel: prev.diagnosisLabel || suggestion.label })); }}>
-                      {suggestion.code} {suggestion.label}
-                    </button>
-                  ))}
+              <div className="emr-form-footer module-form-footer">
+                {activeVisitFinalized && !amendingNote ? <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={beginAmendment}>Create Formal Amendment</button> : null}
+                <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={saveClinicalNote} disabled={savingNote || (!amendingNote && activeVisitFinalized)}>
+                  <Save size={16} /> {savingNote ? "Saving..." : amendingNote ? "Save Amendment" : "Save Note"}
+                </button>
+                <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={finalizeEncounter} disabled={finalizingVisit || !currentVisitId || amendingNote || activeVisitFinalized}>
+                  {finalizingVisit ? "Finalizing..." : "Finalize & Lock"}
+                </button>
+                <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px", background: "#059669" }} onClick={signEncounter} disabled={!currentVisitId}>
+                  <PenTool size={16} /> Clinician Sign-Off
+                </button>
+              </div>
+
+              {/* Structured Clinical Document (Progress / Discharge Summary / Referral / Operative) */}
+              <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid #cbd5e1" }}>
+                <h3>Structured Clinical Document (Discharge Summary / Referral / Progress / Procedure)</h3>
+                <div className="emr-form-grid module-form-grid">
+                  <label className="module-form-field">
+                    <span>Document Type</span>
+                    <select className="module-form-input" value={clinicalDocForm.documentType} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, documentType: e.target.value })}>
+                      <option value="PROGRESS_NOTE">Progress Note</option>
+                      <option value="DISCHARGE_SUMMARY">Discharge Summary</option>
+                      <option value="REFERRAL_LETTER">Referral Letter</option>
+                      <option value="PROCEDURE_NOTE">Procedure Note</option>
+                      <option value="ADMISSION_NOTE">Admission Note</option>
+                      <option value="OPERATIVE_NOTE">Operative Note</option>
+                    </select>
+                  </label>
+                  <label className="module-form-field"><span>Title</span><input className="module-form-input" value={clinicalDocForm.title} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, title: e.target.value })} placeholder="e.g. Ward Discharge Summary" /></label>
+                  <label className="wide module-form-field"><span>Content</span><textarea className="module-form-input" value={clinicalDocForm.content} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, content: e.target.value })} /></label>
+                </div>
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                  <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => void saveStructuredDoc("DRAFT")}>Save Draft</button>
+                  <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={() => void saveStructuredDoc("FINALIZED")}>Finalize Document</button>
+                </div>
+                {(timelineBundle?.clinicalDocuments || []).map((doc: any) => (
+                  <div key={doc.docId} style={{ marginTop: "10px", padding: "10px", border: "1px solid #cbd5e1", background: "#f8fafc", fontSize: "12px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <strong>{doc.title} ({doc.documentType}) · [{doc.status}] · v{doc.currentVersion || 1}</strong>
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <button type="button" onClick={() => void api.post(`/medical-records/clinical-documents/${doc.docId}/sign`, {}).then(() => { setNotice("Clinical doc signed."); void fetchPatientData(); })} style={{ padding: "3px 8px", background: "#059669", color: "#fff", border: "none", cursor: "pointer" }}>Sign</button>
+                        <button type="button" onClick={() => void amendStructuredDoc(doc)} style={{ padding: "3px 8px", background: "#d97706", color: "#fff", border: "none", cursor: "pointer" }}>Amend</button>
+                      </div>
+                    </div>
+                    <p style={{ margin: "4px 0 0" }}>{doc.content}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* 3. UPLOADED DOCUMENTS & PREVIEW */}
+          {activeTab === "documents" ? (
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
+              <div className="emr-card-head"><h2>Patient Uploaded Documents &amp; External Records</h2><span>{(timelineBundle?.documents || []).length} authorised record(s)</span></div>
+              <form onSubmit={uploadPatientDocument} style={{ marginBottom: "16px", padding: "12px", border: "1px solid #cbd5e1", background: "#f8fafc" }}>
+                <div className="emr-form-grid module-form-grid">
+                  <label className="module-form-field"><span>Category</span><select className="module-form-input" value={docUpload.documentType} onChange={(e) => setDocUpload({ ...docUpload, documentType: e.target.value })}><option>External Investigation Report</option><option>Referral Letter</option><option>Consent Form</option><option>Scanned Paper Record</option><option>Discharge Summary</option><option>Insurance Pre-auth</option></select></label>
+                  <label className="module-form-field"><span>Title</span><input className="module-form-input" value={docUpload.title} onChange={(e) => setDocUpload({ ...docUpload, title: e.target.value })} required /></label>
+                  <label className="module-form-field"><span>Access Clearance</span><select className="module-form-input" value={docUpload.accessLevel} onChange={(e) => setDocUpload({ ...docUpload, accessLevel: e.target.value })}><option value="CLINICAL">CLINICAL</option><option value="RESTRICTED">RESTRICTED</option><option value="CONFIDENTIAL">CONFIDENTIAL</option></select></label>
+                  <label className="module-form-field"><span>Select File</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.txt,.csv,.docx,.xlsx" onChange={handleUploadFileChange} /></label>
+                  <label className="wide module-form-field"><span>Notes / Extracted Text</span><textarea className="module-form-input" value={docUpload.ocrText} onChange={(e) => setDocUpload({ ...docUpload, ocrText: e.target.value })} /></label>
+                </div>
+                <button type="submit" className="emr-primary-btn" style={{ marginTop: "8px", borderRadius: "0px" }}><UploadCloud size={15} /> Upload to Patient Record</button>
+              </form>
+              {(timelineBundle?.documents || []).map((doc: any) => (
+                <div key={doc.id} style={{ padding: "10px", border: "1px solid #cbd5e1", marginBottom: "8px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
+                  <div>
+                    <strong>{doc.title}</strong> ({doc.documentType}) · v{doc.version} · [{doc.accessLevel}]
+                    <div style={{ color: "#64748b" }}>{doc.fileName} · Uploaded {formatDate(doc.uploadedAt)}</div>
+                  </div>
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    <button type="button" onClick={() => void previewPatientDoc(doc)} style={{ padding: "4px 10px", background: "#2563eb", color: "#fff", border: "none", cursor: "pointer" }}><Eye size={13} /> Preview</button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
+
+          {/* 4. DYNAMIC CLINICAL FORMS & BUILDER */}
+          {activeTab === "forms" ? (
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
+              <div className="emr-card-head">
+                <h2>Dynamic Clinical Forms</h2>
+                <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => setShowFormBuilder((v) => !v)}>
+                  <FilePlus2 size={15} /> {showFormBuilder ? "Close Form Builder" : "New Form Definition"}
+                </button>
+              </div>
+              {showFormBuilder ? (
+                <form onSubmit={saveFormTemplateDefinition} style={{ padding: "12px", border: "1px solid #cbd5e1", marginBottom: "14px", background: "#f8fafc" }}>
+                  <div className="emr-form-grid module-form-grid">
+                    <label className="module-form-field"><span>Form Title</span><input className="module-form-input" value={builderForm.title} onChange={(e) => setBuilderForm({ ...builderForm, title: e.target.value })} required /></label>
+                    <label className="module-form-field"><span>Department / Specialty</span><input className="module-form-input" value={builderForm.specialty} onChange={(e) => setBuilderForm({ ...builderForm, specialty: e.target.value })} required /></label>
+                    <label className="wide module-form-field"><span>Declarative Fields Schema (JSON)</span><textarea rows={6} className="module-form-input" value={builderForm.fieldsJson} onChange={(e) => setBuilderForm({ ...builderForm, fieldsJson: e.target.value })} /></label>
+                  </div>
+                  <button type="submit" className="emr-primary-btn" style={{ marginTop: "8px", borderRadius: "0px" }}>Publish Declarative Form</button>
+                </form>
+              ) : null}
+
+              <div className="emr-form-grid module-form-grid">
+                <label className="wide module-form-field">
+                  <span>Select Active Clinical Form</span>
+                  <select className="module-form-input" value={selectedFormTplId} onChange={(e) => { setSelectedFormTplId(e.target.value); setFormValues({}); }}>
+                    <option value="">Choose form template...</option>
+                    {formTemplates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>{tpl.title} ({tpl.specialty} · v{tpl.version || 1})</option>
+                    ))}
+                  </select>
+                </label>
+                {selectedFormTemplate && Array.isArray(selectedFormTemplate.fields)
+                  ? selectedFormTemplate.fields.map((field: any) => {
+                      if (field.visibleWhen?.field && String(formValues[field.visibleWhen.field] ?? "") !== String(field.visibleWhen.equals ?? "")) {
+                        return null;
+                      }
+                      const val = formValues[field.key] ?? "";
+                      return (
+                        <label key={field.key} className="module-form-field">
+                          <span>{field.label} {field.required ? "*" : ""}</span>
+                          {field.type === "select" || field.type === "dropdown" ? (
+                            <select className="module-form-input" value={val} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })}>
+                              <option value="">Select...</option>
+                              {(field.options || []).map((opt: any) => <option key={String(opt)} value={String(opt)}>{String(opt)}</option>)}
+                            </select>
+                          ) : field.type === "longtext" || field.type === "textarea" ? (
+                            <textarea className="module-form-input" value={val} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })} />
+                          ) : field.type === "checkbox" ? (
+                            <input type="checkbox" checked={Boolean(val)} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.checked })} />
+                          ) : (
+                            <input
+                              type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+                              className="module-form-input"
+                              value={val}
+                              placeholder={field.placeholder || ""}
+                              onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })}
+                            />
+                          )}
+                        </label>
+                      );
+                    })
+                  : null}
+              </div>
+              {selectedFormTemplate ? (
+                <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+                  <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => void submitDynamicForm("DRAFT")}>Save Draft</button>
+                  <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={() => void submitDynamicForm("SUBMITTED")}>Submit Form</button>
+                  <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px", background: "#059669" }} onClick={() => void submitDynamicForm("FINALIZED")}>Finalize Form</button>
                 </div>
               ) : null}
-              <div className="emr-form-footer module-form-footer">{visitVersions.some((version) => version.eventName === "emr.record.finalized") && !amendingNote ? <button type="button" className="emr-finalize-btn" onClick={beginAmendment}>Create Formal Amendment</button> : null}<button type="button" className="emr-primary-btn" onClick={saveClinicalNote} disabled={savingNote || (!amendingNote && visitVersions.some((version) => version.eventName === "emr.record.finalized"))}><Save size={16} /> {savingNote ? "Saving..." : amendingNote ? "Save Amendment" : "Save Note"}</button><button type="button" className="emr-finalize-btn" onClick={finalizeEncounter} disabled={finalizingVisit || !currentVisitId || amendingNote || visitVersions.some((version) => version.eventName === "emr.record.finalized")}>{finalizingVisit ? "Finalizing..." : "Finalize & Lock Encounter"}</button></div>
-              {visitVersions.length > 0 ? <div className="emr-version-history"><strong>Record history</strong>{visitVersions.slice(0, 5).map((version) => <span key={version.id}>{version.eventName === "emr.record.finalized" ? "Finalized" : `Version ${version.version || "-"}`} · {formatDate(version.createdAt)} · {version.actorRole || "Clinician"}</span>)}</div> : null}
+
+              <div style={{ marginTop: "16px" }}>
+                <h4>Completed Patient Form Submissions ({(timelineBundle?.formEntries || []).length})</h4>
+                {(timelineBundle?.formEntries || []).map((entry: any) => (
+                  <div key={entry.id} style={{ padding: "8px 10px", border: "1px solid #cbd5e1", marginBottom: "6px", fontSize: "12px" }}>
+                    <strong>{entry.template?.title} (v{entry.templateVersion || 1})</strong> · [{entry.status || "SUBMITTED"}] · {formatDate(entry.createdAt)}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* 5. CONSENT & CLINICAL SIGNATURES */}
+          {activeTab === "consent" ? (
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
+              <div className="emr-card-head"><h2>Consent Workflows &amp; Clinician Signatures</h2></div>
+              <form onSubmit={submitConsentWorkflow} style={{ marginBottom: "16px", padding: "12px", border: "1px solid #cbd5e1", background: "#f8fafc" }}>
+                <div className="emr-form-grid module-form-grid">
+                  <label className="module-form-field"><span>Consent Type</span><select className="module-form-input" value={consentForm.consentType} onChange={(e) => setConsentForm({ ...consentForm, consentType: e.target.value })}><option value="PROCEDURE_SPECIFIC_CONSENT">Procedure Consent</option><option value="SURGICAL_CONSENT">Surgical Consent</option><option value="ANAESTHESIA_CONSENT">Anaesthesia Consent</option><option value="BLOOD_TRANSFUSION_CONSENT">Blood Transfusion Consent</option><option value="HIV_TESTING_CONSENT">HIV Testing Consent</option></select></label>
+                  <label className="module-form-field"><span>Consented / Declined By</span><input className="module-form-input" value={consentForm.consentGivenBy} onChange={(e) => setConsentForm({ ...consentForm, consentGivenBy: e.target.value })} placeholder={fullName(patient)} /></label>
+                  <label className="module-form-field"><span>Relationship</span><select className="module-form-input" value={consentForm.relationshipToPatient} onChange={(e) => setConsentForm({ ...consentForm, relationshipToPatient: e.target.value })}><option value="SELF">SELF</option><option value="PARENT">PARENT</option><option value="LEGAL_GUARDIAN">LEGAL_GUARDIAN</option><option value="HEALTHCARE_PROXY">HEALTHCARE_PROXY</option></select></label>
+                  <label className="module-form-field"><span>Witness Name</span><input className="module-form-input" value={consentForm.witnessName} onChange={(e) => setConsentForm({ ...consentForm, witnessName: e.target.value })} placeholder="Clinical witness full name" /></label>
+                  <label className="module-form-field"><span>Patient / Guardian Signature Reference</span><input className="module-form-input" value={consentForm.patientSignature} onChange={(e) => setConsentForm({ ...consentForm, patientSignature: e.target.value })} placeholder="Signed attestation / ref" /></label>
+                  <label className="module-form-field"><span>Witness Signature Reference</span><input className="module-form-input" value={consentForm.witnessSignature} onChange={(e) => setConsentForm({ ...consentForm, witnessSignature: e.target.value })} placeholder="Witness attestation / ref" /></label>
+                  <label className="module-form-field"><span>Decision</span><select className="module-form-input" value={consentForm.decision} onChange={(e) => setConsentForm({ ...consentForm, decision: e.target.value })}><option value="CONSENTED">ACCEPTED / CONSENTED</option><option value="DECLINED">DECLINED</option></select></label>
+                </div>
+                <button type="submit" className="emr-primary-btn" style={{ marginTop: "8px", borderRadius: "0px" }}>Record Informed Consent</button>
+              </form>
+              <h4>Recorded Patient Consents ({(timelineBundle?.consents || []).length})</h4>
+              {(timelineBundle?.consents || []).map((c: any) => (
+                <div key={c.id || c.consentId} style={{ padding: "8px", border: "1px solid #cbd5e1", marginBottom: "6px", fontSize: "12px" }}>
+                  <strong>{c.consentType}</strong> [{c.decision || c.status}] · By {c.consentGivenBy} ({c.relationshipToPatient}) · {formatDate(c.completedAt || c.createdAt)}
+                </div>
+              ))}
+              <h4 style={{ marginTop: "14px" }}>Verified Clinician Signatures ({(timelineBundle?.signatures || []).length})</h4>
+              {(timelineBundle?.signatures || []).map((s: any) => (
+                <div key={s.signatureId} style={{ padding: "8px", border: "1px solid #86efac", background: "#f0fdf4", marginBottom: "6px", fontSize: "12px" }}>
+                  <strong>{s.signatoryName} ({s.signatoryRole})</strong> · v{s.documentVersion} · Method {s.signatureMethod} · {formatDate(s.signedAt)}
+                </div>
+              ))}
             </section>
           ) : null}
 
           {activeTab === "orders" ? (
-            <section className="emr-card">
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
               <div className="emr-card-head"><h2>Clinical Order Management</h2><span>{orders.length} tracked orders</span></div>
               {criticalResults.length > 0 ? <div className="emr-allergy-banner"><AlertTriangle size={18} /><strong>Critical result inbox:</strong><span>{criticalResults.length} result(s) require acknowledgement.</span></div> : null}
               {criticalResults.map(({ order, result }) => <div key={result.id} className="emr-problem"><strong>{order.orderNumber || order.orderType} · Critical result</strong><span>{result.criticalReason || result.interpretation || "Immediate clinical review required."} <button type="button" className="emr-primary-btn" onClick={() => acknowledgeCriticalResult(order.id, result.id)}>Acknowledge</button></span></div>)}
@@ -688,7 +1259,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           ) : null}
 
           {activeTab === "vitals" ? (
-            <section className="emr-card">
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
               <div className="emr-card-head"><h2>Vital Signs Trending</h2><span>{vitals.length} recordings</span></div>
               <div className="emr-chart-grid">
                 <VitalTrend title="Blood pressure systolic" metric="bp" rows={vitals} unit="mmHg" />
@@ -701,8 +1272,8 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           ) : null}
 
           {activeTab === "ai" ? (
-            <section className="emr-card">
-              <div className="emr-card-head"><h2>AI-Assisted Documentation</h2><span>Llama 3.1 8B suggestions require approval</span></div>
+            <section className="emr-card" style={{ borderRadius: "0px" }}>
+              <div className="emr-card-head"><h2>AI-Assisted Documentation</h2><span>Suggestions require clinician review</span></div>
               <div className="emr-ai-panel">
                 <div>
                   <h3>ICD-10 Coding Suggestions</h3>
@@ -715,13 +1286,50 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
                 <div>
                   <h3>Draft Discharge Summary</h3>
                   <textarea className="module-form-input" readOnly value={dischargeDraft} />
-                  <p>AI draft only. Doctor must review, edit, and sign before saving.</p>
+                  <button
+                    type="button"
+                    className="emr-primary-btn"
+                    style={{ marginTop: "8px", borderRadius: "0px" }}
+                    onClick={() => {
+                      setClinicalDocForm({
+                        documentType: "DISCHARGE_SUMMARY",
+                        title: `Discharge Summary - ${fullName(patient)}`,
+                        content: dischargeDraft,
+                        status: "DRAFT",
+                      });
+                      setActiveTab("notes");
+                    }}
+                  >
+                    Open Draft in Clinical Documents
+                  </button>
                 </div>
               </div>
             </section>
           ) : null}
         </main>
       </div>
+
+      {/* Inline Patient Document Preview Overlay */}
+      {previewDoc ? (
+        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setPreviewDoc(null)}>
+          <div className="documents-modal" style={{ maxWidth: "820px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
+            <header>
+              <div><span>Authorised Medical Record Document · v{previewDoc.version}</span><h2>{previewDoc.title}</h2></div>
+              <button type="button" onClick={() => setPreviewDoc(null)}><X size={18} /></button>
+            </header>
+            <div style={{ padding: "12px", background: "#fffbeb", fontSize: "12px", borderBottom: "1px solid #fde68a" }}>{previewDoc.printedCopyDisclaimer}</div>
+            <div style={{ padding: "16px", maxHeight: "70vh", overflow: "auto" }}>
+              {previewUrl && previewDoc.mimeType === "application/pdf" ? (
+                <iframe title={previewDoc.title} src={previewUrl} style={{ width: "100%", height: "500px", border: "1px solid #cbd5e1" }} />
+              ) : previewUrl && String(previewDoc.mimeType || "").startsWith("image/") ? (
+                <img src={previewUrl} alt={previewDoc.title} style={{ maxWidth: "100%" }} />
+              ) : (
+                <pre style={{ whiteSpace: "pre-wrap" }}>{previewDoc.contentText || previewDoc.ocrText || "Binary attachment stored safely."}</pre>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -759,8 +1367,8 @@ function VitalTrend({ title, metric, rows, unit }: { title: string; metric: stri
     </div>
   );
 }
+
 function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => void }) {
-  
   const [patients, setPatients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -796,38 +1404,16 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
         "Unknown patient",
     ).trim();
 
-  const patientMrn = (row: any) =>
-    String(row.patientCode || row.mrn || row.patient_code || "N/A").trim() || "N/A";
-
-  const patientPhone = (row: any) =>
-    String(row.phonePrimary || row.phone || row.phone_secondary || row.phoneSecondary || "N/A").trim() || "N/A";
-
-  const patientNationalId = (row: any) =>
-    String(row.nationalId || row.idNumber || row.national_id || row.id_number || "N/A").trim() || "N/A";
-
-  const patientStatus = (row: any) => {
-    if (row.isDeceased) return "DECEASED";
-    const status = String(row.status || "").trim();
-    return status || "ACTIVE";
-  };
+  const patientMrn = (row: any) => String(row.patientCode || row.mrn || row.patient_code || "N/A").trim() || "N/A";
+  const patientPhone = (row: any) => String(row.phonePrimary || row.phone || row.phone_secondary || row.phoneSecondary || "N/A").trim() || "N/A";
+  const patientNationalId = (row: any) => String(row.nationalId || row.idNumber || row.national_id || row.id_number || "N/A").trim() || "N/A";
+  const patientStatus = (row: any) => (row.isDeceased ? "DECEASED" : String(row.status || "").trim() || "ACTIVE");
 
   const patientRegistrationDateValue = (patient: any) =>
     patient?.patient?.registeredAt ||
     patient?.patient?.createdAt ||
-    patient?.data?.registeredAt ||
-    patient?.data?.createdAt ||
     patient?.registeredAt ||
-    patient?.registered_at ||
-    patient?.registeredDate ||
-    patient?.dateRegistered ||
-    patient?.registrationDate ||
-    patient?.registration_date ||
-    patient?.registeredOn ||
     patient?.createdAt ||
-    patient?.created_at ||
-    patient?.createdOn ||
-    patient?.payload?.createdAt ||
-    patient?.metadata?.createdAt ||
     "";
 
   const parseRegistrationDate = (patient: any) => {
@@ -842,23 +1428,12 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
     return date ? date.toLocaleDateString() : "N/A";
   };
 
-  const hasAllergy = (row: any) => String(row.allergies || "").trim().length > 0;
-
-  const isRegisteredToday = (row: any) => {
-    const created = parseRegistrationDate(row);
-    if (!created) return false;
-    return created.toDateString() === new Date().toDateString();
-  };
-
   useEffect(() => {
     const loadPatients = async () => {
       setLoading(true);
       setLoadError("");
       try {
-        const [tenantList, legacyList] = await Promise.allSettled([
-          api.get("/tenant/patients"),
-          api.get("/patients"),
-        ]);
+        const [tenantList, legacyList] = await Promise.allSettled([api.get("/tenant/patients"), api.get("/patients")]);
         const rows = mergePatientRows(
           tenantList.status === "fulfilled" ? extractPatientRows(tenantList.value.data) : [],
           legacyList.status === "fulfilled" ? extractPatientRows(legacyList.value.data) : [],
@@ -886,9 +1461,12 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
       total: patients.length,
       active: patients.filter((patient) => patientStatus(patient).toUpperCase() === "ACTIVE").length,
       deceased: patients.filter((patient) => patientStatus(patient).toUpperCase() === "DECEASED").length,
-      allergies: patients.filter(hasAllergy).length,
+      allergies: patients.filter((row) => String(row.allergies || "").trim().length > 0).length,
       vulnerable: patients.filter((patient) => Array.isArray(patient.vulnerabilityFlags) && patient.vulnerabilityFlags.length > 0).length,
-      registeredToday: patients.filter(isRegisteredToday).length,
+      registeredToday: patients.filter((row) => {
+        const created = parseRegistrationDate(row);
+        return Boolean(created && created.toDateString() === new Date().toDateString());
+      }).length,
     }),
     [patients],
   );
@@ -905,13 +1483,8 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
     status: patientStatus(row),
     registered: formatRegistrationDate(row),
     action: (
-      <button
-        type="button"
-        onClick={() => onSelectPatient(row.id)}
-        className="emr-view-btn"
-      >
-        <Eye size={15} />
-        View Timeline
+      <button type="button" onClick={() => onSelectPatient(row.id)} className="emr-view-btn" style={{ borderRadius: "0px" }}>
+        <Eye size={15} /> View Medical Record
       </button>
     ),
   }));
@@ -919,8 +1492,8 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
   return (
     <SimpleModulePlaceholder
       className="emr-index-view"
-      title="EMR & Clinical Notes"
-      subtitle="Search for a patient to view their longitudinal EMR, clinical timeline, and active encounters."
+      title="EMR & Clinical Records"
+      subtitle="Search for a patient to open their unified medical record, timeline, uploaded documents, forms, consents, and signatures."
       icon={<ModuleIcon name="description" />}
       stats={[
         { label: "Total Patients", value: summary.total, color: "#1e3a8a" },
@@ -947,42 +1520,28 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
       searchKeys={["patient", "mrn", "gender", "status", "phone", "nationalId", "allergies", "nextOfKin"]}
       afterSearchContent={
         loadError ? (
-          <div className="auth-error mb-3">
-            {loadError}
-            {loadError.toLowerCase().includes("login") ? (
-              <button
-                type="button"
-                className="topbar-logout-btn ml-3"
-                onClick={() => window.location.reload()}
-              >
-                Login
-              </button>
-            ) : null}
-          </div>
+          <div className="auth-error mb-3">{loadError}</div>
         ) : loading ? (
           <div className="pv-subtitle mb-3">Loading patient records...</div>
         ) : null
       }
       actions={
-        <>
-          <button
-            className="topbar-logout-btn"
-            type="button"
-            onClick={() => {
-              const firstPatient = patients[0];
-              if (firstPatient?.id) if (firstPatient?.id) onSelectPatient(firstPatient.id);
-            }}
-            disabled={patients.length === 0}
-          >
-            <ModuleIcon name="description" /> Open First EMR
-          </button>
-        </>
+        <button
+          className="topbar-logout-btn"
+          type="button"
+          style={{ borderRadius: "0px" }}
+          onClick={() => {
+            const firstPatient = patients[0];
+            if (firstPatient?.id) onSelectPatient(firstPatient.id);
+          }}
+          disabled={patients.length === 0}
+        >
+          <ModuleIcon name="description" /> Open First EMR
+        </button>
       }
     />
   );
 }
-
-
 
 export default function EHRView({ initialPatientId }: { initialPatientId?: string }) {
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(initialPatientId || null);

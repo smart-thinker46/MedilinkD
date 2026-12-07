@@ -100,7 +100,32 @@ export default function BiomedicalView() {
       else if (action === "incident") { setIncidentForm(emptyIncident); setModal("incident"); }
     };
     window.addEventListener("hmis:biomedical-sidebar-action", handleSidebarAction);
-    return () => window.removeEventListener("hmis:biomedical-sidebar-action", handleSidebarAction);
+    const checkSafetyGate = async (assetId: string) => {
+    try {
+      const res = await api.get(`/facility-ops/biomedical/devices/${assetId}/safety-gate`);
+      const gate = res.data;
+      showNotice(
+        gate.safeToUse
+          ? `${gate.assetName}: APPROVED for clinical use.`
+          : `${gate.assetName}: BLOCKED (${(gate.issues || []).map((i: any) => i.message).join("; ")})`,
+        gate.safeToUse ? "success" : "warning",
+      );
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Safety gate check failed."), "error");
+    }
+  };
+
+  const authorizeDeviceReturnToService = async (assetId: string) => {
+    try {
+      await api.post(`/facility-ops/asset/${assetId}/return-to-service`, { notes: "Cleared via Biomedical Workbench" });
+      showNotice("Device cleared and returned to ACTIVE clinical service.");
+      await loadData();
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Return to service blocked by unresolved safety condition."), "error");
+    }
+  };
+
+  return () => window.removeEventListener("hmis:biomedical-sidebar-action", handleSidebarAction);
   }, []);
 
   const filteredDevices = useMemo(() => {
@@ -108,7 +133,32 @@ export default function BiomedicalView() {
     return devices.filter((row) => {
       const risk = String(row.metadata?.riskClass || row.metadata?.regulatoryClass || "").toUpperCase();
       const hay = [row.name, row.metadata?.deviceModel, row.metadata?.manufacturer, row.metadata?.udi, row.metadata?.serialNumber, row.status, risk].join(" ").toLowerCase();
-      return (!q || hay.includes(q)) && (riskFilter === "ALL" || risk === riskFilter);
+      const checkSafetyGate = async (assetId: string) => {
+    try {
+      const res = await api.get(`/facility-ops/biomedical/devices/${assetId}/safety-gate`);
+      const gate = res.data;
+      showNotice(
+        gate.safeToUse
+          ? `${gate.assetName}: APPROVED for clinical use.`
+          : `${gate.assetName}: BLOCKED (${(gate.issues || []).map((i: any) => i.message).join("; ")})`,
+        gate.safeToUse ? "success" : "warning",
+      );
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Safety gate check failed."), "error");
+    }
+  };
+
+  const authorizeDeviceReturnToService = async (assetId: string) => {
+    try {
+      await api.post(`/facility-ops/asset/${assetId}/return-to-service`, { notes: "Cleared via Biomedical Workbench" });
+      showNotice("Device cleared and returned to ACTIVE clinical service.");
+      await loadData();
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Return to service blocked by unresolved safety condition."), "error");
+    }
+  };
+
+  return (!q || hay.includes(q)) && (riskFilter === "ALL" || risk === riskFilter);
     });
   }, [devices, search, riskFilter]);
 
@@ -262,6 +312,31 @@ export default function BiomedicalView() {
     finally { setSaving(false); }
   };
 
+  const checkSafetyGate = async (assetId: string) => {
+    try {
+      const res = await api.get(`/facility-ops/biomedical/devices/${assetId}/safety-gate`);
+      const gate = res.data;
+      showNotice(
+        gate.safeToUse
+          ? `${gate.assetName}: APPROVED for clinical use.`
+          : `${gate.assetName}: BLOCKED (${(gate.issues || []).map((i: any) => i.message).join("; ")})`,
+        gate.safeToUse ? "success" : "warning",
+      );
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Safety gate check failed."), "error");
+    }
+  };
+
+  const authorizeDeviceReturnToService = async (assetId: string) => {
+    try {
+      await api.post(`/facility-ops/asset/${assetId}/return-to-service`, { notes: "Cleared via Biomedical Workbench" });
+      showNotice("Device cleared and returned to ACTIVE clinical service.");
+      await loadData();
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Return to service blocked by unresolved safety condition."), "error");
+    }
+  };
+
   return (
     <main className="biomed-page">
       <header className="biomed-header">
@@ -325,7 +400,17 @@ export default function BiomedicalView() {
         </div>
 
         <aside className="biomed-side">
-          <section className="biomed-selected"><span>Selected Biomedical Record</span><h2>{selected?.name || selected?.deviceName || selected?.analyserName || "No record selected"}</h2><dl><div><dt>Status</dt><dd>{selected?.status || selected?.result || selected?.competencyResult || "-"}</dd></div><div><dt>Risk</dt><dd>{selected?.metadata?.riskClass || selected?.metadata?.regulatoryClass || "-"}</dd></div><div><dt>UDI</dt><dd>{selected?.metadata?.udi || "-"}</dd></div></dl></section>
+          <section className="biomed-selected">
+            <span>Selected Biomedical Record</span>
+            <h2>{selected?.name || selected?.deviceName || selected?.analyserName || "No record selected"}</h2>
+            <dl><div><dt>Status</dt><dd>{selected?.status || selected?.result || selected?.competencyResult || "-"}</dd></div><div><dt>Risk</dt><dd>{selected?.metadata?.riskClass || selected?.metadata?.regulatoryClass || "-"}</dd></div><div><dt>UDI</dt><dd>{selected?.metadata?.udi || "-"}</dd></div></dl>
+            {selected?.id ? (
+              <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+                <button type="button" className="biomed-btn ghost" onClick={() => void checkSafetyGate(selected.id)}>Check Safety Gate</button>
+                <button type="button" className="biomed-btn green" onClick={() => void authorizeDeviceReturnToService(selected.id)}>Return to Service</button>
+              </div>
+            ) : null}
+          </section>
           <BiomedPanel title="Calibration Records">{filteredCalibrations.length ? <div className="biomed-list">{filteredCalibrations.slice(0, 8).map((row) => <button type="button" key={row.calibrationId || row.id} onClick={() => setSelected(row)}><span><strong>{row.deviceName}</strong><small>{row.referenceStandardName || "Reference standard"} · {row.certificateNumber || "No certificate"}</small></span><b className={row.result === "PASS" ? "ok" : "danger"}>{row.result}</b></button>)}</div> : <p className="biomed-note">No calibration records.</p>}</BiomedPanel>
         </aside>
       </section>

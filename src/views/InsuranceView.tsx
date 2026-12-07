@@ -55,6 +55,17 @@ const initialPayment = {
   notes: "",
 };
 
+type InsuranceTab = "overview" | "payers" | "contracts" | "cob" | "coding" | "remittance";
+
+const INSURANCE_TABS: Array<{ id: InsuranceTab; label: string }> = [
+  { id: "overview", label: "Claims Workbench" },
+  { id: "payers", label: "Payers & Plans" },
+  { id: "contracts", label: "Versioned Contracts" },
+  { id: "cob", label: "Coverage, COB & Eligibility" },
+  { id: "coding", label: "Pre-Auth & Clinical Coding" },
+  { id: "remittance", label: "Batches, Remittance & Denials" },
+];
+
 const initialCoverage = {
   patientId: "",
   provider: "SHA",
@@ -93,6 +104,30 @@ export default function InsuranceView() {
   const [toast, setToast] = useState("");
   const [toastType, setToastType] = useState<"success" | "warning" | "error">("success");
   const [pollAlerts, setPollAlerts] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<InsuranceTab>("overview");
+  const [rcmState, setRcmState] = useState({
+    payers: [] as any[],
+    plans: [] as any[],
+    contracts: [] as any[],
+    rcmClaims: [] as any[],
+    batches: [] as any[],
+    remittances: [] as any[],
+    remittanceLines: [] as any[],
+    denials: [] as any[],
+    appeals: [] as any[],
+    codingQueries: [] as any[],
+    rules: [] as any[],
+    enterpriseDash: null as any,
+  });
+  const [payerForm, setPayerForm] = useState({ payerCode: "", payerName: "", payerType: "INSURANCE_COMPANY", submissionChannel: "MANUAL_PORTAL", apiEndpoint: "", claimsContact: "" });
+  const [planForm, setPlanForm] = useState({ payerId: "", planCode: "", planName: "", coverageCategory: "COMPREHENSIVE", annualLimit: "", defaultCopayPercent: "0", defaultDeductible: "0" });
+  const [contractForm, setContractForm] = useState({ payerId: "", planId: "", contractName: "", effectiveFrom: new Date().toISOString().slice(0, 10), copayPercent: "0", deductibleAmount: "0", annualLimit: "", tariffCode: "", tariffAmount: "" });
+  const [billGenForm, setBillGenForm] = useState({ billId: "", policyId: "", primaryDiagnosisCode: "" });
+  const [cobResult, setCobResult] = useState<any>(null);
+  const [cobGross, setCobGross] = useState("10000");
+  const [codingForm, setCodingForm] = useState({ claimId: "", primaryDiagnosisCode: "", procedureCodes: "", medicalNecessityNote: "" });
+  const [remImportForm, setRemImportForm] = useState({ payerName: "SHA", remittanceNumber: "", claimId: "", allowedAmount: "", paidAmount: "", contractualAdjustment: "0", patientResponsibility: "0", deniedAmount: "0" });
+  const [rcmModal, setRcmModal] = useState<"" | "payer" | "plan" | "contract" | "billGen" | "coding" | "remittance">("");
 
   function showToast(message: string, type: "success" | "warning" | "error" = "success") {
     setToast(message);
@@ -115,24 +150,46 @@ export default function InsuranceView() {
         api.get("/insurance/pre-authorizations"),
         api.get("/tenant/patients", { params: { limit: 500 } }),
         api.get("/billing/bills", { params: { limit: 500 } }),
+        api.get("/revenue-cycle/payers"),
+        api.get("/revenue-cycle/plans"),
+        api.get("/revenue-cycle/contracts"),
+        api.get("/revenue-cycle/claims", { params: { limit: 200 } }),
+        api.get("/revenue-cycle/batches"),
+        api.get("/revenue-cycle/remittances", { params: { limit: 100 } }),
+        api.get("/revenue-cycle/remittance-lines"),
+        api.get("/revenue-cycle/claim-denials", { params: { limit: 100 } }),
+        api.get("/revenue-cycle/appeals", { params: { limit: 100 } }),
+        api.get("/revenue-cycle/coding/queries"),
+        api.get("/revenue-cycle/validation-rules"),
+        api.get("/revenue-cycle/enterprise-dashboard"),
       ]);
       const labels = ["dashboard", "claims", "pre-authorisations", "patients", "invoices"];
-      const failed = results.flatMap((result, index) => result.status === "rejected" ? [`${labels[index]}${result.reason?.response?.status ? ` (${result.reason.response.status})` : ""}`] : []);
+      const failed = results.slice(0, 5).flatMap((result, index) => result.status === "rejected" ? [`${labels[index]}${result.reason?.response?.status ? ` (${result.reason.response.status})` : ""}`] : []);
       setSourceErrors(failed);
-      const dashboardResult = results[0];
-      const claimsResult = results[1];
-      const preauthResult = results[2];
-      const patientsResult = results[3];
-      const billsResult = results[4];
-      setDashboard(dashboardResult.status === "fulfilled" ? unwrap(dashboardResult.value) || null : null);
-      const nextClaims = claimsResult.status === "fulfilled" ? rowsFrom(claimsResult.value) : [];
+      const val = (i: number) => (results[i]?.status === "fulfilled" ? (results[i] as any).value : null);
+      setDashboard(val(0) ? unwrap(val(0)) || null : null);
+      const nextClaims = val(1) ? rowsFrom(val(1)) : [];
       setClaims(nextClaims);
       setSelectedClaim((current: any | null) =>
         current ? nextClaims.find((claim: any) => claim.id === current.id) || current : current,
       );
-      setPreauths(preauthResult.status === "fulfilled" ? rowsFrom(preauthResult.value) : []);
-      setPatientOptions(patientsResult.status === "fulfilled" ? rowsFrom(patientsResult.value) : []);
-      setBillOptions(billsResult.status === "fulfilled" ? rowsFrom(billsResult.value) : []);
+      setPreauths(val(2) ? rowsFrom(val(2)) : []);
+      setPatientOptions(val(3) ? rowsFrom(val(3)) : []);
+      setBillOptions(val(4) ? rowsFrom(val(4)) : []);
+      setRcmState({
+        payers: rowsFrom(val(5)),
+        plans: rowsFrom(val(6)),
+        contracts: rowsFrom(val(7)),
+        rcmClaims: rowsFrom(val(8)),
+        batches: rowsFrom(val(9)),
+        remittances: rowsFrom(val(10)),
+        remittanceLines: rowsFrom(val(11)),
+        denials: rowsFrom(val(12)),
+        appeals: rowsFrom(val(13)),
+        codingQueries: rowsFrom(val(14)),
+        rules: rowsFrom(val(15)),
+        enterpriseDash: unwrap(val(16)) || null,
+      });
     } catch (err: any) {
       showToast(String(err?.response?.data?.message || err?.message || "Failed to load insurance data."), "error");
     } finally {
@@ -416,6 +473,96 @@ export default function InsuranceView() {
     }
   };
 
+  const runRcmAction = async (key: string, fn: Promise<any>, okMsg: string, closeRcmModal = true) => {
+    setSubmitting(key);
+    try {
+      const res = await fn;
+      if (closeRcmModal) setRcmModal("");
+      showToast(okMsg, "success");
+      await loadData();
+      return unwrap(res);
+    } catch (err: any) {
+      showToast(String(err?.response?.data?.message || err?.message || "RCM operation failed."), "error");
+      return null;
+    } finally {
+      setSubmitting("");
+    }
+  };
+
+  const savePayerSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runRcmAction("payer", api.post("/revenue-cycle/payers", payerForm), "Payer saved to directory.");
+  };
+
+  const savePlanSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runRcmAction(
+      "plan",
+      api.post("/revenue-cycle/plans", {
+        ...planForm,
+        annualLimit: planForm.annualLimit ? Number(planForm.annualLimit) : undefined,
+        defaultCopayPercent: Number(planForm.defaultCopayPercent || 0),
+        defaultDeductible: Number(planForm.defaultDeductible || 0),
+      }),
+      "Insurance plan saved.",
+    );
+  };
+
+  const saveContractSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runRcmAction(
+      "contract",
+      api.post("/revenue-cycle/contracts", {
+        ...contractForm,
+        copayPercent: Number(contractForm.copayPercent || 0),
+        deductibleAmount: Number(contractForm.deductibleAmount || 0),
+        annualLimit: contractForm.annualLimit ? Number(contractForm.annualLimit) : undefined,
+        tariffRules: contractForm.tariffCode.trim() ? { [contractForm.tariffCode.trim()]: Number(contractForm.tariffAmount || 0) } : {},
+        submitForApproval: true,
+      }),
+      "Contract & initial version created (pending SoD approval).",
+    );
+  };
+
+  const generateClaimFromBillSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runRcmAction("billGen", api.post("/revenue-cycle/claims/generate-from-bill", billGenForm), "Claim generated from authoritative Billing invoice.");
+  };
+
+  const saveCodingSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runRcmAction(
+      "coding",
+      api.post("/revenue-cycle/coding/assign", {
+        ...codingForm,
+        procedureCodes: codingForm.procedureCodes.split(",").map((s) => s.trim()).filter(Boolean),
+      }),
+      "Clinical coding saved with audit trail.",
+    );
+  };
+
+  const importRemittanceSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runRcmAction(
+      "remittance",
+      api.post("/revenue-cycle/remittances/import", {
+        payerName: remImportForm.payerName,
+        remittanceNumber: remImportForm.remittanceNumber || undefined,
+        lines: [
+          {
+            claimId: remImportForm.claimId || undefined,
+            allowedAmount: Number(remImportForm.allowedAmount || remImportForm.paidAmount || 0),
+            paidAmount: Number(remImportForm.paidAmount || 0),
+            contractualAdjustment: Number(remImportForm.contractualAdjustment || 0),
+            patientResponsibility: Number(remImportForm.patientResponsibility || 0),
+            deniedAmount: Number(remImportForm.deniedAmount || 0),
+          },
+        ],
+      }),
+      "Remittance advice imported (unsettled — await verified cash receipt).",
+    );
+  };
+
   return (
     <div className="patients-view insurance-view">
       <header className="pv-header">
@@ -451,6 +598,25 @@ export default function InsuranceView() {
           </article>
         ))}
       </section>
+
+      <nav className="insurance-tabs" aria-label="Enterprise Insurance and RCM Workspaces" style={{ display: "flex", gap: "8px", flexWrap: "wrap", margin: "12px 0" }}>
+        {INSURANCE_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className={`insurance-btn ${activeTab === tab.id ? "is-green" : "is-muted"}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+        <button type="button" className="insurance-btn is-blue" onClick={() => setRcmModal("billGen")}>
+          Generate Claim from Bill
+        </button>
+      </nav>
+
+      {activeTab === "overview" ? (
+      <>
 
       <section className="module-filter-panel insurance-filter">
         <label className="module-filter-field">
@@ -612,6 +778,265 @@ export default function InsuranceView() {
           )}
         </aside>
       </main>
+      </>
+      ) : null}
+
+      {activeTab === "payers" ? (
+        <section className="pv-table-wrap insurance-table-wrap" style={{ padding: "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", gap: "8px", flexWrap: "wrap" }}>
+            <div>
+              <h2>Payer Directory &amp; Associated Plans</h2>
+              <p>{rcmState.payers.length} configured payer(s), {rcmState.plans.length} plan(s)</p>
+            </div>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button type="button" className="insurance-btn is-green" onClick={() => setRcmModal("payer")}>New Payer</button>
+              <button type="button" className="insurance-btn is-blue" onClick={() => setRcmModal("plan")}>New Plan</button>
+            </div>
+          </div>
+          <table className="pv-table">
+            <thead><tr><th>Code</th><th>Payer Name</th><th>Type</th><th>Channel</th><th>Status</th><th>Receivable</th><th>Actions</th></tr></thead>
+            <tbody>
+              {rcmState.payers.length ? rcmState.payers.map((p: any) => (
+                <tr key={p.id}>
+                  <td>{p.payerCode}</td>
+                  <td className="pv-name">{p.payerName}</td>
+                  <td>{p.payerType}</td>
+                  <td>{p.submissionChannel}</td>
+                  <td><span className="insurance-status">{p.status}</span></td>
+                  <td>{money(p.metrics?.outstandingBalance)}</td>
+                  <td>
+                    <button type="button" onClick={() => void runRcmAction(`payer-st-${p.id}`, api.patch(`/revenue-cycle/payers/${p.id}/status`, { status: p.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" }), "Payer status updated.", false)}>
+                      {p.status === "ACTIVE" ? "Suspend" : "Activate"}
+                    </button>
+                  </td>
+                </tr>
+              )) : <tr><td colSpan={7} className="pv-empty">No payers configured yet. Create a payer to manage contracts and plans.</td></tr>}
+            </tbody>
+          </table>
+          <h3 style={{ marginTop: "18px" }}>Insurance Plans ({rcmState.plans.length})</h3>
+          <table className="pv-table">
+            <thead><tr><th>Plan Code</th><th>Plan Name</th><th>Payer</th><th>Copay %</th><th>Deductible</th><th>Annual Limit</th><th>Version</th></tr></thead>
+            <tbody>
+              {rcmState.plans.length ? rcmState.plans.map((pl: any) => (
+                <tr key={pl.id}>
+                  <td>{pl.planCode}</td><td>{pl.planName}</td><td>{pl.payer?.payerName || pl.payerId}</td><td>{pl.defaultCopayPercent}%</td><td>{money(pl.defaultDeductible)}</td><td>{pl.annualLimit ? money(pl.annualLimit) : "Unlimited"}</td><td>v{pl.version}</td>
+                </tr>
+              )) : <tr><td colSpan={7} className="pv-empty">No insurance plans registered yet.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {activeTab === "contracts" ? (
+        <section className="pv-table-wrap insurance-table-wrap" style={{ padding: "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+            <div>
+              <h2>Effective-Dated Versioned Payer Contracts</h2>
+              <p>Historical contract versions are preserved immutably with SoD approval.</p>
+            </div>
+            <button type="button" className="insurance-btn is-green" onClick={() => setRcmModal("contract")}>New Contract</button>
+          </div>
+          <table className="pv-table">
+            <thead><tr><th>Contract</th><th>Payer</th><th>Latest Version</th><th>Copay / Deductible</th><th>Approval</th><th>Actions</th></tr></thead>
+            <tbody>
+              {rcmState.contracts.length ? rcmState.contracts.map((c: any) => {
+                const latest = c.versions?.[0];
+                return (
+                  <tr key={c.id}>
+                    <td className="pv-name">{c.contractName} ({c.contractCode})</td>
+                    <td>{c.payer?.payerName || c.payerId}</td>
+                    <td>v{latest?.versionNumber || 1} ({latest?.effectiveFrom ? String(latest.effectiveFrom).slice(0, 10) : "-"})</td>
+                    <td>{latest?.copayPercent || 0}% / {money(latest?.deductibleAmount || 0)}</td>
+                    <td><span className="insurance-status">{latest?.approvalStatus || "DRAFT"}</span></td>
+                    <td>
+                      {latest && latest.approvalStatus !== "APPROVED" ? (
+                        <button type="button" onClick={() => void runRcmAction(`ctr-app-${latest.id}`, api.post(`/revenue-cycle/contract-versions/${latest.id}/approve`), "Contract version approved (SoD verified).", false)}>
+                          Approve Version
+                        </button>
+                      ) : <span>Approved</span>}
+                    </td>
+                  </tr>
+                );
+              }) : <tr><td colSpan={6} className="pv-empty">No payer contracts defined yet.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {activeTab === "cob" ? (
+        <section className="pv-table-wrap insurance-table-wrap" style={{ padding: "16px" }}>
+          <h2>Patient Coverage, Multi-Payer Coordination of Benefits (COB) &amp; Eligibility</h2>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "12px" }}>
+            <input value={coverageForm.patientId} onChange={(e) => setCoverageForm({ ...coverageForm, patientId: e.target.value })} placeholder="Patient ID for COB / Eligibility" list="insurance-patient-options" />
+            <input type="number" min="1" value={cobGross} onChange={(e) => setCobGross(e.target.value)} placeholder="Gross Amount" />
+            <button type="button" className="insurance-btn is-teal" onClick={openCoverageModal}>Manage Policy &amp; Verify</button>
+            <button type="button" className="insurance-btn is-purple" onClick={async () => {
+              if (!coverageForm.patientId.trim()) return showToast("Enter Patient ID first.", "warning");
+              const res = await runRcmAction("cob-calc", api.post("/revenue-cycle/cob/calculate", { patientId: coverageForm.patientId.trim(), grossAmount: Number(cobGross || 0) }), "COB benefit split calculated.", false);
+              if (res) setCobResult(res);
+            }}>Calculate COB Split</button>
+          </div>
+          {cobResult ? (
+            <div className="insurance-profile-note" style={{ marginBottom: "12px" }}>
+              <strong>COB Split — Gross {money(cobResult.grossAmount)}</strong>
+              <span>Payer Cover: {money(cobResult.totalPayerCoverage)} · Patient Responsibility: {money(cobResult.patientResponsibility)} ({(cobResult.allocations || []).length} policy layer(s))</span>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {activeTab === "coding" ? (
+        <section className="pv-table-wrap insurance-table-wrap" style={{ padding: "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+            <h2>Pre-Authorizations &amp; Clinical Coding Governance</h2>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button type="button" className="insurance-btn is-purple" onClick={() => openPreauthModal()}>New Pre-Auth</button>
+              <button type="button" className="insurance-btn is-blue" onClick={() => setRcmModal("coding")}>Assign ICD/CPT Coding</button>
+            </div>
+          </div>
+          <table className="pv-table">
+            <thead><tr><th>Claim</th><th>Payer</th><th>Diagnosis</th><th>Validation</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              {rcmState.rcmClaims.length ? rcmState.rcmClaims.map((rc: any) => (
+                <tr key={rc.id}>
+                  <td className="pv-name">{rc.claimNumber}</td>
+                  <td>{rc.payerName}</td>
+                  <td>{rc.primaryDiagnosisCode || "MISSING"}</td>
+                  <td>{rc.validationStatus || "PENDING"}</td>
+                  <td><span className="insurance-status">{rc.claimStatus}</span></td>
+                  <td style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                    <button type="button" onClick={() => void runRcmAction(`val-${rc.id}`, api.post(`/revenue-cycle/claims/${rc.id}/validate`), "Claim validation completed.", false)}>Validate (20pt)</button>
+                    {rc.claimStatus === "DRAFT" ? <button type="button" onClick={() => void runRcmAction(`app-${rc.id}`, api.post(`/revenue-cycle/claims/${rc.id}/approve`, {}), "Claim approved (SoD verified).", false)}>Approve</button> : null}
+                    {rc.claimStatus === "APPROVED" ? <button type="button" onClick={() => void runRcmAction(`sub-${rc.id}`, api.post(`/revenue-cycle/claims/${rc.id}/submit`, { submissionChannel: "MANUAL_PORTAL" }), "Claim submitted via MANUAL_PORTAL.", false)}>Submit</button> : null}
+                  </td>
+                </tr>
+              )) : <tr><td colSpan={6} className="pv-empty">No relational RCM claims yet. Use &quot;Generate Claim from Bill&quot; to create traceable claims.</td></tr>}
+            </tbody>
+          </table>
+          <h3 style={{ marginTop: "16px" }}>Open Coding &amp; Documentation Queries ({rcmState.codingQueries.length})</h3>
+          <table className="pv-table">
+            <thead><tr><th>Claim</th><th>Query Type</th><th>Question</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {rcmState.codingQueries.length ? rcmState.codingQueries.map((q: any) => (
+                <tr key={q.id}>
+                  <td>{q.claimId}</td><td>{q.queryType}</td><td>{q.question}</td><td>{q.status}</td>
+                  <td>{q.status !== "RESOLVED" ? <button type="button" onClick={() => void runRcmAction(`cq-${q.id}`, api.post(`/revenue-cycle/coding/queries/${q.id}/resolve`, { responseNotes: "Clinical documentation & code verified" }), "Coding query resolved.", false)}>Resolve</button> : "Resolved"}</td>
+                </tr>
+              )) : <tr><td colSpan={5} className="pv-empty">No clinical coding queries open.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {activeTab === "remittance" ? (
+        <section className="pv-table-wrap insurance-table-wrap" style={{ padding: "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+            <h2>Claim Batches, Remittance Reconciliation &amp; Denials/Appeals</h2>
+            <button type="button" className="insurance-btn is-blue" onClick={() => setRcmModal("remittance")}>Import Remittance Advice</button>
+          </div>
+          <h3>Remittance Advices ({rcmState.remittances.length})</h3>
+          <table className="pv-table">
+            <thead><tr><th>Remittance #</th><th>Payer</th><th>Amount</th><th>Status</th><th>Cash Received?</th><th>Action</th></tr></thead>
+            <tbody>
+              {rcmState.remittances.length ? rcmState.remittances.map((rem: any) => (
+                <tr key={rem.id}>
+                  <td className="pv-name">{rem.remittanceNumber}</td>
+                  <td>{rem.payerName || "-"}</td>
+                  <td>{money(rem.totalPaidAmount)}</td>
+                  <td>{rem.remittanceStatus || "IMPORTED"}</td>
+                  <td>{rem.paymentReceived ? `Yes (${rem.billingPaymentId || "Settled"})` : "No — Advisory Only"}</td>
+                  <td>
+                    {!rem.paymentReceived ? (
+                      <button type="button" onClick={() => {
+                        const ref = window.prompt("Enter verified Bank / EFT / Cheque reference:", `EFT-${Date.now()}`);
+                        if (ref?.trim()) void runRcmAction(`settle-${rem.id}`, api.post(`/revenue-cycle/remittances/${rem.id}/settle`, { bankReference: ref.trim(), method: "BANK_TRANSFER" }), "Remittance settled via authoritative Billing Payment & GL.", false);
+                      }}>Settle Cash via Billing</button>
+                    ) : <span>Reconciled</span>}
+                  </td>
+                </tr>
+              )) : <tr><td colSpan={6} className="pv-empty">No remittance advices imported yet.</td></tr>}
+            </tbody>
+          </table>
+          <h3 style={{ marginTop: "16px" }}>Claim Denials &amp; Write-Off Governance ({rcmState.denials.length})</h3>
+          <table className="pv-table">
+            <thead><tr><th>Claim</th><th>Category</th><th>Denied Amount</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {rcmState.denials.length ? rcmState.denials.map((d: any) => (
+                <tr key={d.id}>
+                  <td>{d.claimId}</td><td>{d.denialCategory}</td><td>{money(d.deniedAmount)}</td><td>{d.status || "OPEN"}</td>
+                  <td style={{ display: "flex", gap: "4px" }}>
+                    {d.status === "OPEN" ? <button type="button" onClick={() => void runRcmAction(`wo-req-${d.id}`, api.post(`/revenue-cycle/denials/${d.id}/request-write-off`, { writeOffAmount: d.deniedAmount, reason: "Unrecoverable after appeal review" }), "Write-off requested for second-person approval.", false)}>Request Write-Off</button> : null}
+                    {d.status === "WRITE_OFF_PENDING" ? <button type="button" onClick={() => void runRcmAction(`wo-app-${d.id}`, api.post(`/revenue-cycle/denials/${d.id}/approve-write-off`), "Write-off approved via Billing Credit Note & GL.", false)}>Approve Write-Off</button> : null}
+                  </td>
+                </tr>
+              )) : <tr><td colSpan={5} className="pv-empty">No open claim denials recorded.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {rcmModal === "payer" ? (
+        <InsuranceModal title="Register Payer Organization" tone="green" onClose={() => setRcmModal("")} onSubmit={savePayerSubmit} saving={submitting === "payer"} saveText="Save Payer">
+          <Field label="Payer Code"><input required value={payerForm.payerCode} onChange={(e) => setPayerForm({ ...payerForm, payerCode: e.target.value })} placeholder="SHA / JUBILEE / AAR" /></Field>
+          <Field label="Payer Name"><input required value={payerForm.payerName} onChange={(e) => setPayerForm({ ...payerForm, payerName: e.target.value })} /></Field>
+          <Field label="Payer Type"><select value={payerForm.payerType} onChange={(e) => setPayerForm({ ...payerForm, payerType: e.target.value })}><option>INSURANCE_COMPANY</option><option>GOVERNMENT_SCHEME</option><option>CORPORATE</option><option>EMPLOYER</option><option>TPA</option></select></Field>
+          <Field label="Submission Channel"><select value={payerForm.submissionChannel} onChange={(e) => setPayerForm({ ...payerForm, submissionChannel: e.target.value })}><option>MANUAL_PORTAL</option><option>FILE_EXPORT</option><option>FHIR_EXPORT</option><option>EDI_X12</option><option>CONFIGURED_API</option></select></Field>
+          <Field label="API Endpoint (if configured)"><input value={payerForm.apiEndpoint} onChange={(e) => setPayerForm({ ...payerForm, apiEndpoint: e.target.value })} /></Field>
+          <Field label="Claims Contact"><input value={payerForm.claimsContact} onChange={(e) => setPayerForm({ ...payerForm, claimsContact: e.target.value })} /></Field>
+        </InsuranceModal>
+      ) : null}
+
+      {rcmModal === "plan" ? (
+        <InsuranceModal title="Create Insurance Plan" tone="blue" onClose={() => setRcmModal("")} onSubmit={savePlanSubmit} saving={submitting === "plan"} saveText="Save Plan">
+          <Field label="Payer"><select required value={planForm.payerId} onChange={(e) => setPlanForm({ ...planForm, payerId: e.target.value })}><option value="">Select payer</option>{rcmState.payers.map((p: any) => <option key={p.id} value={p.id}>{p.payerName}</option>)}</select></Field>
+          <Field label="Plan Code"><input required value={planForm.planCode} onChange={(e) => setPlanForm({ ...planForm, planCode: e.target.value })} /></Field>
+          <Field label="Plan Name"><input required value={planForm.planName} onChange={(e) => setPlanForm({ ...planForm, planName: e.target.value })} /></Field>
+          <Field label="Annual Benefit Limit"><input type="number" min="0" value={planForm.annualLimit} onChange={(e) => setPlanForm({ ...planForm, annualLimit: e.target.value })} /></Field>
+          <Field label="Default Copay %"><input type="number" min="0" max="100" value={planForm.defaultCopayPercent} onChange={(e) => setPlanForm({ ...planForm, defaultCopayPercent: e.target.value })} /></Field>
+          <Field label="Default Deductible"><input type="number" min="0" value={planForm.defaultDeductible} onChange={(e) => setPlanForm({ ...planForm, defaultDeductible: e.target.value })} /></Field>
+        </InsuranceModal>
+      ) : null}
+
+      {rcmModal === "contract" ? (
+        <InsuranceModal title="New Payer Contract Version" tone="green" onClose={() => setRcmModal("")} onSubmit={saveContractSubmit} saving={submitting === "contract"} saveText="Create Contract">
+          <Field label="Payer"><select required value={contractForm.payerId} onChange={(e) => setContractForm({ ...contractForm, payerId: e.target.value })}><option value="">Select payer</option>{rcmState.payers.map((p: any) => <option key={p.id} value={p.id}>{p.payerName}</option>)}</select></Field>
+          <Field label="Contract Name"><input required value={contractForm.contractName} onChange={(e) => setContractForm({ ...contractForm, contractName: e.target.value })} /></Field>
+          <Field label="Effective From"><input required type="date" value={contractForm.effectiveFrom} onChange={(e) => setContractForm({ ...contractForm, effectiveFrom: e.target.value })} /></Field>
+          <Field label="Copay %"><input type="number" min="0" max="100" value={contractForm.copayPercent} onChange={(e) => setContractForm({ ...contractForm, copayPercent: e.target.value })} /></Field>
+          <Field label="Service Tariff Code"><input value={contractForm.tariffCode} onChange={(e) => setContractForm({ ...contractForm, tariffCode: e.target.value })} placeholder="Optional ChargeMaster code" /></Field>
+          <Field label="Negotiated Tariff Amount"><input type="number" min="0" value={contractForm.tariffAmount} onChange={(e) => setContractForm({ ...contractForm, tariffAmount: e.target.value })} /></Field>
+        </InsuranceModal>
+      ) : null}
+
+      {rcmModal === "billGen" ? (
+        <InsuranceModal title="Generate Traceable Claim from Bill" tone="blue" onClose={() => setRcmModal("")} onSubmit={generateClaimFromBillSubmit} saving={submitting === "billGen"} saveText="Generate Claim">
+          <Field label="Billing Invoice / Bill ID"><input required list="insurance-bill-options" value={billGenForm.billId} onChange={(e) => setBillGenForm({ ...billGenForm, billId: e.target.value })} /></Field>
+          <Field label="Policy ID (optional)"><input value={billGenForm.policyId} onChange={(e) => setBillGenForm({ ...billGenForm, policyId: e.target.value })} /></Field>
+          <Field label="Primary ICD Diagnosis Code"><input value={billGenForm.primaryDiagnosisCode} onChange={(e) => setBillGenForm({ ...billGenForm, primaryDiagnosisCode: e.target.value })} placeholder="e.g. J06.9" /></Field>
+        </InsuranceModal>
+      ) : null}
+
+      {rcmModal === "coding" ? (
+        <InsuranceModal title="Assign Clinical Coding (Audited)" tone="purple" onClose={() => setRcmModal("")} onSubmit={saveCodingSubmit} saving={submitting === "coding"} saveText="Save Coding">
+          <Field label="RCM Claim ID"><input required value={codingForm.claimId} onChange={(e) => setCodingForm({ ...codingForm, claimId: e.target.value })} /></Field>
+          <Field label="Primary ICD-10 Code"><input required value={codingForm.primaryDiagnosisCode} onChange={(e) => setCodingForm({ ...codingForm, primaryDiagnosisCode: e.target.value })} /></Field>
+          <Field label="Procedure Codes (comma-separated)"><input value={codingForm.procedureCodes} onChange={(e) => setCodingForm({ ...codingForm, procedureCodes: e.target.value })} /></Field>
+          <Field label="Medical Necessity Note"><input value={codingForm.medicalNecessityNote} onChange={(e) => setCodingForm({ ...codingForm, medicalNecessityNote: e.target.value })} /></Field>
+        </InsuranceModal>
+      ) : null}
+
+      {rcmModal === "remittance" ? (
+        <InsuranceModal title="Import Payer Remittance Advice" tone="blue" onClose={() => setRcmModal("")} onSubmit={importRemittanceSubmit} saving={submitting === "remittance"} saveText="Import Remittance">
+          <Field label="Payer"><input required value={remImportForm.payerName} onChange={(e) => setRemImportForm({ ...remImportForm, payerName: e.target.value })} /></Field>
+          <Field label="Remittance Reference #"><input value={remImportForm.remittanceNumber} onChange={(e) => setRemImportForm({ ...remImportForm, remittanceNumber: e.target.value })} placeholder="Auto-generated if blank" /></Field>
+          <Field label="Target RCM Claim ID"><input value={remImportForm.claimId} onChange={(e) => setRemImportForm({ ...remImportForm, claimId: e.target.value })} /></Field>
+          <Field label="Allowed Amount"><input type="number" min="0" value={remImportForm.allowedAmount} onChange={(e) => setRemImportForm({ ...remImportForm, allowedAmount: e.target.value })} /></Field>
+          <Field label="Advised Paid Amount"><input required type="number" min="0" value={remImportForm.paidAmount} onChange={(e) => setRemImportForm({ ...remImportForm, paidAmount: e.target.value })} /></Field>
+          <Field label="Contractual Adjustment"><input type="number" min="0" value={remImportForm.contractualAdjustment} onChange={(e) => setRemImportForm({ ...remImportForm, contractualAdjustment: e.target.value })} /></Field>
+          <Field label="Patient Responsibility"><input type="number" min="0" value={remImportForm.patientResponsibility} onChange={(e) => setRemImportForm({ ...remImportForm, patientResponsibility: e.target.value })} /></Field>
+          <Field label="Denied Amount"><input type="number" min="0" value={remImportForm.deniedAmount} onChange={(e) => setRemImportForm({ ...remImportForm, deniedAmount: e.target.value })} /></Field>
+        </InsuranceModal>
+      ) : null}
 
       {claimModal ? (
         <InsuranceModal title="Electronic Claim Submission" tone="green" onClose={() => setClaimModal(false)} onSubmit={submitClaim} saving={submitting === "claim"} saveText={claimForm.submitNow ? "Submit Electronically" : "Save Draft"}>

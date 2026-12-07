@@ -1,23 +1,30 @@
-// Ported from Medilink-Frontend/src/app/documents/page.tsx for desktop parity.
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
-  ArchiveRestore,
+  BarChart3,
   CheckCircle2,
   Clock3,
+  Edit3,
+  Eye,
   FileClock,
+  FilePlus2,
   FileText,
+  GitCompare,
   History,
   Link2,
   LockKeyhole,
   Maximize2,
   Minimize2,
+  PenTool,
+  Printer,
   RefreshCw,
   Search,
-  ShieldCheck,
   Send,
+  ShieldCheck,
   UploadCloud,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
@@ -27,6 +34,8 @@ const DOCUMENT_TYPES = [
   "Consent Form",
   "Referral Letter",
   "External Investigation Report",
+  "Discharge Summary",
+  "Operative Record",
   "Scanned Paper Record",
   "Insurance Pre-auth",
   "Research Protocol",
@@ -37,8 +46,21 @@ const DOCUMENT_TYPES = [
   "Staff Contract",
   "Insurance Policy",
 ];
-const ACCESS_LEVELS = ["INTERNAL", "CLINICAL", "FINANCE", "HR", "RESTRICTED", "CONFIDENTIAL"];
+const ACCESS_LEVELS = ["CLINICAL", "INTERNAL", "FINANCE", "HR", "RESTRICTED", "CONFIDENTIAL"];
 const RETENTION_CATEGORIES = ["CLINICAL", "PAEDIATRIC_CLINICAL", "FINANCIAL", "EMPLOYEE", "ADMINISTRATIVE", "RESEARCH"];
+const LIFECYCLE_STATUSES = [
+  "DRAFT",
+  "IN_PROGRESS",
+  "SUBMITTED",
+  "PENDING_REVIEW",
+  "REVIEW",
+  "APPROVED",
+  "FINALIZED",
+  "AMENDED",
+  "ACTIVE",
+  "ARCHIVED",
+  "QUARANTINED",
+];
 
 const emptyDocument = {
   documentType: "Consent Form",
@@ -62,6 +84,7 @@ const emptyDocument = {
   tags: "",
   ocrText: "",
   fileContentBase64: "",
+  idempotencyKey: "",
 };
 
 const pretty = (value: unknown) =>
@@ -87,17 +110,64 @@ export default function DocumentsView() {
   const [dashboard, setDashboard] = useState<any>({});
   const [documents, setDocuments] = useState<any[]>([]);
   const [reviewQueue, setReviewQueue] = useState<any[]>([]);
+  const [templates, setTemplates] = useState<any[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [selected, setSelected] = useState<any>(null);
   const [versionAt, setVersionAt] = useState(today);
   const [versionAtResult, setVersionAtResult] = useState<any>(null);
+
+  // Search & Filter State
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
-  const [modal, setModal] = useState<"" | "upload" | "version" | "purge" | "share" | "hold" | "lifecycle">("");
+  const [accessFilter, setAccessFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [patientFilter, setPatientFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const [modal, setModal] = useState<
+    | ""
+    | "upload"
+    | "version"
+    | "amend"
+    | "preview"
+    | "compare"
+    | "templates"
+    | "report"
+    | "purge"
+    | "share"
+    | "hold"
+    | "lifecycle"
+  >("");
   const [documentForm, setDocumentForm] = useState(emptyDocument);
   const [versionForm, setVersionForm] = useState({ ...emptyDocument, changeSummary: "" });
+  const [amendForm, setAmendForm] = useState({ reason: "", amendmentType: "ADDENDUM", ocrText: "", fileContentBase64: "", fileName: "", mimeType: "application/pdf", fileSizeBytes: "" });
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+
+  const [previewPayload, setPreviewPayload] = useState<any>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string>("");
+  const [previewZoom, setPreviewZoom] = useState<number>(1);
+  const [previewVersionSelect, setPreviewVersionSelect] = useState<string>("");
+  const blobUrlRef = useRef<string>("");
+
+  const [compareData, setCompareData] = useState<any>(null);
+  const [reportData, setReportData] = useState<any>(null);
+  const [templateForm, setTemplateForm] = useState({
+    name: "",
+    category: "Clinical Notes",
+    department: "OPD",
+    bodyTemplate: "Patient: {{patient.fullName}} ({{patient.patientCode}})\nEncounter Date: {{visitDate}}\nSummary:\n",
+  });
+  const [genPatientId, setGenPatientId] = useState("");
+
   const [purgeReason, setPurgeReason] = useState("");
-  const [shareForm, setShareForm] = useState({ recipient: "", recipientType: "USER", purpose: "Authorised document access", expiresAt: "", oneTime: false });
+  const [shareForm, setShareForm] = useState({
+    recipient: "",
+    recipientType: "USER",
+    purpose: "Authorised document access",
+    expiresAt: "",
+    oneTime: false,
+  });
   const [holdReason, setHoldReason] = useState("");
   const [lifecycleForm, setLifecycleForm] = useState({ status: "REVIEW", reason: "" });
   const [notice, setNotice] = useState("");
@@ -121,21 +191,39 @@ export default function DocumentsView() {
     window.setTimeout(() => setNotice((current) => (current === message ? "" : current)), 5200);
   };
 
+  const cleanupBlob = () => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = "";
+    }
+    setPreviewBlobUrl("");
+  };
+
+  useEffect(() => () => cleanupBlob(), []);
+
   const load = async () => {
     setLoading(true);
     try {
       const params: Record<string, string> = {};
       if (search.trim()) params.q = search.trim();
       if (typeFilter !== "ALL") params.documentType = typeFilter;
-      const [dashRes, docsRes, reviewRes] = await Promise.all([
+      if (accessFilter !== "ALL") params.accessLevel = accessFilter;
+      if (statusFilter !== "ALL") params.status = statusFilter;
+      if (patientFilter.trim()) params.patientId = patientFilter.trim();
+      if (dateFrom) params.dateFrom = dateFrom;
+      if (dateTo) params.dateTo = dateTo;
+
+      const [dashRes, docsRes, reviewRes, tplRes] = await Promise.all([
         api.get("/documents/dashboard").catch(() => ({ data: {} })),
         api.get("/documents/documents", { params }).catch(() => ({ data: { items: [] } })),
         api.get("/documents/retention/review-queue").catch(() => ({ data: { items: [] } })),
+        api.get("/documents/templates").catch(() => ({ data: { items: [] } })),
       ]);
       const rows = unwrapItems(docsRes.data);
       setDashboard(dashRes.data || {});
       setDocuments(rows);
       setReviewQueue(unwrapItems(reviewRes.data));
+      setTemplates(unwrapItems(tplRes.data));
       setSelectedId((current) => current || rows[0]?.id || "");
     } catch (error: any) {
       setToast(error?.response?.data?.message || "Document repository could not be loaded.");
@@ -173,15 +261,31 @@ export default function DocumentsView() {
   const submitDocument = async (event: FormEvent) => {
     event.preventDefault();
     setSaving("upload");
+    setUploadProgress(25);
     try {
-      const res = await api.post("/documents/documents", documentForm);
-      setSelectedId((res.data?.data ?? res.data)?.id || "");
+      const payload = {
+        ...documentForm,
+        idempotencyKey:
+          documentForm.idempotencyKey ||
+          `doc-up-${documentForm.title.trim()}-${documentForm.patientId || "admin"}-${Date.now()}`,
+      };
+      setUploadProgress(65);
+      const res = await api.post("/documents/documents", payload);
+      setUploadProgress(100);
+      const created = res.data?.data ?? res.data;
+      setSelectedId(created?.id || "");
       setDocumentForm(emptyDocument);
+      setUploadProgress(0);
       setModal("");
-      setToast("Document indexed with metadata, version 1, and retention policy.");
+      setToast(
+        created?.idempotentReplay
+          ? "Duplicate retry detected safely — existing document preserved."
+          : "Document validated, stored privately, and indexed with retention metadata.",
+      );
       await load();
     } catch (error: any) {
-      setToast(error?.response?.data?.message || "Document could not be indexed.");
+      setUploadProgress(0);
+      setToast(error?.response?.data?.message || "Document upload validation failed. You can retry safely.");
     } finally {
       setSaving("");
     }
@@ -206,10 +310,191 @@ export default function DocumentsView() {
     }
   };
 
+  const submitAmend = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedDocument?.id) return;
+    if (!amendForm.reason.trim()) return setToast("Amendment reason is required.");
+    setSaving("amend");
+    try {
+      const res = await api.post(`/documents/documents/${selectedDocument.id}/amend`, amendForm);
+      setSelectedId((res.data?.data ?? res.data)?.id || selectedDocument.id);
+      setAmendForm({
+        reason: "",
+        amendmentType: "ADDENDUM",
+        ocrText: "",
+        fileContentBase64: "",
+        fileName: "",
+        mimeType: "application/pdf",
+        fileSizeBytes: "",
+      });
+      setModal("");
+      setToast("Document amended cleanly; original signed versions and signatures remain preserved.");
+      await load();
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Document amendment failed.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const signSelectedDocument = async () => {
+    if (!selectedDocument?.id) return;
+    setSaving("sign");
+    try {
+      await api.post(`/documents/documents/${selectedDocument.id}/sign`, {
+        signatureMethod: "AUTHENTICATED_SESSION",
+        attestation: "Clinician electronic document sign-off",
+      });
+      setToast("Authenticated electronic signature recorded for current document version.");
+      await load();
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Document signature failed.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const openAuthorizedPreview = async (docRow: any, versionNum?: string) => {
+    setSelectedId(docRow.id);
+    setSaving("preview");
+    cleanupBlob();
+    try {
+      const res = await api.get(`/documents/documents/${docRow.id}/content`, {
+        params: versionNum ? { version: versionNum } : undefined,
+      });
+      const data = res.data?.data ?? res.data;
+      setPreviewPayload(data);
+      setPreviewVersionSelect(String(data?.version || docRow.version || ""));
+      setPreviewZoom(1);
+      if (data?.contentBase64 && data?.mimeType) {
+        const binary = atob(data.contentBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const blob = new Blob([bytes], { type: data.mimeType });
+        const url = URL.createObjectURL(blob);
+        blobUrlRef.current = url;
+        setPreviewBlobUrl(url);
+      }
+      setModal("preview");
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Document preview is restricted or unavailable.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const downloadAuthorizedDocument = async (docRow: any, versionNum?: string) => {
+    setSelectedId(docRow.id);
+    setSaving(`dl-${docRow.id}`);
+    try {
+      const params: Record<string, string> = { mode: "DOWNLOAD" };
+      if (versionNum) params.version = versionNum;
+      const res = await api.get(`/documents/documents/${docRow.id}/content`, { params });
+      const data = res.data?.data ?? res.data;
+      let blob: Blob;
+      if (data?.contentBase64) {
+        const binary = atob(data.contentBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        blob = new Blob([bytes], { type: data.mimeType || docRow.mimeType || "application/octet-stream" });
+      } else {
+        blob = new Blob([String(data?.contentText || data?.ocrText || docRow.title || "")], { type: "text/plain" });
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = data?.fileName || docRow.fileName || `${docRow.title || "document"}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setToast("Authorised download completed and audited.");
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Document download was denied.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const printDocumentReference = async () => {
+    if (!selectedDocument?.id) return;
+    try {
+      const res = await api.post(`/documents/documents/${selectedDocument.id}/print`, { mode: "PRINT" });
+      setToast(res.data?.disclaimer || "Print access logged. Printed copy is not an electronically signed original.");
+      window.print();
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Print permission denied.");
+    }
+  };
+
+  const openVersionComparison = async () => {
+    if (!selectedDocument?.id) return;
+    setSaving("compare");
+    try {
+      const res = await api.get(`/documents/documents/${selectedDocument.id}/compare`);
+      setCompareData(res.data?.data ?? res.data);
+      setModal("compare");
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Need at least one version to compare.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const loadReportModal = async () => {
+    setModal("report");
+    try {
+      const response = await api.get("/documents/reports");
+      setReportData(response.data?.data ?? response.data);
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Repository report could not be loaded.");
+    }
+  };
+
+  const createDocumentTemplate = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving("tpl");
+    try {
+      await api.post("/documents/templates", templateForm);
+      setTemplateForm({
+        name: "",
+        category: "Clinical Notes",
+        department: "OPD",
+        bodyTemplate: "Patient: {{patient.fullName}} ({{patient.patientCode}})\nSummary:\n",
+      });
+      setToast("Clinical document template published.");
+      await load();
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Failed to save template.");
+    } finally {
+      setSaving("");
+    }
+  };
+
+  const generateDraftFromTemplate = async (templateId: string) => {
+    setSaving(`gen-${templateId}`);
+    try {
+      const res = await api.post(`/documents/templates/${templateId}/generate`, {
+        patientId: genPatientId || selectedDocument?.patientId || undefined,
+        variables: { visitDate: today, patient: { fullName: "Patient Record", patientCode: genPatientId || "N/A" } },
+      });
+      setSelectedId((res.data?.data ?? res.data)?.id || "");
+      setModal("");
+      setToast("Draft document generated safely from template.");
+      await load();
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Template generation failed.");
+    } finally {
+      setSaving("");
+    }
+  };
+
   const requestReview = async (row: any) => {
     setSaving(`review-${row.id}`);
     try {
-      await api.delete(`/documents/documents/${row.id}`, { data: { reason: "Mandatory retention period has expired; queue for officer review." } });
+      await api.delete(`/documents/documents/${row.id}`, {
+        data: { reason: "Mandatory retention period has expired; queue for officer review." },
+      });
       setToast("Document moved to the authorised retention review queue.");
       await load();
     } catch (error: any) {
@@ -256,56 +541,18 @@ export default function DocumentsView() {
     }
   };
 
-  const loadReport = async () => {
-    try {
-      const response = await api.get("/documents/reports");
-      const report = response.data?.data ?? response.data;
-      setToast(`${report?.totals?.documents || 0} documents, ${report?.totals?.reviewDue || 0} retention reviews due, ${report?.totals?.auditEvents || 0} audit events.`);
-    } catch (error: any) {
-      setToast(error?.response?.data?.message || "Repository report could not be loaded.");
-    }
-  };
-
   const checkDuplicates = async () => {
     if (!selectedDocument?.id) return;
     try {
       const response = await api.post(`/documents/duplicates/${selectedDocument.id}/check`);
       const result = response.data?.data ?? response.data;
-      setToast(result?.candidates?.length ? `${result.candidates.length} possible duplicate document(s) found.` : "No duplicate document candidates found.");
+      setToast(
+        result?.candidates?.length
+          ? `${result.candidates.length} possible duplicate document(s) found.`
+          : "No duplicate document candidates found.",
+      );
     } catch (error: any) {
       setToast(error?.response?.data?.message || "Duplicate check failed.");
-    }
-  };
-
-  const recordAccess = async (action = "VIEW") => {
-    if (!selectedDocument?.id) return;
-    try {
-      const response = await api.post(`/documents/documents/${selectedDocument.id}/access`, { action });
-      if (action === "VIEW" && selectedDocument.filePath) window.open(selectedDocument.filePath, "_blank", "noopener,noreferrer");
-      setToast(response.data?.message || `${pretty(action)} access recorded.`);
-    } catch (error: any) {
-      setToast(error?.response?.data?.message || "Document access was denied.");
-    }
-  };
-
-  const openTableDocument = async (row: any, action: "VIEW" | "DOWNLOAD") => {
-    setSelectedId(row.id);
-    try {
-      await api.post(`/documents/documents/${row.id}/access`, { action });
-      if (row.filePath) {
-        const link = document.createElement("a");
-        link.href = row.filePath;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        if (action === "DOWNLOAD") link.download = row.fileName || row.title || "document";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      } else {
-        setToast("No stored file reference is available for this document.");
-      }
-    } catch (error: any) {
-      setToast(error?.response?.data?.message || "Document access was denied.");
     }
   };
 
@@ -320,7 +567,9 @@ export default function DocumentsView() {
       await load();
     } catch (error: any) {
       setToast(error?.response?.data?.message || "Document lifecycle update failed.");
-    } finally { setSaving(""); }
+    } finally {
+      setSaving("");
+    }
   };
 
   const submitHold = async (event: FormEvent) => {
@@ -330,12 +579,15 @@ export default function DocumentsView() {
     try {
       const endpoint = selectedDocument.legalHold ? "legal-hold/release" : "legal-hold";
       await api.post(`/documents/documents/${selectedDocument.id}/${endpoint}`, { reason: holdReason });
-      setHoldReason(""); setModal("");
+      setHoldReason("");
+      setModal("");
       setToast(selectedDocument.legalHold ? "Legal hold released." : "Legal hold applied; purge is blocked.");
       await load();
     } catch (error: any) {
       setToast(error?.response?.data?.message || "Legal hold action failed.");
-    } finally { setSaving(""); }
+    } finally {
+      setSaving("");
+    }
   };
 
   const submitShare = async (event: FormEvent) => {
@@ -344,26 +596,49 @@ export default function DocumentsView() {
     setSaving("share");
     try {
       await api.post(`/documents/documents/${selectedDocument.id}/share`, shareForm);
-      setShareForm({ recipient: "", recipientType: "USER", purpose: "Authorised document access", expiresAt: "", oneTime: false });
-      setModal(""); setToast("Secure document share created and logged.");
+      setShareForm({
+        recipient: "",
+        recipientType: "USER",
+        purpose: "Authorised document access",
+        expiresAt: "",
+        oneTime: false,
+      });
+      setModal("");
+      setToast("Secure document share created and logged.");
       await load();
     } catch (error: any) {
       setToast(error?.response?.data?.message || "Document share could not be created.");
-    } finally { setSaving(""); }
+    } finally {
+      setSaving("");
+    }
   };
 
   const updateForm = (key: string, value: string) => setDocumentForm((current) => ({ ...current, [key]: value }));
   const updateVersion = (key: string, value: string) => setVersionForm((current) => ({ ...current, [key]: value }));
 
-  const handleFileSelection = (event: ChangeEvent<HTMLInputElement>, mode: "upload" | "version") => {
+  const handleFileSelection = (event: ChangeEvent<HTMLInputElement>, mode: "upload" | "version" | "amend") => {
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const fileContentBase64 = typeof reader.result === "string" ? reader.result : "";
-      const details = { fileName: file.name, mimeType: file.type || "application/octet-stream", fileSizeBytes: String(file.size), fileContentBase64 };
-      if (mode === "upload") setDocumentForm((current) => ({ ...current, ...details }));
-      else setVersionForm((current) => ({ ...current, ...details }));
+      const details = {
+        fileName: file.name,
+        mimeType: file.type || "application/octet-stream",
+        fileSizeBytes: String(file.size),
+        fileContentBase64,
+      };
+      if (mode === "upload") {
+        setDocumentForm((current) => ({
+          ...current,
+          ...details,
+          idempotencyKey: `doc-up-${file.name}-${file.size}-${Date.now()}`,
+        }));
+      } else if (mode === "version") {
+        setVersionForm((current) => ({ ...current, ...details }));
+      } else {
+        setAmendForm((current) => ({ ...current, ...details }));
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -372,119 +647,405 @@ export default function DocumentsView() {
     <main className="documents-page">
       <header className="documents-header">
         <div>
-          <span>Document Management</span>
-          <h1>Universal Repository, Versioning & Retention</h1>
-          <p>Clinical and administrative documents indexed with searchable metadata, compliance-safe versions, and retention enforcement.</p>
+          <span>Clinical Documentation & Medical Records Repository</span>
+          <h1>Universal Repository, Versioning, Signing & Retention</h1>
+          <p>
+            Private tenant-isolated file persistence, content signature verification, version comparison, electronic signatures, and authorised document preview.
+          </p>
         </div>
         <div className="documents-header-actions">
-          <button className="documents-btn green" onClick={() => setModal("upload")}><UploadCloud size={17} /> Add Document</button>
-          <button className="documents-btn blue" onClick={() => setModal("version")} disabled={!selectedDocument}><History size={17} /> Add Version</button>
-          <button className="documents-btn ghost" onClick={() => void load()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
+          <button className="documents-btn green" style={{ borderRadius: "0px" }} onClick={() => setModal("upload")}>
+            <UploadCloud size={17} /> Upload Document
+          </button>
+          <button
+            className="documents-btn blue"
+            style={{ borderRadius: "0px" }}
+            onClick={() => setModal("version")}
+            disabled={!selectedDocument}
+          >
+            <History size={17} /> New Version
+          </button>
+          <button
+            className="documents-btn ghost"
+            style={{ borderRadius: "0px" }}
+            onClick={() => setModal("templates")}
+          >
+            <FilePlus2 size={17} /> Templates ({templates.length})
+          </button>
+          <button className="documents-btn ghost" style={{ borderRadius: "0px" }} onClick={() => void load()} disabled={loading}>
+            <RefreshCw size={17} /> Refresh
+          </button>
         </div>
       </header>
 
-      {notice ? <div className={`documents-toast ${/blocked|failed|could not|No version/i.test(notice) ? "warning" : "success"}`} role="status"><span className="documents-toast-icon">{/blocked|failed|could not|No version/i.test(notice) ? <ShieldCheck size={17} /> : <CheckCircle2 size={17} />}</span><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={15} /></button></div> : null}
+      {notice ? (
+        <div
+          className={`documents-toast ${/blocked|failed|could not|No version|denied/i.test(notice) ? "warning" : "success"}`}
+          style={{ borderRadius: "0px" }}
+          role="status"
+        >
+          <span className="documents-toast-icon">
+            {/blocked|failed|could not|No version|denied/i.test(notice) ? <ShieldCheck size={17} /> : <CheckCircle2 size={17} />}
+          </span>
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification">
+            <X size={15} />
+          </button>
+        </div>
+      ) : null}
 
       <section className="documents-stats">
         {stats.map((stat) => {
           const Icon = stat.icon;
-          return <article key={stat.label}><Icon size={18} /><span>{stat.label}</span><strong>{stat.value}</strong></article>;
+          return (
+            <article key={stat.label} style={{ borderRadius: "0px" }}>
+              <Icon size={18} />
+              <span>{stat.label}</span>
+              <strong>{stat.value}</strong>
+            </article>
+          );
         })}
       </section>
 
-      <section className="documents-toolbar">
-        <label><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title, patient, staff, supplier, department, OCR text..." /></label>
-        <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+      <section className="documents-toolbar" style={{ flexWrap: "wrap", gap: "8px", borderRadius: "0px" }}>
+        <label style={{ minWidth: "220px" }}>
+          <Search size={16} />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search title, doc ID, patient, encounter, OCR text..."
+          />
+        </label>
+        <input
+          value={patientFilter}
+          onChange={(e) => setPatientFilter(e.target.value)}
+          placeholder="Filter Patient ID"
+          style={{ padding: "8px", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "13px", width: "140px" }}
+        />
+        <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} style={{ borderRadius: "0px" }}>
           <option value="ALL">All document types</option>
-          {visibleTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+          {visibleTypes.map((type) => (
+            <option key={type} value={type}>{type}</option>
+          ))}
         </select>
-        <button onClick={() => void load()}><Search size={16} /> Search</button>
-        <button className="documents-toolbar-report" onClick={() => void loadReport()}><FileClock size={16} /> Repository Report</button>
+        <select value={accessFilter} onChange={(e) => setAccessFilter(e.target.value)} style={{ borderRadius: "0px" }}>
+          <option value="ALL">All clearances</option>
+          {ACCESS_LEVELS.map((lvl) => (
+            <option key={lvl} value={lvl}>{lvl}</option>
+          ))}
+        </select>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ borderRadius: "0px" }}>
+          <option value="ALL">All statuses</option>
+          {LIFECYCLE_STATUSES.map((st) => (
+            <option key={st} value={st}>{st}</option>
+          ))}
+        </select>
+        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="From date" style={{ padding: "6px", border: "1px solid #cbd5e1", borderRadius: "0px" }} />
+        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} title="To date" style={{ padding: "6px", border: "1px solid #cbd5e1", borderRadius: "0px" }} />
+        <button onClick={() => void load()} style={{ borderRadius: "0px" }}><Search size={16} /> Search</button>
+        <button className="documents-toolbar-report" style={{ borderRadius: "0px" }} onClick={() => void loadReportModal()}>
+          <BarChart3 size={16} /> Compliance Report
+        </button>
       </section>
 
-      {expandedTable ? <button type="button" className="documents-table-backdrop" aria-label="Close expanded table" onClick={() => setExpandedTable(null)} /> : null}
+      {expandedTable ? (
+        <button
+          type="button"
+          className="documents-table-backdrop"
+          aria-label="Close expanded table"
+          onClick={() => setExpandedTable(null)}
+        />
+      ) : null}
 
       <section className="documents-grid">
-        <div className={`documents-panel documents-table-panel${expandedTable === "repository" ? " documents-table-expanded" : ""}`}>
-          <div className="documents-title"><FileText size={18} /><div><h2>Indexed Repository</h2><p>{documents.length} searchable documents in view.</p></div><button className="documents-expand-btn" type="button" aria-label={expandedTable === "repository" ? "Collapse repository table" : "Expand repository table"} onClick={() => setExpandedTable((current) => current === "repository" ? null : "repository")}>{expandedTable === "repository" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></div>
+        <div
+          className={`documents-panel documents-table-panel${expandedTable === "repository" ? " documents-table-expanded" : ""}`}
+          style={{ borderRadius: "0px" }}
+        >
+          <div className="documents-title">
+            <FileText size={18} />
+            <div>
+              <h2>Indexed Repository</h2>
+              <p>{documents.length} authorised documents in view.</p>
+            </div>
+            <button
+              className="documents-expand-btn"
+              type="button"
+              onClick={() => setExpandedTable((current) => (current === "repository" ? null : "repository"))}
+            >
+              {expandedTable === "repository" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+          </div>
           <div className="documents-table-wrap">
             <table className="documents-table">
-              <thead><tr><th>Document</th><th>Owner</th><th>Metadata</th><th>Version</th><th>Retention</th><th></th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Owner / Encounter</th>
+                  <th>Classification & Author</th>
+                  <th>Ver / Status</th>
+                  <th>Retention</th>
+                  <th></th>
+                </tr>
+              </thead>
               <tbody>
-                {documents.length ? documents.map((row) => (
-                  <tr className={selectedDocument?.id === row.id ? "selected" : ""} key={row.id} onClick={() => setSelectedId(row.id)}>
-                    <td><strong>{row.title}</strong><span>{row.fileName || row.documentType}</span></td>
-                    <td>{row.patientId || row.staffId || row.supplierId || "Administrative"}</td>
-                    <td>{row.department || row.author || row.accessLevel}</td>
-                    <td>v{row.version || row.metadata?.versionNumber || 1}</td>
-                    <td><em className={row.retentionExpired ? "danger" : "safe"}>{row.retentionExpired ? "Review due" : fmtDate(row.retentionUntil)}</em></td>
-                    <td><div className="documents-row-actions"><button onClick={(event) => { event.stopPropagation(); void openTableDocument(row, "VIEW"); }}><FileText size={14} /> View</button><button onClick={(event) => { event.stopPropagation(); void openTableDocument(row, "DOWNLOAD"); }}><Archive size={14} /> Download</button></div></td>
+                {documents.length ? (
+                  documents.map((row) => (
+                    <tr
+                      className={selectedDocument?.id === row.id ? "selected" : ""}
+                      key={row.id}
+                      onClick={() => setSelectedId(row.id)}
+                    >
+                      <td>
+                        <strong>{row.title}</strong>
+                        <span>{row.fileName || row.documentType}</span>
+                      </td>
+                      <td>
+                        <div>{row.patientId || row.staffId || row.supplierId || "Administrative"}</div>
+                        {row.encounterId ? <small style={{ color: "#64748b" }}>Enc: {row.encounterId.slice(0, 12)}</small> : null}
+                      </td>
+                      <td>
+                        <div>{row.department || row.author || "-"}</div>
+                        <small>{row.accessLevel}</small>
+                      </td>
+                      <td>
+                        <div>v{row.version || row.metadata?.versionNumber || 1}</div>
+                        <small>{row.lifecycleStatus || "ACTIVE"}</small>
+                      </td>
+                      <td>
+                        <em className={row.retentionExpired ? "danger" : "safe"}>
+                          {row.retentionExpired ? "Review due" : fmtDate(row.retentionUntil)}
+                        </em>
+                      </td>
+                      <td>
+                        <div className="documents-row-actions">
+                          <button
+                            style={{ borderRadius: "0px" }}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void openAuthorizedPreview(row);
+                            }}
+                          >
+                            <Eye size={14} /> Preview
+                          </button>
+                          <button
+                            style={{ borderRadius: "0px" }}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void downloadAuthorizedDocument(row);
+                            }}
+                          >
+                            <Archive size={14} /> Download
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6}>{loading ? "Loading documents..." : "No documents found."}</td>
                   </tr>
-                )) : <tr><td colSpan={6}>{loading ? "Loading documents..." : "No documents found."}</td></tr>}
+                )}
               </tbody>
             </table>
           </div>
         </div>
 
-        <aside className="documents-panel documents-detail">
-          <div className="documents-title"><ShieldCheck size={18} /><div><h2>Selected Record</h2><p>{selectedDocument ? selectedDocument.title : "No document selected."}</p></div></div>
+        <aside className="documents-panel documents-detail" style={{ borderRadius: "0px" }}>
+          <div className="documents-title">
+            <ShieldCheck size={18} />
+            <div>
+              <h2>Selected Record</h2>
+              <p>{selectedDocument ? selectedDocument.title : "No document selected."}</p>
+            </div>
+          </div>
           {selectedDocument ? (
             <>
               <dl>
                 <div><dt>Type</dt><dd>{selectedDocument.documentType}</dd></div>
-                <div><dt>Access</dt><dd>{selectedDocument.accessLevel}</dd></div>
+                <div><dt>Access & Status</dt><dd>{selectedDocument.accessLevel} · {selectedDocument.lifecycleStatus || "ACTIVE"}</dd></div>
                 <div><dt>Department</dt><dd>{selectedDocument.department || "-"}</dd></div>
+                <div><dt>Author</dt><dd>{selectedDocument.author || "-"}</dd></div>
+                <div><dt>Stored File</dt><dd>{selectedDocument.hasStoredContent ? "Private Encrypted/SHA-256 Verified" : "Metadata Index"}</dd></div>
                 <div><dt>Retention</dt><dd>{pretty(selectedDocument.retentionCategory)} until {fmtDate(selectedDocument.retentionUntil)}</dd></div>
               </dl>
               <div className="documents-detail-actions">
-                <button onClick={() => void recordAccess("VIEW")}><FileText size={15} /> Preview</button>
-                <button onClick={() => void recordAccess("DOWNLOAD")}><Archive size={15} /> Download</button>
-                <button onClick={() => setModal("share")}><Send size={15} /> Share</button>
-                <button onClick={() => setModal("lifecycle")}><CheckCircle2 size={15} /> Review status</button>
-                <button onClick={() => setModal("hold")}><LockKeyhole size={15} /> {selectedDocument.legalHold ? "Release hold" : "Legal hold"}</button>
-                <button onClick={() => void api.post(`/documents/documents/${selectedDocument.id}/verify-integrity`, {}).then(() => setToast("Integrity check recorded.")).catch((error) => setToast(error?.response?.data?.message || "Integrity check failed."))}><ShieldCheck size={15} /> Verify integrity</button>
-                <button onClick={() => void checkDuplicates()}><History size={15} /> Check duplicates</button>
+                <button style={{ borderRadius: "0px" }} onClick={() => void openAuthorizedPreview(selectedDocument)}><Eye size={15} /> Preview</button>
+                <button style={{ borderRadius: "0px" }} onClick={() => void downloadAuthorizedDocument(selectedDocument)}><Archive size={15} /> Download</button>
+                <button style={{ borderRadius: "0px" }} onClick={() => void printDocumentReference()}><Printer size={15} /> Print</button>
+                <button style={{ borderRadius: "0px", background: "#059669", color: "#fff" }} onClick={() => void signSelectedDocument()} disabled={saving === "sign"}><PenTool size={15} /> Sign</button>
+                <button style={{ borderRadius: "0px", background: "#d97706", color: "#fff" }} onClick={() => setModal("amend")}><Edit3 size={15} /> Amend</button>
+                <button style={{ borderRadius: "0px" }} onClick={() => void openVersionComparison()}><GitCompare size={15} /> Compare</button>
+                <button style={{ borderRadius: "0px" }} onClick={() => setModal("share")}><Send size={15} /> Share</button>
+                <button style={{ borderRadius: "0px" }} onClick={() => setModal("lifecycle")}><CheckCircle2 size={15} /> Lifecycle</button>
+                <button style={{ borderRadius: "0px" }} onClick={() => setModal("hold")}><LockKeyhole size={15} /> {selectedDocument.legalHold ? "Release hold" : "Legal hold"}</button>
+                <button
+                  style={{ borderRadius: "0px" }}
+                  onClick={() =>
+                    void api
+                      .post(`/documents/documents/${selectedDocument.id}/verify-integrity`, {})
+                      .then((res) =>
+                        setToast(res.data?.verified ? "SHA-256 storage integrity verified." : "Integrity mismatch or no hash stored."),
+                      )
+                      .catch((error) => setToast(error?.response?.data?.message || "Integrity check failed."))
+                  }
+                >
+                  <ShieldCheck size={15} /> Verify SHA-256
+                </button>
+                <button style={{ borderRadius: "0px" }} onClick={() => void checkDuplicates()}><History size={15} /> Duplicates</button>
               </div>
+
+              {(selectedDocument.signatures || []).length > 0 ? (
+                <div style={{ margin: "10px 0", padding: "8px", background: "#f0fdf4", border: "1px solid #86efac", fontSize: "12px" }}>
+                  <strong>Electronic Signatures ({selectedDocument.signatures.length})</strong>
+                  {selectedDocument.signatures.map((sig: any) => (
+                    <div key={sig.signatureId}>
+                      v{sig.version} · {sig.signatoryName} ({sig.signatoryRole}) · {fmtDate(sig.signedAt)}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
               <div className="documents-version-tool">
                 <label>Policy version in force<input type="date" value={versionAt} onChange={(event) => setVersionAt(event.target.value)} /></label>
-                <button onClick={findVersionAt} disabled={saving === "version-at"}><Clock3 size={16} /> Check Date</button>
+                <button style={{ borderRadius: "0px" }} onClick={findVersionAt} disabled={saving === "version-at"}><Clock3 size={16} /> Check Date</button>
                 {versionAtResult ? <small>Version {versionAtResult.version} was active: {versionAtResult.title}</small> : null}
               </div>
+
               <div className="documents-versions">
-                {(selectedDocument.versions || []).length ? selectedDocument.versions.map((version: any) => (
-                  <article key={version.id}>
-                    <span><strong>Version {version.version}</strong><em>{fmtDate(version.uploadedAt)}</em></span>
-                    <small>{version.metadata?.changeSummary || version.fileName}</small>
-                  </article>
-                )) : <div className="documents-empty">No version history loaded.</div>}
+                {(selectedDocument.versions || []).length ? (
+                  selectedDocument.versions.map((version: any) => (
+                    <article key={version.id} style={{ borderRadius: "0px" }}>
+                      <span>
+                        <strong>Version {version.version}</strong>
+                        <em>{fmtDate(version.uploadedAt)}</em>
+                      </span>
+                      <small>{version.metadata?.amendmentReason || version.metadata?.changeSummary || version.fileName}</small>
+                      <button
+                        type="button"
+                        onClick={() => void openAuthorizedPreview(selectedDocument, String(version.version))}
+                        style={{ marginTop: "4px", fontSize: "11px", padding: "2px 8px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}
+                      >
+                        Open v{version.version}
+                      </button>
+                    </article>
+                  ))
+                ) : (
+                  <div className="documents-empty">No version history loaded.</div>
+                )}
               </div>
             </>
-          ) : <div className="documents-empty">Select a document to review metadata and versions.</div>}
+          ) : (
+            <div className="documents-empty">Select a document to review metadata, signatures, and versions.</div>
+          )}
         </aside>
       </section>
 
-      <section className={`documents-panel documents-table-panel${expandedTable === "retention" ? " documents-table-expanded" : ""}`}>
-        <div className="documents-title"><FileClock size={18} /><div><h2>Retention Review Queue</h2><p>Expired records require authorised officer approval before permanent purge.</p></div><button className="documents-expand-btn" type="button" aria-label={expandedTable === "retention" ? "Collapse retention review table" : "Expand retention review table"} onClick={() => setExpandedTable((current) => current === "retention" ? null : "retention")}>{expandedTable === "retention" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></div>
+      <section
+        className={`documents-panel documents-table-panel${expandedTable === "retention" ? " documents-table-expanded" : ""}`}
+        style={{ borderRadius: "0px" }}
+      >
+        <div className="documents-title">
+          <FileClock size={18} />
+          <div>
+            <h2>Retention Review Queue</h2>
+            <p>Expired records require authorised officer approval before permanent purge.</p>
+          </div>
+          <button
+            className="documents-expand-btn"
+            type="button"
+            onClick={() => setExpandedTable((current) => (current === "retention" ? null : "retention"))}
+          >
+            {expandedTable === "retention" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+        </div>
         <div className="documents-review-list">
-          {reviewQueue.length ? reviewQueue.map((row) => (
-            <article key={row.id}>
-              <span><strong>{row.title}</strong><em>{row.retentionState || "Review Due"}</em></span>
-              <small>{row.retentionPolicy} | protected until {fmtDate(row.retentionUntil)}</small>
-              <div>
-                <button onClick={() => setSelectedId(row.id)}>Inspect</button>
-                <button onClick={() => void requestReview(row)} disabled={saving === `review-${row.id}`}>Queue Review</button>
-                <button className="danger" onClick={() => { setSelectedId(row.id); setModal("purge"); }}>Approve Purge</button>
-              </div>
-            </article>
-          )) : <div className="documents-empty">No records are due for retention review.</div>}
+          {reviewQueue.length ? (
+            reviewQueue.map((row) => (
+              <article key={row.id} style={{ borderRadius: "0px" }}>
+                <span><strong>{row.title}</strong><em>{row.retentionState || "Review Due"}</em></span>
+                <small>{row.retentionPolicy} | protected until {fmtDate(row.retentionUntil)}</small>
+                <div>
+                  <button style={{ borderRadius: "0px" }} onClick={() => setSelectedId(row.id)}>Inspect</button>
+                  <button style={{ borderRadius: "0px" }} onClick={() => void requestReview(row)} disabled={saving === `review-${row.id}`}>Queue Review</button>
+                  <button className="danger" style={{ borderRadius: "0px" }} onClick={() => { setSelectedId(row.id); setModal("purge"); }}>Approve Purge</button>
+                </div>
+              </article>
+            ))
+          ) : (
+            <div className="documents-empty">No records are due for retention review.</div>
+          )}
         </div>
       </section>
 
+      {/* AUTHORISED DOCUMENT PREVIEW MODAL (PDF / Image / Text + Zoom + Print + Version Switch) */}
+      {modal === "preview" && previewPayload ? (
+        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => { cleanupBlob(); setModal(""); }}>
+          <div className="documents-modal" style={{ maxWidth: "900px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
+            <header>
+              <div>
+                <span>Authorised Document Viewer · v{previewPayload.version}</span>
+                <h2>{previewPayload.title} ({previewPayload.fileName})</h2>
+              </div>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <button type="button" onClick={() => setPreviewZoom((z) => Math.max(0.5, z - 0.2))} title="Zoom Out"><ZoomOut size={16} /></button>
+                <span style={{ fontSize: "12px" }}>{Math.round(previewZoom * 100)}%</span>
+                <button type="button" onClick={() => setPreviewZoom((z) => Math.min(2.0, z + 0.2))} title="Zoom In"><ZoomIn size={16} /></button>
+                <button type="button" onClick={() => void printDocumentReference()} title="Print Reference"><Printer size={16} /></button>
+                <button type="button" onClick={() => void downloadAuthorizedDocument(selectedDocument, previewVersionSelect)} title="Download"><Archive size={16} /></button>
+                <button type="button" onClick={() => { cleanupBlob(); setModal(""); }}><X size={18} /></button>
+              </div>
+            </header>
+            <div style={{ padding: "12px", background: "#fffbeb", borderBottom: "1px solid #fde68a", fontSize: "12px", color: "#92400e", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>{previewPayload.printedCopyDisclaimer}</span>
+              {(selectedDocument?.versions || []).length > 1 ? (
+                <select
+                  value={previewVersionSelect}
+                  onChange={(e) => void openAuthorizedPreview(selectedDocument, e.target.value)}
+                  style={{ padding: "4px 8px", border: "1px solid #cbd5e1", borderRadius: "0px" }}
+                >
+                  {(selectedDocument.versions || []).map((v: any) => (
+                    <option key={v.id} value={v.version}>Version {v.version}</option>
+                  ))}
+                </select>
+              ) : null}
+            </div>
+            <div style={{ padding: "16px", maxHeight: "70vh", overflow: "auto", background: "#f1f5f9", textAlign: "center" }}>
+              {previewBlobUrl && previewPayload.mimeType === "application/pdf" ? (
+                <iframe
+                  title={previewPayload.title}
+                  src={previewBlobUrl}
+                  style={{ width: `${Math.round(100 * previewZoom)}%`, height: "540px", border: "1px solid #cbd5e1", background: "#fff" }}
+                />
+              ) : previewBlobUrl && String(previewPayload.mimeType || "").startsWith("image/") ? (
+                <img
+                  src={previewBlobUrl}
+                  alt={previewPayload.title}
+                  style={{ maxWidth: "100%", transform: `scale(${previewZoom})`, transformOrigin: "top center", border: "1px solid #cbd5e1" }}
+                />
+              ) : previewPayload.contentText || previewPayload.ocrText ? (
+                <pre style={{ textAlign: "left", padding: "16px", background: "#fff", border: "1px solid #cbd5e1", whiteSpace: "pre-wrap", fontSize: `${Math.round(13 * previewZoom)}px` }}>
+                  {previewPayload.contentText || previewPayload.ocrText}
+                </pre>
+              ) : (
+                <div style={{ padding: "32px", background: "#fff", border: "1px solid #cbd5e1" }}>
+                  <p>Binary file ({previewPayload.mimeType}) stored securely ({previewPayload.fileSizeBytes || 0} bytes).</p>
+                  <button type="button" className="documents-btn blue" style={{ borderRadius: "0px" }} onClick={() => void downloadAuthorizedDocument(selectedDocument, previewVersionSelect)}>
+                    Download File
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* UPLOAD / NEW VERSION MODAL */}
       {modal === "upload" || modal === "version" ? (
         <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className={`documents-modal ${modal === "version" ? "is-blue" : "is-green"}`}>
+          <div className={`documents-modal ${modal === "version" ? "is-blue" : "is-green"}`} style={{ borderRadius: "0px" }}>
             <header>
-              <div><span>{modal === "upload" ? "Universal Repository" : "Version Control"}</span><h2>{modal === "upload" ? "Index Document" : "Upload New Version"}</h2></div>
+              <div><span>{modal === "upload" ? "Universal Repository" : "Version Control"}</span><h2>{modal === "upload" ? "Upload & Index Document" : "Upload New Version"}</h2></div>
               <button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button>
             </header>
             <form className="documents-modal-form" onSubmit={modal === "upload" ? submitDocument : submitVersion}>
@@ -492,37 +1053,132 @@ export default function DocumentsView() {
               <label><span>Title</span><input value={modal === "upload" ? documentForm.title : versionForm.title} onChange={(event) => modal === "upload" ? updateForm("title", event.target.value) : updateVersion("title", event.target.value)} placeholder="Document title" required={modal === "upload"} /></label>
               <label><span>File Name</span><input value={modal === "upload" ? documentForm.fileName : versionForm.fileName} onChange={(event) => modal === "upload" ? updateForm("fileName", event.target.value) : updateVersion("fileName", event.target.value)} placeholder="document.pdf" /></label>
               <label><span>Select Document File</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.txt,.csv,.docx,.xlsx,.dcm" onChange={(event) => handleFileSelection(event, modal)} /></label>
-              <label><span>Storage Path</span><input value={modal === "upload" ? documentForm.filePath : versionForm.filePath} onChange={(event) => modal === "upload" ? updateForm("filePath", event.target.value) : updateVersion("filePath", event.target.value)} placeholder="/secure/documents/document.pdf" /></label>
               <label><span>Patient ID</span><input value={modal === "upload" ? documentForm.patientId : versionForm.patientId} onChange={(event) => modal === "upload" ? updateForm("patientId", event.target.value) : updateVersion("patientId", event.target.value)} /></label>
-              <label><span>Staff ID</span><input value={modal === "upload" ? documentForm.staffId : versionForm.staffId} onChange={(event) => modal === "upload" ? updateForm("staffId", event.target.value) : updateVersion("staffId", event.target.value)} /></label>
-              <label><span>Supplier ID</span><input value={modal === "upload" ? documentForm.supplierId : versionForm.supplierId} onChange={(event) => modal === "upload" ? updateForm("supplierId", event.target.value) : updateVersion("supplierId", event.target.value)} /></label>
+              <label><span>Encounter ID (Visit)</span><input value={modal === "upload" ? documentForm.encounterId : versionForm.encounterId} onChange={(event) => modal === "upload" ? updateForm("encounterId", event.target.value) : updateVersion("encounterId", event.target.value)} /></label>
               <label><span>Department</span><input value={modal === "upload" ? documentForm.department : versionForm.department} onChange={(event) => modal === "upload" ? updateForm("department", event.target.value) : updateVersion("department", event.target.value)} /></label>
               <label><span>Author</span><input value={modal === "upload" ? documentForm.author : versionForm.author} onChange={(event) => modal === "upload" ? updateForm("author", event.target.value) : updateVersion("author", event.target.value)} /></label>
               <label><span>Access Level</span><select value={modal === "upload" ? documentForm.accessLevel : versionForm.accessLevel} onChange={(event) => modal === "upload" ? updateForm("accessLevel", event.target.value) : updateVersion("accessLevel", event.target.value)}>{ACCESS_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
-              <label><span>Document Date</span><input type="date" value={modal === "upload" ? documentForm.documentDate : versionForm.documentDate} onChange={(event) => modal === "upload" ? updateForm("documentDate", event.target.value) : updateVersion("documentDate", event.target.value)} /></label>
-              <label><span>Effective From</span><input type="date" value={modal === "upload" ? documentForm.effectiveFrom : versionForm.effectiveFrom} onChange={(event) => modal === "upload" ? updateForm("effectiveFrom", event.target.value) : updateVersion("effectiveFrom", event.target.value)} /></label>
-              <label><span>Retention Category</span><select value={modal === "upload" ? documentForm.retentionCategory : versionForm.retentionCategory} onChange={(event) => modal === "upload" ? updateForm("retentionCategory", event.target.value) : updateVersion("retentionCategory", event.target.value)}>{RETENTION_CATEGORIES.map((category) => <option key={category}>{pretty(category)}</option>)}</select></label>
-              <label><span>Patient DOB</span><input type="date" value={modal === "upload" ? documentForm.patientDateOfBirth : versionForm.patientDateOfBirth} onChange={(event) => modal === "upload" ? updateForm("patientDateOfBirth", event.target.value) : updateVersion("patientDateOfBirth", event.target.value)} /></label>
+              <label><span>Retention Category</span><select value={modal === "upload" ? documentForm.retentionCategory : versionForm.retentionCategory} onChange={(event) => modal === "upload" ? updateForm("retentionCategory", event.target.value) : updateVersion("retentionCategory", event.target.value)}>{RETENTION_CATEGORIES.map((category) => <option key={category} value={category}>{pretty(category)}</option>)}</select></label>
               {modal === "version" ? <label className="wide"><span>Change Summary</span><textarea value={versionForm.changeSummary} onChange={(event) => updateVersion("changeSummary", event.target.value)} placeholder="What changed in this version?" /></label> : null}
-              <label className="wide"><span>Tags</span><input value={modal === "upload" ? documentForm.tags : versionForm.tags} onChange={(event) => modal === "upload" ? updateForm("tags", event.target.value) : updateVersion("tags", event.target.value)} placeholder="consent, cardiology, supplier" /></label>
               <label className="wide"><span>OCR / Search Text</span><textarea value={modal === "upload" ? documentForm.ocrText : versionForm.ocrText} onChange={(event) => modal === "upload" ? updateForm("ocrText", event.target.value) : updateVersion("ocrText", event.target.value)} placeholder="Extracted text for repository search" /></label>
+              {uploadProgress > 0 ? <div className="wide" style={{ fontSize: "12px", fontWeight: 600 }}>Upload Progress: {uploadProgress}%</div> : null}
               <footer>
                 <button type="button" onClick={() => setModal("")}>Cancel</button>
-                <button disabled={saving === modal}><UploadCloud size={16} /> {modal === "upload" ? "Index Document" : "Save Version"}</button>
+                <button disabled={saving === modal} style={{ borderRadius: "0px" }}><UploadCloud size={16} /> {saving === modal ? "Uploading..." : modal === "upload" ? "Upload & Index" : "Save Version"}</button>
               </footer>
             </form>
           </div>
         </div>
       ) : null}
 
+      {/* AMEND DOCUMENT MODAL */}
+      {modal === "amend" ? (
+        <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="documents-modal small is-blue" style={{ borderRadius: "0px" }}>
+            <header><div><span>Clinical Governance</span><h2>Amend Document (New Version)</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
+            <form className="documents-modal-form single" onSubmit={submitAmend}>
+              <label><span>Amendment Type</span><select value={amendForm.amendmentType} onChange={(e) => setAmendForm({ ...amendForm, amendmentType: e.target.value })}><option value="ADDENDUM">Addendum</option><option value="CORRECTION">Error Correction</option><option value="CLARIFICATION">Clinical Clarification</option></select></label>
+              <label className="wide"><span>Mandatory Amendment Reason</span><textarea value={amendForm.reason} onChange={(e) => setAmendForm({ ...amendForm, reason: e.target.value })} required placeholder="Reason why prior signed/active version requires amendment" /></label>
+              <label><span>Optional Updated File</span><input type="file" onChange={(e) => handleFileSelection(e, "amend")} /></label>
+              <label className="wide"><span>Updated Text / Addendum Content</span><textarea value={amendForm.ocrText} onChange={(e) => setAmendForm({ ...amendForm, ocrText: e.target.value })} /></label>
+              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "amend"} style={{ borderRadius: "0px" }}>Record Amendment</button></footer>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* VERSION COMPARISON MODAL */}
+      {modal === "compare" && compareData ? (
+        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModal("")}>
+          <div className="documents-modal" style={{ maxWidth: "780px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
+            <header><div><span>Version History Diff</span><h2>{compareData.leftVersion?.title}</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
+            <div style={{ padding: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12px" }}>
+              {[compareData.leftVersion, compareData.rightVersion].map((ver: any, idx: number) => (
+                <div key={idx} style={{ padding: "10px", border: "1px solid #cbd5e1", background: "#f8fafc" }}>
+                  <strong>Version {ver?.version}</strong> · {fmtDate(ver?.uploadedAt)}
+                  <div>Author: {ver?.author || "-"}</div>
+                  <div>File: {ver?.fileName || "-"}</div>
+                  <div>SHA-256: <small>{ver?.checksum?.slice(0, 16) || "none"}...</small></div>
+                  <pre style={{ marginTop: "8px", whiteSpace: "pre-wrap", background: "#fff", padding: "8px", border: "1px solid #e2e8f0" }}>{ver?.ocrText || "(no text content)"}</pre>
+                </div>
+              ))}
+              <div style={{ gridColumn: "1 / -1", fontSize: "12px", color: "#0f172a" }}>
+                <strong>Changed Fields:</strong> {compareData.changedFields?.length ? compareData.changedFields.join(", ") : "Identical metadata & checksum"}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* DOCUMENT TEMPLATES MODAL */}
+      {modal === "templates" ? (
+        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModal("")}>
+          <div className="documents-modal" style={{ maxWidth: "780px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
+            <header><div><span>Declarative Templates</span><h2>Clinical Document Templates</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
+            <div style={{ padding: "16px" }}>
+              <form className="documents-modal-form" onSubmit={createDocumentTemplate}>
+                <label><span>Template Name</span><input value={templateForm.name} onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })} required placeholder="e.g. Standard Discharge Summary" /></label>
+                <label><span>Category</span><select value={templateForm.category} onChange={(e) => setTemplateForm({ ...templateForm, category: e.target.value })}>{DOCUMENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+                <label><span>Department</span><input value={templateForm.department} onChange={(e) => setTemplateForm({ ...templateForm, department: e.target.value })} /></label>
+                <label className="wide"><span>Declarative Content Placeholders</span><textarea value={templateForm.bodyTemplate} onChange={(e) => setTemplateForm({ ...templateForm, bodyTemplate: e.target.value })} /></label>
+                <footer><button type="submit" disabled={saving === "tpl"} style={{ borderRadius: "0px" }}>Publish Template</button></footer>
+              </form>
+              <div style={{ marginTop: "14px", borderTop: "1px solid #e2e8f0", paddingTop: "12px" }}>
+                <div style={{ display: "flex", gap: "8px", marginBottom: "8px", alignItems: "center" }}>
+                  <strong style={{ fontSize: "12px" }}>Existing Templates ({templates.length})</strong>
+                  <input value={genPatientId} onChange={(e) => setGenPatientId(e.target.value)} placeholder="Target Patient ID for generation" style={{ padding: "4px 8px", border: "1px solid #cbd5e1", fontSize: "12px" }} />
+                </div>
+                {templates.map((tpl) => (
+                  <div key={tpl.templateId} style={{ padding: "8px", border: "1px solid #cbd5e1", marginBottom: "6px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
+                    <div>
+                      <strong>{tpl.name} (v{tpl.version})</strong> · {tpl.category} · [{tpl.status}]
+                    </div>
+                    {tpl.status !== "RETIRED" ? (
+                      <button type="button" onClick={() => void generateDraftFromTemplate(tpl.templateId)} style={{ padding: "4px 10px", background: "#059669", color: "#fff", border: "none", borderRadius: "0px", cursor: "pointer" }}>
+                        Generate Draft
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* COMPLIANCE & OPERATIONAL REPORT MODAL */}
+      {modal === "report" ? (
+        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModal("")}>
+          <div className="documents-modal" style={{ maxWidth: "640px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
+            <header><div><span>Audit & Governance</span><h2>Medical Records Repository Report</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
+            <div style={{ padding: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12px" }}>
+              <div style={{ padding: "10px", border: "1px solid #cbd5e1" }}>
+                <strong>Volume & Integrity</strong>
+                <div>Total Documents: {reportData?.totals?.documents ?? 0}</div>
+                <div>Storage Bytes: {reportData?.totals?.storageBytes ?? 0}</div>
+                <div>Audit Events: {reportData?.totals?.auditEvents ?? 0}</div>
+                <div>Missing Metadata: {reportData?.quality?.missingMetadata ?? 0}</div>
+              </div>
+              <div style={{ padding: "10px", border: "1px solid #cbd5e1" }}>
+                <strong>Compliance & Governance</strong>
+                <div>Signed Documents: {reportData?.compliance?.signedDocuments ?? 0}</div>
+                <div>Active Legal Holds: {reportData?.compliance?.legalHolds ?? 0}</div>
+                <div>Retention Reviews Due: {reportData?.compliance?.retentionReviews ?? 0}</div>
+                <div>Purged Records: {reportData?.compliance?.purgeEvents ?? 0}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {modal === "lifecycle" ? (
         <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-blue">
-            <header><div><span>Controlled lifecycle</span><h2>Update document status</h2></div><button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button></header>
+          <div className="documents-modal small is-blue" style={{ borderRadius: "0px" }}>
+            <header><div><span>Controlled lifecycle</span><h2>Update document status</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
             <form className="documents-modal-form single" onSubmit={submitLifecycle}>
-              <label><span>New status</span><select value={lifecycleForm.status} onChange={(event) => setLifecycleForm((current) => ({ ...current, status: event.target.value }))}>{["DRAFT", "REVIEW", "APPROVED", "REJECTED", "PUBLISHED", "ACTIVE", "ARCHIVED", "RESTORED", "SUPERSEDED", "QUARANTINED", "VALIDATED"].map((status) => <option key={status}>{status}</option>)}</select></label>
+              <label><span>New status</span><select value={lifecycleForm.status} onChange={(event) => setLifecycleForm((current) => ({ ...current, status: event.target.value }))}>{LIFECYCLE_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
               <label className="wide"><span>Reason / approval note</span><textarea value={lifecycleForm.reason} onChange={(event) => setLifecycleForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Record why this status changed." required /></label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "lifecycle"}><CheckCircle2 size={16} /> {saving === "lifecycle" ? "Saving..." : "Save status"}</button></footer>
+              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "lifecycle"}><CheckCircle2 size={16} /> Save status</button></footer>
             </form>
           </div>
         </div>
@@ -530,12 +1186,12 @@ export default function DocumentsView() {
 
       {modal === "hold" ? (
         <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-red">
-            <header><div><span>Retention protection</span><h2>{selectedDocument?.legalHold ? "Release legal hold" : "Apply legal hold"}</h2></div><button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button></header>
+          <div className="documents-modal small is-red" style={{ borderRadius: "0px" }}>
+            <header><div><span>Retention protection</span><h2>{selectedDocument?.legalHold ? "Release legal hold" : "Apply legal hold"}</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
             <form className="documents-modal-form single" onSubmit={submitHold}>
               <p>{selectedDocument?.legalHold ? "Releasing the hold allows normal retention review rules to apply." : "Documents under legal hold cannot be purged, even after retention expires."}</p>
               <label className="wide"><span>Reason</span><textarea value={holdReason} onChange={(event) => setHoldReason(event.target.value)} placeholder="Legal or investigation reference" required /></label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button className="danger" disabled={saving === "hold"}><LockKeyhole size={16} /> {saving === "hold" ? "Saving..." : selectedDocument?.legalHold ? "Release hold" : "Apply hold"}</button></footer>
+              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button className="danger" disabled={saving === "hold"}><LockKeyhole size={16} /> {selectedDocument?.legalHold ? "Release hold" : "Apply hold"}</button></footer>
             </form>
           </div>
         </div>
@@ -543,15 +1199,15 @@ export default function DocumentsView() {
 
       {modal === "share" ? (
         <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-green">
-            <header><div><span>Secure distribution</span><h2>Share document</h2></div><button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button></header>
+          <div className="documents-modal small is-green" style={{ borderRadius: "0px" }}>
+            <header><div><span>Secure distribution</span><h2>Share document</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
             <form className="documents-modal-form single" onSubmit={submitShare}>
               <label><span>Recipient</span><input value={shareForm.recipient} onChange={(event) => setShareForm((current) => ({ ...current, recipient: event.target.value }))} placeholder="User, department, facility, or email" required /></label>
               <label><span>Recipient type</span><select value={shareForm.recipientType} onChange={(event) => setShareForm((current) => ({ ...current, recipientType: event.target.value }))}>{["USER", "DEPARTMENT", "FACILITY", "PATIENT_PORTAL", "EXTERNAL_RECIPIENT"].map((type) => <option key={type}>{type}</option>)}</select></label>
               <label><span>Expiry</span><input type="datetime-local" value={shareForm.expiresAt} onChange={(event) => setShareForm((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
               <label className="wide"><span>Purpose</span><textarea value={shareForm.purpose} onChange={(event) => setShareForm((current) => ({ ...current, purpose: event.target.value }))} required /></label>
               <label className="checkbox-line"><input type="checkbox" checked={shareForm.oneTime} onChange={(event) => setShareForm((current) => ({ ...current, oneTime: event.target.checked }))} /> One-time access</label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "share"}><Link2 size={16} /> {saving === "share" ? "Sharing..." : "Create secure share"}</button></footer>
+              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "share"}><Link2 size={16} /> Create secure share</button></footer>
             </form>
           </div>
         </div>
@@ -559,18 +1215,12 @@ export default function DocumentsView() {
 
       {modal === "purge" ? (
         <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-red">
-            <header>
-              <div><span>Retention Approval</span><h2>Approve Permanent Purge</h2></div>
-              <button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button>
-            </header>
+          <div className="documents-modal small is-red" style={{ borderRadius: "0px" }}>
+            <header><div><span>Retention Approval</span><h2>Approve Permanent Purge</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
             <form className="documents-modal-form single" onSubmit={approvePurge}>
               <p>{selectedDocument?.title || "Selected document"} will be permanently purged only if every version is outside mandatory retention.</p>
               <label className="wide"><span>Reason</span><textarea value={purgeReason} onChange={(event) => setPurgeReason(event.target.value)} placeholder="Officer approval reason" required /></label>
-              <footer>
-                <button type="button" onClick={() => setModal("")}>Cancel</button>
-                <button className="danger" disabled={saving === "purge"}><Archive size={16} /> Approve Purge</button>
-              </footer>
+              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button className="danger" disabled={saving === "purge"}><Archive size={16} /> Approve Purge</button></footer>
             </form>
           </div>
         </div>

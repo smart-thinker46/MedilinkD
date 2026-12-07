@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test": "node --test tests/documentation-ui.test.mjs",
     "postinstall": "node scripts/patch-esbuild.cjs",
     "preview": "vite preview",
     "tauri:clean": "cd src-tauri && PATH=\"$HOME/.cargo/bin:$PATH\" cargo clean",

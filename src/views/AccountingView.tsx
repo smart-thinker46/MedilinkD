@@ -70,7 +70,31 @@ export default function AccountingView() {
   const [profitLoss, setProfitLoss] = useState<any | null>(null);
   const [balanceSheet, setBalanceSheet] = useState<any | null>(null);
   const [cashFlow, setCashFlow] = useState<any | null>(null);
-  const [modal, setModal] = useState<"journal" | "period" | "statement" | "">("");
+  const [activeWorkspace, setActiveWorkspace] = useState<"overview" | "gl" | "ap_ar" | "treasury" | "budgets_exp" | "config">("overview");
+  const [financeConfig, setFinanceConfig] = useState<any>({});
+  const [coaList, setCoaList] = useState<any[]>([]);
+  const [glJournals, setGlJournals] = useState<any[]>([]);
+  const [authTrialBalance, setAuthTrialBalance] = useState<any>(null);
+  const [billingRecon, setBillingRecon] = useState<any>(null);
+  const [apInvoices, setApInvoices] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [entBudgets, setEntBudgets] = useState<any[]>([]);
+  const [pettyCash, setPettyCash] = useState<any[]>([]);
+  const [periods, setPeriods] = useState<any[]>([]);
+  const [taxRules, setTaxRules] = useState<any[]>([]);
+  const [exchangeRates, setExchangeRates] = useState<any[]>([]);
+  const [mappings, setMappings] = useState<any[]>([]);
+  const [invValuation, setInvValuation] = useState<any>(null);
+
+  const [modal, setModal] = useState<"journal" | "period" | "statement" | "coa" | "apInvoice" | "expense" | "entBudget" | "pettyCash" | "taxRule" | "exchangeRate" | "mapping" | "">("");
+  const [coaForm, setCoaForm] = useState({ code: "", name: "", type: "EXPENSE", parentAccountCode: "", costCenterCode: "", isControlAccount: false });
+  const [apForm, setApForm] = useState({ supplierId: "", supplierName: "", invoiceNumber: "", poId: "", grnId: "", totalAmount: "", costCenterCode: "GENERAL", dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), description: "" });
+  const [expenseForm, setExpenseForm] = useState({ category: "UTILITIES", costCenterCode: "GENERAL", payeeName: "", amount: "", description: "" });
+  const [entBudgetForm, setEntBudgetForm] = useState({ budgetName: "", budgetType: "OPERATING", fiscalYear: String(new Date().getFullYear()), costCenterId: "GENERAL", accountId: "5000", budgetAmount: "" });
+  const [pettyForm, setPettyForm] = useState({ bankAccountId: "", txnType: "DISBURSEMENT", amount: "", purpose: "" });
+  const [taxForm, setTaxForm] = useState({ taxCode: "", taxName: "", category: "VAT", ratePercent: "16", accountCode: "2200" });
+  const [rateForm, setRateForm] = useState({ fromCurrency: "USD", toCurrency: "KES", rate: "" });
+  const [mappingForm, setMappingForm] = useState({ sourceModule: "BILLING", eventType: "INVOICE_ISSUED", debitAccountCode: "1200", creditAccountCode: "4000", taxAccountCode: "" });
   const [journalForm, setJournalForm] = useState(emptyJournalForm);
   const [periodForm, setPeriodForm] = useState(emptyPeriodForm);
   const [statementForm, setStatementForm] = useState(emptyStatementForm);
@@ -115,6 +139,19 @@ export default function AccountingView() {
       api.get("/finance-accounting/statements/profit-loss", { params }),
       api.get("/finance-accounting/statements/balance-sheet", { params }),
       api.get("/finance-accounting/statements/cash-flow", { params }),
+      api.get("/finance-accounting/config").catch(() => ({ data: {} })),
+      api.get("/finance-accounting/coa").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/gl/journals").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/gl/trial-balance").catch(() => ({ data: null })),
+      api.get("/finance-accounting/billing-sync/reconcile").catch(() => ({ data: null })),
+      api.get("/finance-accounting/ap/invoices-register").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/expenses").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/enterprise-budgets").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/petty-cash").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/periods").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/tax-rules").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/exchange-rates").catch(() => ({ data: [] })),
+      api.get("/finance-accounting/mappings").catch(() => ({ data: [] })),
     ])
       .then((results) => {
         if (!isMounted()) return;
@@ -128,6 +165,19 @@ export default function AccountingView() {
           profitLossRes,
           balanceSheetRes,
           cashFlowRes,
+          cfgRes,
+          coaRes,
+          glRes,
+          authTbRes,
+          reconRes,
+          apInvRes,
+          expRes,
+          entBudRes,
+          pettyRes,
+          perRes,
+          taxRes,
+          rateRes,
+          mapRes,
         ] = results;
 
         if (dashboardRes.status === "fulfilled") setDashboard(unwrapData(dashboardRes.value.data));
@@ -139,13 +189,26 @@ export default function AccountingView() {
         if (profitLossRes.status === "fulfilled") setProfitLoss(unwrapData(profitLossRes.value.data));
         if (balanceSheetRes.status === "fulfilled") setBalanceSheet(unwrapData(balanceSheetRes.value.data));
         if (cashFlowRes.status === "fulfilled") setCashFlow(unwrapData(cashFlowRes.value.data));
+        if (cfgRes.status === "fulfilled") setFinanceConfig(unwrapData(cfgRes.value.data));
+        if (coaRes.status === "fulfilled") setCoaList(unwrapRows(coaRes.value.data));
+        if (glRes.status === "fulfilled") setGlJournals(unwrapRows(glRes.value.data));
+        if (authTbRes.status === "fulfilled" && authTbRes.value.data) setAuthTrialBalance(unwrapData(authTbRes.value.data));
+        if (reconRes.status === "fulfilled" && reconRes.value.data) setBillingRecon(unwrapData(reconRes.value.data));
+        if (apInvRes.status === "fulfilled") setApInvoices(unwrapRows(apInvRes.value.data));
+        if (expRes.status === "fulfilled") setExpenses(unwrapRows(expRes.value.data));
+        if (entBudRes.status === "fulfilled") setEntBudgets(unwrapRows(entBudRes.value.data));
+        if (pettyRes.status === "fulfilled") setPettyCash(unwrapRows(pettyRes.value.data));
+        if (perRes.status === "fulfilled") setPeriods(unwrapRows(perRes.value.data));
+        if (taxRes.status === "fulfilled") setTaxRules(unwrapRows(taxRes.value.data));
+        if (rateRes.status === "fulfilled") setExchangeRates(unwrapRows(rateRes.value.data));
+        if (mapRes.status === "fulfilled") setMappings(unwrapRows(mapRes.value.data));
 
         const labels = ["dashboard", "chart of accounts", "journals", "budgets", "bank accounts", "trial balance", "profit & loss", "balance sheet", "cash flow"];
-        const failures = results
+        const failures = results.slice(0, 9)
           .map((result: any, index) => result.status === "rejected" ? `${labels[index]}${result.reason?.response?.status ? ` (${result.reason.response.status})` : ""}` : "")
           .filter(Boolean);
         setSourceErrors(failures);
-        setError(failures.length === results.length ? "Financial Accounting data could not be loaded." : "");
+        setError(failures.length === 9 ? "Financial Accounting data could not be loaded." : "");
       })
       .finally(() => {
         if (isMounted()) setLoading(false);
@@ -276,6 +339,22 @@ export default function AccountingView() {
       await loadAccountingData();
     } catch (err: any) {
       showNotice(String(err?.response?.data?.message || err?.message || "Journal entry could not be posted."), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runGovAction = async (promise: Promise<any>, okText: string, closeMod = true) => {
+    setSaving(true);
+    try {
+      const res = await promise;
+      if (closeMod) setModal("");
+      showNotice(okText);
+      await loadAccountingData();
+      return res;
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Financial operation blocked or failed."), "error");
+      return null;
     } finally {
       setSaving(false);
     }
@@ -421,6 +500,194 @@ export default function AccountingView() {
         showSearch={false}
         afterSearchContent={
           <div className="accounting-module-body">
+            <div className="flex flex-wrap gap-2 mb-4">
+              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "overview" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("overview")}>Overview &amp; Statements</button>
+              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "gl" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("gl")}>Enterprise GL, COA &amp; Periods</button>
+              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "ap_ar" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("ap_ar")}>AP 3-Way Match, AR &amp; Billing Sync</button>
+              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "treasury" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("treasury")}>Treasury, Bank Rec &amp; Petty Cash</button>
+              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "budgets_exp" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("budgets_exp")}>Expenses &amp; Enterprise Budgets</button>
+              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "config" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("config")}>Config, Tax, Mappings &amp; Integrations</button>
+            </div>
+
+            {activeWorkspace === "gl" ? (
+              <div className="space-y-4 mb-6">
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Relational Chart of Accounts ({coaList.length})</h3><p>Hierarchical accounts with control-account and posting protections.</p></div>
+                    <button type="button" onClick={() => setModal("coa")}>+ New COA Account</button>
+                  </div>
+                  <div className="accounting-table-wrap">
+                    <table className="accounting-table">
+                      <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Control</th><th>Normal</th><th>Status</th><th>Action</th></tr></thead>
+                      <tbody>
+                        {coaList.length ? coaList.map((a) => (
+                          <tr key={a.id}><td>{a.code}</td><td>{a.name}</td><td>{a.type}</td><td>{a.isControlAccount ? "Summary" : "Postable"}</td><td>{a.normalBalance}</td><td>{a.isActive ? "ACTIVE" : "INACTIVE"}</td><td>{a.isActive ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/coa/${a.id}/deactivate`, {}), "Account deactivated.", false)}>Deactivate</button> : "-"}</td></tr>
+                        )) : <tr><td colSpan={7} className="accounting-empty">No relational COA accounts created yet.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Relational GL Journals ({glJournals.length}) &amp; Authoritative Trial Balance</h3><p>Double-entry enforced; SoD separation on approval; reversals preserve history.</p></div>
+                    <span>TB Debit: {formatKes(authTrialBalance?.totals?.debit || 0)} | Credit: {formatKes(authTrialBalance?.totals?.credit || 0)}</span>
+                  </div>
+                  <div className="accounting-table-wrap">
+                    <table className="accounting-table">
+                      <thead><tr><th>Journal #</th><th>Date</th><th>Module</th><th>Description</th><th>Amount</th><th>Status</th><th>Workflow</th></tr></thead>
+                      <tbody>
+                        {glJournals.length ? glJournals.map((j) => (
+                          <tr key={j.id}>
+                            <td>{j.journalNumber}</td><td>{String(j.entryDate || "").slice(0, 10)}</td><td>{j.sourceModule}</td><td>{j.description}</td><td>{formatKes(j.debitTotal)}</td><td>{j.status}</td>
+                            <td className="flex gap-2">
+                              {j.status === "DRAFT" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/gl/journals/${j.id}/transition`, { action: "SUBMIT" }), "Submitted for approval.", false)}>Submit</button> : null}
+                              {j.status === "SUBMITTED" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/gl/journals/${j.id}/transition`, { action: "APPROVE" }), "Journal approved.", false)}>Approve</button> : null}
+                              {j.status === "APPROVED" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/gl/journals/${j.id}/transition`, { action: "POST" }), "Journal posted.", false)}>Post</button> : null}
+                              {j.status === "POSTED" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/gl/journals/${j.id}/transition`, { action: "REVERSE", reason: "Controlled GL reversal" }), "Reversal posted.", false)}>Reverse</button> : null}
+                            </td>
+                          </tr>
+                        )) : <tr><td colSpan={7} className="accounting-empty">No relational GL journals yet.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title"><div><h3>Accounting Periods ({periods.length})</h3><p>Closed periods reject unauthorized backdated entries.</p></div></div>
+                  <div className="accounting-table-wrap">
+                    <table className="accounting-table">
+                      <thead><tr><th>Period</th><th>Range</th><th>Status</th><th>Action</th></tr></thead>
+                      <tbody>
+                        {periods.map((p) => (
+                          <tr key={p.id}><td>{p.periodName}</td><td>{String(p.startDate).slice(0, 10)} to {String(p.endDate).slice(0, 10)}</td><td>{p.status}</td><td>{p.status !== "CLOSED" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/periods/${p.id}/close`, { reason: "Month-end close completed" }), "Period closed.", false)}>Close</button> : <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/periods/${p.id}/reopen`, { reopenReason: "Audit adjustment authorized" }), "Period reopened.", false)}>Reopen</button>}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            ) : null}
+
+            {activeWorkspace === "ap_ar" ? (
+              <div className="space-y-4 mb-6">
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Billing-to-GL Authoritative Reconciliation</h3><p>Verifies zero variance and no unposted invoices or payments.</p></div>
+                    <span>{billingRecon?.reconciled ? "RECONCILED" : `Unposted Inv: ${billingRecon?.unpostedInvoicesCount ?? 0} | Pay: ${billingRecon?.unpostedPaymentsCount ?? 0}`}</span>
+                  </div>
+                  <p className="text-sm text-slate-600">Billed: {formatKes(billingRecon?.billingBilledTotal || 0)} | GL Invoiced: {formatKes(billingRecon?.glInvoicedTotal || 0)} | Paid: {formatKes(billingRecon?.billingPaidTotal || 0)} | GL Paid: {formatKes(billingRecon?.glPaymentTotal || 0)}</p>
+                </section>
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Accounts Payable Subledger &amp; 3-Way Match ({apInvoices.length})</h3><p>Duplicate prevention, GRN/PO tolerance check, SoD approval, and EFT settlement.</p></div>
+                    <button type="button" onClick={() => setModal("apInvoice")}>+ Register AP Invoice</button>
+                  </div>
+                  <div className="accounting-table-wrap">
+                    <table className="accounting-table">
+                      <thead><tr><th>Invoice #</th><th>Supplier</th><th>Match</th><th>Total</th><th>Paid</th><th>Approval</th><th>Status</th><th>Action</th></tr></thead>
+                      <tbody>
+                        {apInvoices.map((inv) => (
+                          <tr key={inv.id}>
+                            <td>{inv.invoiceNumber}</td><td>{inv.supplierName}</td><td>{inv.matchStatus}</td><td>{formatKes(inv.totalAmount)}</td><td>{formatKes(inv.paidAmount)}</td><td>{inv.approvalStatus}</td><td>{inv.status}</td>
+                            <td className="flex gap-2">
+                              {inv.approvalStatus === "PENDING_APPROVAL" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/ap/invoices/${inv.id}/approve`, {}), "AP Invoice approved & GL liability posted.", false)}>Approve</button> : null}
+                              {inv.approvalStatus === "APPROVED" && inv.status !== "PAID" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/ap/invoices/${inv.id}/settle`, { amount: Number(inv.totalAmount) - Number(inv.paidAmount), method: "EFT" }), "AP Invoice settled.", false)}>Settle Full</button> : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            ) : null}
+
+            {activeWorkspace === "treasury" ? (
+              <div className="space-y-4 mb-6">
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Petty Cash Disbursements, Counts &amp; Variances ({pettyCash.length})</h3><p>Tracks disbursements, physical counts, shortages, overages, and SoD approvals.</p></div>
+                    <button type="button" onClick={() => setModal("pettyCash")}>+ Log Petty Cash</button>
+                  </div>
+                  <div className="accounting-table-wrap">
+                    <table className="accounting-table">
+                      <thead><tr><th>Type</th><th>Purpose</th><th>Amount</th><th>Variance</th><th>Status</th><th>Action</th></tr></thead>
+                      <tbody>
+                        {pettyCash.map((pc) => (
+                          <tr key={pc.id}><td>{pc.txnType}</td><td>{pc.purpose}</td><td>{formatKes(pc.amount)}</td><td>{pc.variance ?? "-"}</td><td>{pc.status}</td><td>{pc.status === "PENDING" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/petty-cash/${pc.id}/approve`, {}), "Petty cash approved.", false)}>Approve</button> : "Approved"}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            ) : null}
+
+            {activeWorkspace === "budgets_exp" ? (
+              <div className="space-y-4 mb-6">
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Hospital Expense Requests &amp; Budget Checks ({expenses.length})</h3><p>Requester vs Approver Segregation of Duties; posts to GL upon approval.</p></div>
+                    <button type="button" onClick={() => setModal("expense")}>+ Submit Expense</button>
+                  </div>
+                  <div className="accounting-table-wrap">
+                    <table className="accounting-table">
+                      <thead><tr><th>Expense #</th><th>Category</th><th>Cost Center</th><th>Payee</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+                      <tbody>
+                        {expenses.map((ex) => (
+                          <tr key={ex.id}><td>{ex.expenseNumber}</td><td>{ex.category}</td><td>{ex.costCenterCode}</td><td>{ex.payeeName}</td><td>{formatKes(ex.amount)}</td><td>{ex.status}</td><td>{ex.status === "SUBMITTED" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/expenses/${ex.id}/approve`, { decision: "APPROVE" }), "Expense approved & posted to GL.", false)}>Approve &amp; Post</button> : ex.status}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Enterprise Budgets, Commitments &amp; Variance ({entBudgets.length})</h3><p>Lifecycle: DRAFT -&gt; SUBMITTED -&gt; APPROVED -&gt; PUBLISHED.</p></div>
+                    <button type="button" onClick={() => setModal("entBudget")}>+ Prepare Budget</button>
+                  </div>
+                  <div className="accounting-table-wrap">
+                    <table className="accounting-table">
+                      <thead><tr><th>Code</th><th>Name</th><th>Cost Center</th><th>Allocated</th><th>Actual + Comm.</th><th>Remaining</th><th>Status</th><th>Workflow</th></tr></thead>
+                      <tbody>
+                        {entBudgets.map((b) => (
+                          <tr key={b.id}>
+                            <td>{b.budgetCode}</td><td>{b.budgetName}</td><td>{b.costCenterId}</td><td>{formatKes(b.budgetAmount)}</td><td>{formatKes(Number(b.actualAmount || 0) + Number(b.committedAmount || 0))}</td><td>{formatKes(b.remainingAvailable ?? b.budgetAmount)}</td><td>{b.status}</td>
+                            <td className="flex gap-2">
+                              {b.status === "DRAFT" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/enterprise-budgets/${b.id}/transition`, { status: "SUBMITTED" }), "Budget submitted.", false)}>Submit</button> : null}
+                              {b.status === "SUBMITTED" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/enterprise-budgets/${b.id}/transition`, { status: "APPROVED" }), "Budget approved.", false)}>Approve</button> : null}
+                              {b.status === "APPROVED" ? <button type="button" onClick={() => void runGovAction(api.post(`/finance-accounting/enterprise-budgets/${b.id}/transition`, { status: "PUBLISHED" }), "Budget published.", false)}>Publish</button> : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            ) : null}
+
+            {activeWorkspace === "config" ? (
+              <div className="space-y-4 mb-6">
+                <section className="accounting-data-panel">
+                  <div className="accounting-panel-title">
+                    <div><h3>Central Financial Config, Exchange Rates, Tax &amp; Account Mappings</h3><p>Base: {financeConfig?.baseCurrency || "KES"} | SoD: {financeConfig?.enforceSegregationOfDuties ? "Enforced" : "Off"} | Budget Mode: {financeConfig?.budgetControlMode || "WARN"}</p></div>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setModal("taxRule")}>+ Tax Rule</button>
+                      <button type="button" onClick={() => setModal("exchangeRate")}>+ Exchange Rate</button>
+                      <button type="button" onClick={() => setModal("mapping")}>+ GL Mapping</button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    <button type="button" className="nursing-secondary-btn" onClick={() => void runGovAction(api.get("/finance-accounting/integrations/inventory-valuation").then((r) => { setInvValuation(r.data); return r; }), "Inventory valuation refreshed from Stock Ledger.", false)}>Read Inventory Valuation</button>
+                    <button type="button" className="nursing-secondary-btn" onClick={() => void runGovAction(api.post("/finance-accounting/integrations/depreciation", { month: new Date().toISOString().slice(0, 7) }), "Asset depreciation journal run completed.", false)}>Run Asset Depreciation GL</button>
+                    <button type="button" className="nursing-secondary-btn" onClick={() => void runGovAction(api.post("/finance-accounting/integrations/payroll-gl", { month: new Date().toLocaleString("en-US", { month: "long" }), year: new Date().getFullYear() }), "Approved HR payroll posted to GL.", false)}>Post Approved Payroll GL</button>
+                  </div>
+                  {invValuation ? <p className="text-sm mt-2">Authoritative Inventory Valuation: <strong>{formatKes(invValuation.authoritativeInventoryValuation || 0)}</strong> ({invValuation.activeSkus || 0} active SKUs)</p> : null}
+                  <p className="text-xs text-slate-600 mt-2">Tax Rules: {taxRules.length} | Exchange Rates: {exchangeRates.length} | GL Event Mappings: {mappings.length}</p>
+                </section>
+              </div>
+            ) : null}
+
             <div className="accounting-chart-grid">
               <section className="accounting-chart-card">
                 <div>
@@ -598,6 +865,96 @@ export default function AccountingView() {
               <span>Cash closing {formatKes(summary.cashClosing)}</span>
             </div>
             <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>{saving ? "Generating..." : "Generate Statement"}</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "coa" ? (
+        <AccountingModal title="Create Chart of Account" tone="journal" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/coa", coaForm), "Chart of Account created."); }}>
+            <label><span>Code</span><input value={coaForm.code} onChange={(e) => setCoaForm({ ...coaForm, code: e.target.value })} required /></label>
+            <label><span>Name</span><input value={coaForm.name} onChange={(e) => setCoaForm({ ...coaForm, name: e.target.value })} required /></label>
+            <label><span>Type</span><select value={coaForm.type} onChange={(e) => setCoaForm({ ...coaForm, type: e.target.value })}><option>ASSET</option><option>LIABILITY</option><option>EQUITY</option><option>REVENUE</option><option>EXPENSE</option></select></label>
+            <label className="accounting-check"><input type="checkbox" checked={coaForm.isControlAccount} onChange={(e) => setCoaForm({ ...coaForm, isControlAccount: e.target.checked })} /> Control / Summary Account (Non-Posting)</label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Save Account</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "apInvoice" ? (
+        <AccountingModal title="Register Supplier AP Invoice" tone="period" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/ap/invoices-register", apForm), "AP invoice registered."); }}>
+            <label><span>Supplier ID</span><input value={apForm.supplierId} onChange={(e) => setApForm({ ...apForm, supplierId: e.target.value })} required /></label>
+            <label><span>Supplier Name</span><input value={apForm.supplierName} onChange={(e) => setApForm({ ...apForm, supplierName: e.target.value })} required /></label>
+            <label><span>Invoice #</span><input value={apForm.invoiceNumber} onChange={(e) => setApForm({ ...apForm, invoiceNumber: e.target.value })} required /></label>
+            <label><span>Amount</span><input type="number" step="0.01" value={apForm.totalAmount} onChange={(e) => setApForm({ ...apForm, totalAmount: e.target.value })} required /></label>
+            <label><span>GRN Ref (Optional 3-Way Match)</span><input value={apForm.grnId} onChange={(e) => setApForm({ ...apForm, grnId: e.target.value })} /></label>
+            <label><span>Due Date</span><input type="date" value={apForm.dueDate} onChange={(e) => setApForm({ ...apForm, dueDate: e.target.value })} /></label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Register AP Invoice</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "expense" ? (
+        <AccountingModal title="Submit Expense Request" tone="statement" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/expenses", expenseForm), "Expense request submitted."); }}>
+            <label><span>Category</span><select value={expenseForm.category} onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}><option>UTILITIES</option><option>MAINTENANCE</option><option>MEDICAL_SUPPLIES</option><option>OFFICE_SUPPLIES</option><option>TRANSPORT</option><option>CONTRACTED_SERVICES</option></select></label>
+            <label><span>Cost Center</span><input value={expenseForm.costCenterCode} onChange={(e) => setExpenseForm({ ...expenseForm, costCenterCode: e.target.value })} required /></label>
+            <label><span>Payee</span><input value={expenseForm.payeeName} onChange={(e) => setExpenseForm({ ...expenseForm, payeeName: e.target.value })} required /></label>
+            <label><span>Amount</span><input type="number" step="0.01" value={expenseForm.amount} onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })} required /></label>
+            <label className="is-wide"><span>Description</span><textarea value={expenseForm.description} onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })} required /></label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Submit Expense</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "entBudget" ? (
+        <AccountingModal title="Prepare Enterprise Budget" tone="journal" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/enterprise-budgets", entBudgetForm), "Budget prepared in DRAFT."); }}>
+            <label><span>Budget Name</span><input value={entBudgetForm.budgetName} onChange={(e) => setEntBudgetForm({ ...entBudgetForm, budgetName: e.target.value })} required /></label>
+            <label><span>Type</span><select value={entBudgetForm.budgetType} onChange={(e) => setEntBudgetForm({ ...entBudgetForm, budgetType: e.target.value })}><option>OPERATING</option><option>CAPEX</option><option>ANNUAL</option><option>PROJECT</option></select></label>
+            <label><span>Cost Center</span><input value={entBudgetForm.costCenterId} onChange={(e) => setEntBudgetForm({ ...entBudgetForm, costCenterId: e.target.value })} required /></label>
+            <label><span>Amount</span><input type="number" step="0.01" value={entBudgetForm.budgetAmount} onChange={(e) => setEntBudgetForm({ ...entBudgetForm, budgetAmount: e.target.value })} required /></label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Save Draft Budget</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "pettyCash" ? (
+        <AccountingModal title="Record Petty Cash Operation" tone="period" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/petty-cash", pettyForm), "Petty cash entry recorded."); }}>
+            <label><span>Bank / Till Account ID</span><input value={pettyForm.bankAccountId} onChange={(e) => setPettyForm({ ...pettyForm, bankAccountId: e.target.value })} required /></label>
+            <label><span>Type</span><select value={pettyForm.txnType} onChange={(e) => setPettyForm({ ...pettyForm, txnType: e.target.value })}><option>DISBURSEMENT</option><option>REPLENISHMENT</option><option>CASH_COUNT</option></select></label>
+            <label><span>Amount</span><input type="number" step="0.01" value={pettyForm.amount} onChange={(e) => setPettyForm({ ...pettyForm, amount: e.target.value })} required /></label>
+            <label className="is-wide"><span>Purpose</span><input value={pettyForm.purpose} onChange={(e) => setPettyForm({ ...pettyForm, purpose: e.target.value })} required /></label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Save</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "taxRule" ? (
+        <AccountingModal title="Configure Tax Rule" tone="statement" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/tax-rules", taxForm), "Tax rule saved."); }}>
+            <label><span>Tax Code</span><input value={taxForm.taxCode} onChange={(e) => setTaxForm({ ...taxForm, taxCode: e.target.value })} required /></label>
+            <label><span>Tax Name</span><input value={taxForm.taxName} onChange={(e) => setTaxForm({ ...taxForm, taxName: e.target.value })} required /></label>
+            <label><span>Rate %</span><input type="number" step="0.01" value={taxForm.ratePercent} onChange={(e) => setTaxForm({ ...taxForm, ratePercent: e.target.value })} required /></label>
+            <label><span>Liability Account</span><input value={taxForm.accountCode} onChange={(e) => setTaxForm({ ...taxForm, accountCode: e.target.value })} required /></label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Save Rule</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "exchangeRate" ? (
+        <AccountingModal title="Add Approved Exchange Rate" tone="statement" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/exchange-rates", rateForm), "Exchange rate added."); }}>
+            <label><span>From Currency</span><input value={rateForm.fromCurrency} onChange={(e) => setRateForm({ ...rateForm, fromCurrency: e.target.value })} required /></label>
+            <label><span>To Currency</span><input value={rateForm.toCurrency} onChange={(e) => setRateForm({ ...rateForm, toCurrency: e.target.value })} required /></label>
+            <label><span>Rate</span><input type="number" step="0.0001" value={rateForm.rate} onChange={(e) => setRateForm({ ...rateForm, rate: e.target.value })} required /></label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Save Rate</button></footer>
+          </form>
+        </AccountingModal>
+      ) : null}
+      {modal === "mapping" ? (
+        <AccountingModal title="Configure Event-to-GL Account Mapping" tone="journal" onClose={() => setModal("")}>
+          <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/mappings", mappingForm), "Account mapping updated."); }}>
+            <label><span>Source Module</span><select value={mappingForm.sourceModule} onChange={(e) => setMappingForm({ ...mappingForm, sourceModule: e.target.value })}><option>BILLING</option><option>PROCUREMENT</option><option>INVENTORY</option><option>PAYROLL</option><option>ASSETS</option></select></label>
+            <label><span>Event Type</span><input value={mappingForm.eventType} onChange={(e) => setMappingForm({ ...mappingForm, eventType: e.target.value })} required /></label>
+            <label><span>Debit Code</span><input value={mappingForm.debitAccountCode} onChange={(e) => setMappingForm({ ...mappingForm, debitAccountCode: e.target.value })} required /></label>
+            <label><span>Credit Code</span><input value={mappingForm.creditAccountCode} onChange={(e) => setMappingForm({ ...mappingForm, creditAccountCode: e.target.value })} required /></label>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="submit" disabled={saving}>Save Mapping</button></footer>
           </form>
         </AccountingModal>
       ) : null}
