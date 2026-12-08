@@ -119,7 +119,8 @@ export default function InsuranceView() {
     rules: [] as any[],
     enterpriseDash: null as any,
   });
-  const [payerForm, setPayerForm] = useState({ payerCode: "", payerName: "", payerType: "INSURANCE_COMPANY", submissionChannel: "MANUAL_PORTAL", apiEndpoint: "", claimsContact: "" });
+  const [payerForm, setPayerForm] = useState({ payerCode: "", payerName: "", payerType: "INSURANCE_COMPANY", submissionChannel: "MANUAL_PORTAL", apiEndpoint: "", statusEndpoint: "", eligibilityEndpoint: "", authScheme: "BEARER", apiKey: "", webhookSecret: "", claimsContact: "" });
+  const [adjudicateForm, setAdjudicateForm] = useState({ claimId: "", outcome: "ACCEPTED", approvedAmount: "", deniedAmount: "0", responseCode: "", responseNotes: "" });
   const [planForm, setPlanForm] = useState({ payerId: "", planCode: "", planName: "", coverageCategory: "COMPREHENSIVE", annualLimit: "", defaultCopayPercent: "0", defaultDeductible: "0" });
   const [contractForm, setContractForm] = useState({ payerId: "", planId: "", contractName: "", effectiveFrom: new Date().toISOString().slice(0, 10), copayPercent: "0", deductibleAmount: "0", annualLimit: "", tariffCode: "", tariffAmount: "" });
   const [billGenForm, setBillGenForm] = useState({ billId: "", policyId: "", primaryDiagnosisCode: "" });
@@ -127,7 +128,7 @@ export default function InsuranceView() {
   const [cobGross, setCobGross] = useState("10000");
   const [codingForm, setCodingForm] = useState({ claimId: "", primaryDiagnosisCode: "", procedureCodes: "", medicalNecessityNote: "" });
   const [remImportForm, setRemImportForm] = useState({ payerName: "SHA", remittanceNumber: "", claimId: "", allowedAmount: "", paidAmount: "", contractualAdjustment: "0", patientResponsibility: "0", deniedAmount: "0" });
-  const [rcmModal, setRcmModal] = useState<"" | "payer" | "plan" | "contract" | "billGen" | "coding" | "remittance">("");
+  const [rcmModal, setRcmModal] = useState<"" | "payer" | "plan" | "contract" | "billGen" | "coding" | "remittance" | "adjudicate">("");
 
   function showToast(message: string, type: "success" | "warning" | "error" = "success") {
     setToast(message);
@@ -541,6 +542,44 @@ export default function InsuranceView() {
     );
   };
 
+  const exportClaimFile = async (claimId: string, format: "FHIR_JSON" | "EDI_X12" | "CSV") => {
+    setSubmitting(`exp-${claimId}`);
+    try {
+      const res = await api.get(`/revenue-cycle/claims/${claimId}/export`, { params: { format } });
+      const pkg = unwrap(res);
+      const text = typeof pkg?.content === "string" ? pkg.content : JSON.stringify(pkg?.content || {}, null, 2);
+      const blob = new Blob([text], { type: pkg?.contentType || "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = pkg?.filename || `claim-${claimId}.${format.toLowerCase()}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${pkg?.filename || format} successfully.`, "success");
+    } catch (err: any) {
+      showToast(String(err?.response?.data?.message || err?.message || "Claim export failed."), "error");
+    } finally {
+      setSubmitting("");
+    }
+  };
+
+  const saveAdjudicationSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await runRcmAction(
+      "adjudicate",
+      api.post(`/revenue-cycle/claims/${adjudicateForm.claimId}/adjudicate`, {
+        outcome: adjudicateForm.outcome,
+        approvedAmount: adjudicateForm.approvedAmount !== "" ? Number(adjudicateForm.approvedAmount) : undefined,
+        deniedAmount: Number(adjudicateForm.deniedAmount || 0),
+        responseCode: adjudicateForm.responseCode || undefined,
+        responseNotes: adjudicateForm.responseNotes || undefined,
+      }),
+      "Claim adjudication recorded.",
+    );
+  };
+
   const importRemittanceSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     await runRcmAction(
@@ -889,9 +928,10 @@ export default function InsuranceView() {
         <section className="pv-table-wrap insurance-table-wrap" style={{ padding: "16px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
             <h2>Pre-Authorizations &amp; Clinical Coding Governance</h2>
-            <div style={{ display: "flex", gap: "8px" }}>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <button type="button" className="insurance-btn is-purple" onClick={() => openPreauthModal()}>New Pre-Auth</button>
               <button type="button" className="insurance-btn is-blue" onClick={() => setRcmModal("coding")}>Assign ICD/CPT Coding</button>
+              <button type="button" className="insurance-btn is-amber" onClick={() => void runRcmAction("poll-cfg", api.post("/revenue-cycle/claims/poll-configured", {}), "Payer API status reconciliation completed.", false)}>Poll API Status</button>
             </div>
           </div>
           <table className="pv-table">
@@ -908,6 +948,9 @@ export default function InsuranceView() {
                     <button type="button" onClick={() => void runRcmAction(`val-${rc.id}`, api.post(`/revenue-cycle/claims/${rc.id}/validate`), "Claim validation completed.", false)}>Validate (20pt)</button>
                     {rc.claimStatus === "DRAFT" ? <button type="button" onClick={() => void runRcmAction(`app-${rc.id}`, api.post(`/revenue-cycle/claims/${rc.id}/approve`, {}), "Claim approved (SoD verified).", false)}>Approve</button> : null}
                     {rc.claimStatus === "APPROVED" ? <button type="button" onClick={() => void runRcmAction(`sub-${rc.id}`, api.post(`/revenue-cycle/claims/${rc.id}/submit`, { submissionChannel: "MANUAL_PORTAL" }), "Claim submitted via MANUAL_PORTAL.", false)}>Submit</button> : null}
+                    {["SUBMITTED", "UNDER_REVIEW"].includes(String(rc.claimStatus)) ? <button type="button" onClick={() => { setAdjudicateForm({ claimId: rc.id, outcome: "ACCEPTED", approvedAmount: String(rc.totalBilled || 0), deniedAmount: "0", responseCode: "", responseNotes: "" }); setRcmModal("adjudicate"); }}>Adjudicate</button> : null}
+                    <button type="button" onClick={() => void exportClaimFile(rc.id, "FHIR_JSON")}>Export FHIR</button>
+                    <button type="button" onClick={() => void exportClaimFile(rc.id, "EDI_X12")}>Export X12</button>
                   </td>
                 </tr>
               )) : <tr><td colSpan={6} className="pv-empty">No relational RCM claims yet. Use &quot;Generate Claim from Bill&quot; to create traceable claims.</td></tr>}
@@ -981,8 +1024,24 @@ export default function InsuranceView() {
           <Field label="Payer Name"><input required value={payerForm.payerName} onChange={(e) => setPayerForm({ ...payerForm, payerName: e.target.value })} /></Field>
           <Field label="Payer Type"><select value={payerForm.payerType} onChange={(e) => setPayerForm({ ...payerForm, payerType: e.target.value })}><option>INSURANCE_COMPANY</option><option>GOVERNMENT_SCHEME</option><option>CORPORATE</option><option>EMPLOYER</option><option>TPA</option></select></Field>
           <Field label="Submission Channel"><select value={payerForm.submissionChannel} onChange={(e) => setPayerForm({ ...payerForm, submissionChannel: e.target.value })}><option>MANUAL_PORTAL</option><option>FILE_EXPORT</option><option>FHIR_EXPORT</option><option>EDI_X12</option><option>CONFIGURED_API</option></select></Field>
-          <Field label="API Endpoint (if configured)"><input value={payerForm.apiEndpoint} onChange={(e) => setPayerForm({ ...payerForm, apiEndpoint: e.target.value })} /></Field>
+          <Field label="Claims API Endpoint"><input value={payerForm.apiEndpoint} onChange={(e) => setPayerForm({ ...payerForm, apiEndpoint: e.target.value })} placeholder="https://payer.example/claims" /></Field>
+          <Field label="Eligibility Endpoint"><input value={payerForm.eligibilityEndpoint} onChange={(e) => setPayerForm({ ...payerForm, eligibilityEndpoint: e.target.value })} placeholder="https://payer.example/eligibility" /></Field>
+          <Field label="Status Poll Endpoint"><input value={payerForm.statusEndpoint} onChange={(e) => setPayerForm({ ...payerForm, statusEndpoint: e.target.value })} placeholder="https://payer.example/status" /></Field>
+          <Field label="Auth Scheme"><select value={payerForm.authScheme} onChange={(e) => setPayerForm({ ...payerForm, authScheme: e.target.value })}><option>BEARER</option><option>API_KEY</option><option>BASIC</option></select></Field>
+          <Field label="API Key / Token (Encrypted)"><input type="password" value={payerForm.apiKey} onChange={(e) => setPayerForm({ ...payerForm, apiKey: e.target.value })} placeholder="Stored AES-256-GCM encrypted" /></Field>
+          <Field label="Webhook HMAC Secret (Encrypted)"><input type="password" value={payerForm.webhookSecret} onChange={(e) => setPayerForm({ ...payerForm, webhookSecret: e.target.value })} placeholder="Used to verify payer webhooks" /></Field>
           <Field label="Claims Contact"><input value={payerForm.claimsContact} onChange={(e) => setPayerForm({ ...payerForm, claimsContact: e.target.value })} /></Field>
+        </InsuranceModal>
+      ) : null}
+
+      {rcmModal === "adjudicate" ? (
+        <InsuranceModal title="Record Payer Adjudication" tone="purple" onClose={() => setRcmModal("")} onSubmit={saveAdjudicationSubmit} saving={submitting === "adjudicate"} saveText="Save Adjudication">
+          <Field label="RCM Claim ID"><input required value={adjudicateForm.claimId} onChange={(e) => setAdjudicateForm({ ...adjudicateForm, claimId: e.target.value })} /></Field>
+          <Field label="Outcome"><select value={adjudicateForm.outcome} onChange={(e) => setAdjudicateForm({ ...adjudicateForm, outcome: e.target.value })}><option>ACCEPTED</option><option>PARTIALLY_PAID</option><option>DENIED</option><option>REJECTED</option><option>UNDER_REVIEW</option></select></Field>
+          <Field label="Approved Amount"><input type="number" min="0" value={adjudicateForm.approvedAmount} onChange={(e) => setAdjudicateForm({ ...adjudicateForm, approvedAmount: e.target.value })} /></Field>
+          <Field label="Denied Amount"><input type="number" min="0" value={adjudicateForm.deniedAmount} onChange={(e) => setAdjudicateForm({ ...adjudicateForm, deniedAmount: e.target.value })} /></Field>
+          <Field label="Payer Reason Code"><input value={adjudicateForm.responseCode} onChange={(e) => setAdjudicateForm({ ...adjudicateForm, responseCode: e.target.value })} placeholder="e.g. CO-45" /></Field>
+          <Field label="Notes"><input value={adjudicateForm.responseNotes} onChange={(e) => setAdjudicateForm({ ...adjudicateForm, responseNotes: e.target.value })} /></Field>
         </InsuranceModal>
       ) : null}
 

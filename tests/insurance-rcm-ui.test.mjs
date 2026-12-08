@@ -132,12 +132,18 @@ describe("Medilink Desktop — Hospital Insurance, Claims, Payer Contracts & RCM
 
   it("verifies Desktop api client contracts & 403/409 SoD, Duplicate Claim & Payer RBAC errors", async () => {
     fetchCalls.length = 0;
-    await api.post("/revenue-cycle/payers", { payerCode: "SHA", payerName: "SHA Kenya" });
+    await api.post("/revenue-cycle/payers", { payerCode: "SHA", payerName: "SHA Kenya", apiKey: "secret" });
     await api.post("/revenue-cycle/remittances/import", { payerName: "SHA Kenya", totalPaidAmount: 5000 });
     await api.post("/revenue-cycle/remittances/rem-1/settle", { bankReference: "EFT-100" });
+    await api.get("/revenue-cycle/claims/clm-1/export", { params: { format: "FHIR_JSON" } });
+    await api.post("/revenue-cycle/claims/clm-1/adjudicate", { outcome: "ACCEPTED", approvedAmount: 5000 });
+    await api.post("/revenue-cycle/claims/poll-configured", {});
     assert.ok(fetchCalls.some((c) => c.url.includes("/revenue-cycle/payers") && c.method === "POST"));
     assert.ok(fetchCalls.some((c) => c.url.includes("/revenue-cycle/remittances/import") && c.method === "POST"));
     assert.ok(fetchCalls.some((c) => c.url.includes("/revenue-cycle/remittances/rem-1/settle") && c.method === "POST"));
+    assert.ok(fetchCalls.some((c) => c.url.includes("/revenue-cycle/claims/clm-1/export") && c.method === "GET"));
+    assert.ok(fetchCalls.some((c) => c.url.includes("/revenue-cycle/claims/clm-1/adjudicate") && c.method === "POST"));
+    assert.ok(fetchCalls.some((c) => c.url.includes("/revenue-cycle/claims/poll-configured") && c.method === "POST"));
 
     await assert.rejects(
       () => api.post("/revenue-cycle/claims/clm-self/approve", {}),
