@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Patient } from "../store/appStore";
 import { ReceiptModal } from "./ReceiptPrinter";
+import { hmisConfirm, hmisPrompt } from "./workspace/ConfirmDialogProvider";
+import { decLineTotal, decSum } from "../lib/decimalMoney";
 import {
   WORKFLOW_MODULES,
   type WorkflowField,
@@ -8016,7 +8018,7 @@ export function WorkflowModuleView({
   const handleSecurityDeleteRole = useCallback(
     async (roleId: string) => {
       if (!isSecurityModule || !roleId) return;
-      if (!window.confirm("Delete this role? This action is blocked if users still use it.")) return;
+      if (!(await hmisConfirm("Delete this role? This action is blocked if users still use it.", { title: "Delete Role", danger: true }))) return;
       setSecurityError("");
       try {
         await deleteTenantRole(roleId);
@@ -8071,8 +8073,10 @@ export function WorkflowModuleView({
   const handleSecurityResetUserPassword = useCallback(
     async (userId: string) => {
       if (!isSecurityModule || !userId) return;
-      const nextPassword = window.prompt(
+      const nextPassword = await hmisPrompt(
         "Enter new password (leave blank to use backend default):",
+        "",
+        "Reset Password",
       );
       if (nextPassword === null) return;
       setSecurityError("");
@@ -8090,7 +8094,7 @@ export function WorkflowModuleView({
   const handleSecurityDeleteUser = useCallback(
     async (userId: string) => {
       if (!isSecurityModule || !userId) return;
-      if (!window.confirm("Delete this user account?")) return;
+      if (!(await hmisConfirm("Delete this user account?", { title: "Delete User Account", danger: true }))) return;
       setSecurityError("");
       try {
         await deleteTenantUser(userId);
@@ -8108,10 +8112,11 @@ export function WorkflowModuleView({
       if (!isSecurityModule) return;
       const templateScope =
         Array.isArray(roleNames) && roleNames.length > 0 ? ` (${roleNames.join(", ")})` : "";
-      const confirmed = window.confirm(
+      const confirmed = await hmisConfirm(
         overwrite
           ? `Overwrite existing role permissions with enterprise RBAC templates${templateScope}?`
           : `Bootstrap enterprise RBAC role templates${templateScope} for this facility?`,
+        { title: "Bootstrap Enterprise RBAC", danger: overwrite },
       );
       if (!confirmed) return;
       setSecurityError("");
@@ -12784,7 +12789,7 @@ export function WorkflowModuleView({
         if (mpesaSplit > 0) splitPayments.push({ method: "MPESA", amount: mpesaSplit });
         if (insuranceSplit > 0) splitPayments.push({ method: "INSURANCE", amount: insuranceSplit });
       }
-      const splitTotal = splitPayments.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+      const splitTotal = decSum(splitPayments.map((row) => row.amount || 0));
 
       const payload: any = {
         patientId: posSelectedPatientId || undefined,
@@ -13273,7 +13278,7 @@ export function WorkflowModuleView({
                     <button
                       className="pv-del"
                       onClick={async () => {
-                        if (!window.confirm("Delete this HR record?")) return;
+                        if (!(await hmisConfirm("Delete this HR record?", { title: "Delete HR Record", danger: true }))) return;
                         try {
                           await deleteHrRecord(String(row.id));
                           setFormNotice({ type: "success", message: "HR record deleted." });
@@ -15734,7 +15739,7 @@ export function WorkflowModuleView({
                           <button
                             className="pv-del"
                             onClick={async () => {
-                              if (!window.confirm(`Delete ${staffName || "this staff"}?`)) return;
+                              if (!(await hmisConfirm(`Delete ${staffName || "this staff"}?`, { title: "Delete Staff Profile", danger: true }))) return;
                               try {
                                 await deleteStaffProfile(String(row.id));
                                 setFormNotice({ type: "success", message: "Staff profile deleted." });
@@ -15892,7 +15897,7 @@ export function WorkflowModuleView({
                         <button
                           className="pv-del"
                           onClick={async () => {
-                            const nextRoleId = window.prompt("Enter new role ID for this user:");
+                            const nextRoleId = (await hmisPrompt("Enter new role ID for this user:", "", "Change Role"))?.trim();
                             if (!nextRoleId) return;
                             try {
                               await updateTenantUserRole(String(user.id), { roleId: nextRoleId });
@@ -15908,7 +15913,9 @@ export function WorkflowModuleView({
                           className="pv-del"
                           onClick={async () => {
                             try {
-                              const newPassword = window.prompt("Enter new password (leave blank for backend default):") || undefined;
+                              const enteredPassword = await hmisPrompt("Enter new password (leave blank for backend default):", "", "Reset Password");
+                              if (enteredPassword === null) return;
+                              const newPassword = enteredPassword.trim() || undefined;
                               await resetTenantUserPassword(String(user.id), newPassword);
                               setFormNotice({ type: "success", message: "Password reset successful." });
                             } catch (error: any) {
@@ -15921,7 +15928,7 @@ export function WorkflowModuleView({
                         <button
                           className="pv-del"
                           onClick={async () => {
-                            if (!window.confirm("Delete this user account?")) return;
+                            if (!(await hmisConfirm("Delete this user account?", { title: "Delete User Account", danger: true }))) return;
                             try {
                               await deleteTenantUser(String(user.id));
                               await loadHrControlCenter();
@@ -16866,16 +16873,14 @@ export function WorkflowModuleView({
                 </thead>
                 <tbody>
                   {posCart.map((item) => {
-                    const lineGross = item.quantity * item.unitPrice;
-                    const lineDiscount = (lineGross * item.discountPercent) / 100;
-                    const lineTotal = lineGross - lineDiscount;
+                    const lineTotal = decLineTotal(item.quantity, item.unitPrice, item.discountPercent, 2);
                     return (
                       <tr key={`cart-${item.itemId}`}>
                         <td className="pv-name">{item.name}</td>
                         <td>{item.batchNumber || "-"}</td>
                         <td>{item.quantity}</td>
-                        <td>{item.unitPrice.toFixed(2)}</td>
-                        <td>{item.discountPercent.toFixed(2)}</td>
+                        <td>{Number(item.unitPrice || 0).toFixed(2)}</td>
+                        <td>{Number(item.discountPercent || 0).toFixed(2)}</td>
                         <td>{item.controlledSubstance ? "Yes" : "No"}</td>
                         <td>{lineTotal.toFixed(2)}</td>
                         <td>

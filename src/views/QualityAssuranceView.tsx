@@ -61,7 +61,7 @@ const patientName = (row: any) => [row?.firstName, row?.lastName].filter(Boolean
 const toneFromNotice = (notice: string) => (/failed|required|overdue|alert|high|blocked|denied|error|cannot/i.test(notice) ? "warning" : "success");
 
 export default function QualityAssuranceView() {
-  const [activeTab, setActiveTab] = useState<"incidents" | "rca" | "risks" | "capa_audits" | "governance" | "indicators">("incidents");
+  const [activeTab, setActiveTab] = useState<"incidents" | "rca" | "risks" | "capa_audits" | "governance" | "safety_mm" | "indicators">("incidents");
   const [dashboard, setDashboard] = useState<any>({});
   const [enterpriseDash, setEnterpriseDash] = useState<any>({});
   const [taxonomy, setTaxonomy] = useState<any>({});
@@ -72,19 +72,32 @@ export default function QualityAssuranceView() {
   const [actions, setActions] = useState<any[]>([]);
   const [auditTemplates, setAuditTemplates] = useState<any[]>([]);
   const [audits, setAudits] = useState<any[]>([]);
+  const [reAudits, setReAudits] = useState<any>({ dueOrOverdueReaudits: [], longitudinalComparisons: [] });
   const [standards, setStandards] = useState<any[]>([]);
   const [safetyIndicators, setSafetyIndicators] = useState<any[]>([]);
   const [indicators, setIndicators] = useState<any[]>([]);
   const [risks, setRisks] = useState<any[]>([]);
+  const [riskHeatmap, setRiskHeatmap] = useState<any>({ totalActiveRisks: 0, matrix: {} });
   const [meetings, setMeetings] = useState<any[]>([]);
   const [qips, setQips] = useState<any[]>([]);
   const [feedbackData, setFeedbackData] = useState<any>({ responses: [], escalations: [], links: [] });
+  const [medicationSafety, setMedicationSafety] = useState<any>({});
+  const [mortalityReviews, setMortalityReviews] = useState<any[]>([]);
+  const [qaNotifications, setQaNotifications] = useState<any[]>([]);
+  const [crossModuleSignals, setCrossModuleSignals] = useState<any>({});
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [staff, setStaff] = useState<any[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
+  const toggleMultiId = (items: string[], id: string) => (items.includes(id) ? items.filter((entry) => entry !== id) : [...items, id]);
 
   const [selectedIncidentId, setSelectedIncidentId] = useState("");
   const [selectedStandardId, setSelectedStandardId] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("ALL");
+  const [deptFilter, setDeptFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [modal, setModal] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -96,6 +109,7 @@ export default function QualityAssuranceView() {
   const [incidentForm, setIncidentForm] = useState({
     incidentDate: dateTimeValue(),
     departmentId: "OPD",
+    wardId: "",
     location: "",
     categoryCode: "MEDICATION_SAFETY",
     subtype: "Administration Error",
@@ -108,9 +122,16 @@ export default function QualityAssuranceView() {
     reporterMode: "IDENTIFIED",
     isConfidential: false,
     confidentialNotes: "",
+    evidenceDocIds: [] as string[],
+    involvedStaffIds: [] as string[],
+    witnessRefsText: "",
     description: "",
     immediateActions: "",
   });
+  const [amendForm, setAmendForm] = useState({ incidentId: "", departmentId: "", location: "", description: "", immediateActions: "", reason: "" });
+  const [dupForm, setDupForm] = useState({ incidentId: "", targetIncidentId: "", markAsDuplicate: true, reason: "" });
+  const [pdsaForm, setPdsaForm] = useState({ projectId: "", plan: "", doAction: "", studyFindings: "", actDecision: "ADOPT", outcomeMeasure: "", processMeasure: "", balancingMeasure: "" });
+  const [mmForm, setMmForm] = useState({ patientId: "", departmentId: "", outcomeCategory: "CLINICAL_REVIEW", deathDate: todayValue(), caseSummary: "", recommendations: "", actionItems: "" });
   const [classifyForm, setClassifyForm] = useState({
     incidentId: "",
     categoryCode: "MEDICATION_SAFETY",
@@ -170,6 +191,7 @@ export default function QualityAssuranceView() {
   });
   const [auditForm, setAuditForm] = useState({
     templateId: "",
+    previousAuditId: "",
     auditTitle: "",
     auditTopic: "Medication Safety",
     departmentId: "GENERAL",
@@ -199,6 +221,7 @@ export default function QualityAssuranceView() {
     departmentId: "GENERAL",
     likelihood: "3",
     consequence: "4",
+    sourceIncidentIds: [] as string[],
     existingControls: "",
     proposedControls: "",
     mitigationPlan: "",
@@ -220,6 +243,10 @@ export default function QualityAssuranceView() {
     meetingDate: todayValue(),
     participants: "Medical Director, Lead Pharmacist, Nursing Lead, Quality Officer",
     agendaItems: "1. Serious Events Review\n2. Overdue CAPA Escalation\n3. Clinical Risk Updates",
+    linkedIncidents: [] as string[],
+    linkedRisks: [] as string[],
+    linkedAudits: [] as string[],
+    evidenceDocIds: [] as string[],
     deliberations: "",
     decisions: "",
   });
@@ -306,14 +333,22 @@ export default function QualityAssuranceView() {
         actionRes,
         tmplRes,
         auditRes,
+        reAuditRes,
         standardRes,
         safetyIndRes,
         indRes,
         patientRes,
         riskRes,
+        heatmapRes,
         meetingRes,
         qipRes,
         fbRes,
+        medSafetyRes,
+        mmRes,
+        notifRes,
+        crossRes,
+        docRes,
+        staffRes,
       ] = await Promise.all([
         safeGet("/quality-assurance/dashboard", "dashboard"),
         safeGet("/quality-assurance/enterprise-dashboard", "enterprise dashboard"),
@@ -323,14 +358,22 @@ export default function QualityAssuranceView() {
         safeGet("/quality-assurance/actions", "CAPA actions"),
         safeGet("/quality-assurance/audit-templates", "audit templates"),
         safeGet("/quality-assurance/clinical-audits", "clinical audits"),
+        safeGet("/quality-assurance/clinical-audits/re-audits", "re-audits"),
         safeGet("/quality-assurance/standards", "KQMH standards"),
         safeGet("/quality-assurance/safety-indicators", "safety indicators"),
         safeGet("/quality-assurance/indicators", "quality indicators"),
         safeGet("/patients", "patients"),
         safeGet("/quality-assurance/risks", "risk register"),
+        safeGet("/quality-assurance/risks-heatmap", "risk heatmap"),
         safeGet("/quality-assurance/meetings", "governance meetings"),
         safeGet("/quality-assurance/qip", "QIP projects"),
         safeGet("/quality-assurance/feedback-links", "feedback links"),
+        safeGet("/quality-assurance/medication-safety", "medication safety"),
+        safeGet("/quality-assurance/mortality-reviews", "mortality reviews"),
+        safeGet("/quality-assurance/notifications", "notifications"),
+        safeGet("/quality-assurance/cross-module-signals", "cross-module signals"),
+        safeGet("/documents", "documents"),
+        safeGet("/staff", "staff"),
       ]);
       const incidentRows = unwrapRows(incidentRes.data);
       const standardRows = unwrapRows(standardRes.data);
@@ -342,14 +385,22 @@ export default function QualityAssuranceView() {
       setActions(unwrapRows(actionRes.data));
       setAuditTemplates(unwrapRows(tmplRes.data));
       setAudits(unwrapRows(auditRes.data));
+      setReAudits(unwrapObject(reAuditRes.data));
       setStandards(standardRows);
       setSafetyIndicators(unwrapRows(safetyIndRes.data));
       setIndicators(unwrapRows(indRes.data));
       setPatients(unwrapRows(patientRes.data));
       setRisks(unwrapRows(riskRes.data));
+      setRiskHeatmap(unwrapObject(heatmapRes.data));
       setMeetings(unwrapRows(meetingRes.data));
       setQips(unwrapRows(qipRes.data));
       setFeedbackData(unwrapObject(fbRes.data));
+      setMedicationSafety(unwrapObject(medSafetyRes.data));
+      setMortalityReviews(unwrapRows(mmRes.data));
+      setQaNotifications(unwrapRows(notifRes.data));
+      setCrossModuleSignals(unwrapObject(crossRes.data));
+      setDocuments(unwrapRows(docRes.data));
+      setStaff(unwrapRows(staffRes.data));
       setSelectedIncidentId((current) => current || incidentRows[0]?.id || "");
       setSelectedStandardId((current) => current || standardRows[0]?.id || "");
     } catch (error: any) {
@@ -395,6 +446,19 @@ export default function QualityAssuranceView() {
     }
   };
 
+  const loadRiskHistory = async (riskId: string) => {
+    try {
+      const res = await api.get(`/quality-assurance/risks/${riskId}/history`);
+      setSelectedRecordTitle("Clinical Risk Assessment & Review History");
+      setSelectedRecord(unwrapObject(res.data));
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Could not load risk history.");
+    }
+  };
+
+  const departmentOptions = useMemo(() => Array.from(new Set(incidents.map((r) => r.departmentId).filter(Boolean))), [incidents]);
+  const categoryOptions = useMemo(() => Array.from(new Set(incidents.map((r) => r.categoryCode || r.incidentType).filter(Boolean))), [incidents]);
+
   const filteredIncidents = useMemo(() => {
     const q = search.trim().toLowerCase();
     return incidents.filter((row) => {
@@ -402,10 +466,14 @@ export default function QualityAssuranceView() {
       if (filter === "OPEN" && row.status === "CLOSED") return false;
       if (filter === "SERIOUS" && !row.seriousIncident) return false;
       if (filter === "RCA" && !String(row.status || "").includes("RCA")) return false;
+      if (deptFilter !== "ALL" && row.departmentId !== deptFilter) return false;
+      if (categoryFilter !== "ALL" && (row.categoryCode || row.incidentType) !== categoryFilter) return false;
+      if (fromDate && row.reportedAt && new Date(row.reportedAt) < new Date(fromDate)) return false;
+      if (toDate && row.reportedAt && new Date(row.reportedAt) > new Date(`${toDate}T23:59:59`)) return false;
       if (!q) return true;
       return `${row.incidentNumber} ${row.departmentId} ${row.categoryCode || ""} ${row.incidentType} ${row.severity} ${row.description} ${patientLabel(row.patientId)}`.toLowerCase().includes(q);
     });
-  }, [incidents, search, filter, patients]);
+  }, [incidents, search, filter, deptFilter, categoryFilter, fromDate, toDate, patients]);
 
   const totals = dashboard?.totals || {};
   const entInc = enterpriseDash?.incidents || {};
@@ -439,7 +507,8 @@ export default function QualityAssuranceView() {
 
   const saveIncident = (e: FormEvent) => {
     e.preventDefault();
-    void runAction("incident", api.post("/quality-assurance/incidents", incidentForm).then((res) => { if (res?.data?.id) setSelectedIncidentId(res.data.id); return res; }), "Patient safety incident submitted and routed.");
+    const witnessRefs = incidentForm.witnessRefsText.split(/[,\n;]+/).map((s) => s.trim()).filter(Boolean);
+    void runAction("incident", api.post("/quality-assurance/incidents", { ...incidentForm, witnessRefs }).then((res) => { if (res?.data?.id) setSelectedIncidentId(res.data.id); return res; }), "Patient safety incident submitted and routed.");
   };
   const saveClassification = (e: FormEvent) => {
     e.preventDefault();
@@ -580,8 +649,23 @@ export default function QualityAssuranceView() {
         <button type="button" className={`nursing-secondary-btn ${activeTab === "risks" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("risks")}>Clinical Risk Register</button>
         <button type="button" className={`nursing-secondary-btn ${activeTab === "capa_audits" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("capa_audits")}>CAPA &amp; Clinical Audits</button>
         <button type="button" className={`nursing-secondary-btn ${activeTab === "governance" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("governance")}>Governance, QIP &amp; Feedback</button>
+        <button type="button" className={`nursing-secondary-btn ${activeTab === "safety_mm" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("safety_mm")}>Medication Safety &amp; M&amp;M</button>
         <button type="button" className={`nursing-secondary-btn ${activeTab === "indicators" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("indicators")}>Indicators, KQMH &amp; Taxonomy</button>
       </div>
+
+      {qaNotifications.length > 0 || crossModuleSignals ? (
+        <div className="flex flex-wrap justify-between items-center gap-2 px-3 py-2 mb-3 rounded border bg-slate-50 text-xs">
+          <div className="flex flex-wrap gap-3">
+            <span><strong>Unread QA Alerts:</strong> {qaNotifications.filter((n) => n.status === "UNREAD").length}</span>
+            <span><strong>IPC HAI:</strong> {crossModuleSignals?.ipcHaiCases ?? 0}</span>
+            <span><strong>OHS Incidents:</strong> {crossModuleSignals?.occupationalSafetyIncidentsAggregate ?? 0}</span>
+            <span><strong>Lab QC Alerts:</strong> {crossModuleSignals?.labQcFailures ?? 0}</span>
+            <span><strong>Theatre Swab Flags:</strong> {crossModuleSignals?.theatreSwabDiscrepancies ?? 0}</span>
+            <span><strong>Asset Calibrations:</strong> {crossModuleSignals?.equipmentCalibrationAlerts ?? 0}</span>
+          </div>
+          <button type="button" className="underline text-blue-700 font-medium" onClick={() => void runAction("sweep-overdue", api.post("/quality-assurance/escalations/check-overdue", {}), "Overdue QA escalations, CAPAs, risks & re-audits swept.", false)}>Sweep Overdue Escalations</button>
+        </div>
+      ) : null}
 
       <div className="pv-stats nursing-stats-grid">
         {statCards.map(({ label, value, color, icon: Icon, action }) => (
@@ -596,18 +680,28 @@ export default function QualityAssuranceView() {
       {activeTab === "incidents" ? (
         <div className="qa-layout">
           <section className={`nursing-worklist qa-worklist ${expandedTable === "incidents" ? "is-expanded" : ""}`}>
-            <div className="pv-search-bar qa-filter-bar">
+            <div className="pv-search-bar qa-filter-bar flex-wrap">
               <div className="pv-search-wrap">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input className="pv-search" placeholder="Search incident, category, dept, patient..." value={search} onChange={(event) => setSearch(event.target.value)} />
               </div>
               <select className="nursing-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)}>
-                <option value="ALL">All incidents</option>
+                <option value="ALL">All statuses</option>
                 <option value="OPEN">Open</option>
                 <option value="SERIOUS">Serious / Escalated</option>
                 <option value="HIGH">High severity</option>
                 <option value="RCA">RCA required</option>
               </select>
+              <select className="nursing-filter-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+                <option value="ALL">All Depts</option>
+                {departmentOptions.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+              <select className="nursing-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="ALL">All Categories</option>
+                {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <input type="date" className="nursing-filter-select" aria-label="From date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <input type="date" className="nursing-filter-select" aria-label="To date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
               <button type="button" className="qa-table-expand-btn" onClick={() => setExpandedTable((current) => current === "incidents" ? "" : "incidents")}>
                 {expandedTable === "incidents" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
               </button>
@@ -651,6 +745,8 @@ export default function QualityAssuranceView() {
                   {selectedIncident.seriousIncident ? <button type="button" className="qa-action-btn is-muted" onClick={() => { setExternalReportForm({ incidentId: selectedIncident.id, authorityName: "Ministry of Health / Patient Safety Authority", externalReportRef: selectedIncident.externalReportRef || "", narrative: "" }); setModal("externalReport"); }}>Log External Report</button> : null}
                   <button type="button" className="qa-action-btn is-blue" onClick={() => { setRcaForm((f) => ({ ...f, incidentId: selectedIncident.id })); setModal("rca"); }}><FileSearch size={14} /> Open RCA</button>
                   <button type="button" className="qa-action-btn is-blue" onClick={() => { setActionForm((f) => ({ ...f, sourceType: "INCIDENT", sourceId: selectedIncident.id })); setModal("action"); }}><Target size={14} /> Assign CAPA</button>
+                  <button type="button" className="qa-action-btn is-muted" onClick={() => { setAmendForm({ incidentId: selectedIncident.id, departmentId: selectedIncident.departmentId || "", location: selectedIncident.location || "", description: selectedIncident.description || "", immediateActions: selectedIncident.immediateActions || "", reason: "" }); setModal("amend"); }}>Amend Report</button>
+                  <button type="button" className="qa-action-btn is-muted" onClick={() => { setDupForm({ incidentId: selectedIncident.id, targetIncidentId: "", markAsDuplicate: true, reason: "" }); setModal("duplicate"); }}>Link / Duplicate</button>
                   <button type="button" className="qa-action-btn is-success" onClick={() => void loadChronology(selectedIncident.id)}><Activity size={14} /> Load Cross-Module Chronology</button>
                   {selectedIncident.status !== "CLOSED" ? <button type="button" className="qa-action-btn is-muted" onClick={() => void runAction(`close-${selectedIncident.id}`, api.patch(`/quality-assurance/incidents/${selectedIncident.id}/status`, { status: "CLOSED", closureReason: "Governance review and verification complete" }), "Incident closed.", false)}>Close Case</button> : null}
                 </div>
@@ -676,6 +772,21 @@ export default function QualityAssuranceView() {
                     </table>
                   </div>
                 ) : null}
+
+                <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="p-2 border rounded">
+                    <h4 className="font-semibold mb-1">Departmental Incident Comparison</h4>
+                    {Object.entries(enterpriseDash?.departmentBreakdown || {}).length ? Object.entries(enterpriseDash.departmentBreakdown).map(([dept, stats]: [string, any]) => (
+                      <div key={dept} className="flex justify-between py-0.5 border-t"><span>{dept}</span><span>{stats.incidents} total ({stats.highSeverity} high severity)</span></div>
+                    )) : <p className="text-slate-500">No departmental data yet.</p>}
+                  </div>
+                  <div className="p-2 border rounded">
+                    <h4 className="font-semibold mb-1">Monthly Incident Trend</h4>
+                    {Object.entries(enterpriseDash?.distributions?.monthlyTrend || {}).length ? Object.entries(enterpriseDash.distributions.monthlyTrend).map(([month, count]: [string, any]) => (
+                      <div key={month} className="flex justify-between py-0.5 border-t"><span>{month}</span><span>{count} events</span></div>
+                    )) : <p className="text-slate-500">No monthly trend data yet.</p>}
+                  </div>
+                </div>
               </>
             ) : null}
           </section>
@@ -712,28 +823,53 @@ export default function QualityAssuranceView() {
       ) : null}
 
       {activeTab === "risks" ? (
-        <section className="nursing-care-panel">
-          <div className="flex justify-between items-center mb-3">
-            <h2 className="text-lg font-semibold">Institutional Clinical &amp; Operational Risk Register</h2>
-            <button type="button" className="qa-action-btn is-warning" onClick={() => setModal("risk")}><AlertTriangle size={14} /> Register Risk</button>
-          </div>
-          <table className="pv-table">
-            <thead><tr><th>Code</th><th>Risk Title</th><th>Inherent</th><th>Residual</th><th>Owner</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              {risks.length === 0 ? <tr><td colSpan={7} className="pv-empty">No risks logged in register.</td></tr> : risks.map((row) => (
-                <tr key={row.id}>
-                  <td><strong>{row.riskCode}</strong><small className="block">{row.category}</small></td>
-                  <td>{row.title}<small className="block text-slate-600">{row.mitigationPlan || row.existingControls || "-"}</small></td>
-                  <td><span className="pv-badge is-warning">{row.inherentScore} ({row.riskBand})</span></td>
-                  <td>{row.residualScore ? `${row.residualScore} (${row.residualBand})` : "Pending review"}</td>
-                  <td>{row.ownerId}</td>
-                  <td><span className={`pv-badge ${row.status === "CLOSED" ? "is-success" : "is-info"}`}>{row.status}</span></td>
-                  <td><button type="button" className="pv-link-btn" onClick={() => { setRiskReviewForm({ riskId: row.id, decision: "MITIGATED", residualLikelihood: String(row.residualLikelihood || row.likelihood || 2), residualConsequence: String(row.residualConsequence || row.consequence || 2), controlEffectiveness: "EFFECTIVE", notes: "", closureReason: "" }); setModal("riskReview"); }}>Review / Mitigate</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <div className="grid grid-cols-1 gap-4">
+          <section className="nursing-care-panel">
+            <div className="flex justify-between items-center mb-3">
+              <h2 className="text-lg font-semibold">5x5 Clinical Risk Heatmap ({riskHeatmap?.totalActiveRisks ?? 0} Active Risks)</h2>
+            </div>
+            <div className="grid grid-cols-5 gap-1 text-xs text-center max-w-xl">
+              {[5, 4, 3, 2, 1].map((l) =>
+                [1, 2, 3, 4, 5].map((c) => {
+                  const score = l * c;
+                  const count = riskHeatmap?.matrix?.[`${l}x${c}`] || 0;
+                  const bg = score >= 16 ? "bg-red-100 text-red-900 border-red-300" : score >= 10 ? "bg-orange-100 text-orange-900 border-orange-300" : score >= 5 ? "bg-amber-50 text-amber-900 border-amber-200" : "bg-emerald-50 text-emerald-900 border-emerald-200";
+                  return (
+                    <div key={`${l}x${c}`} className={`p-2 border rounded ${bg}`}>
+                      <div className="font-semibold">L{l}×C{c} ({score})</div>
+                      <div>{count} risk{count === 1 ? "" : "s"}</div>
+                    </div>
+                  );
+                }),
+              )}
+            </div>
+          </section>
+          <section className="nursing-care-panel">
+            <div className="flex justify-between items-center mb-3">
+              <h2 className="text-lg font-semibold">Institutional Clinical &amp; Operational Risk Register</h2>
+              <button type="button" className="qa-action-btn is-warning" onClick={() => setModal("risk")}><AlertTriangle size={14} /> Register Risk</button>
+            </div>
+            <table className="pv-table">
+              <thead><tr><th>Code</th><th>Risk Title</th><th>Inherent</th><th>Residual</th><th>Owner</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {risks.length === 0 ? <tr><td colSpan={7} className="pv-empty">No risks logged in register.</td></tr> : risks.map((row) => (
+                  <tr key={row.id}>
+                    <td><strong>{row.riskCode}</strong><small className="block">{row.category}</small></td>
+                    <td>{row.title}<small className="block text-slate-600">{row.mitigationPlan || row.existingControls || "-"}</small></td>
+                    <td><span className="pv-badge is-warning">{row.inherentScore} ({row.riskBand})</span></td>
+                    <td>{row.residualScore ? `${row.residualScore} (${row.residualBand})` : "Pending review"}</td>
+                    <td>{row.ownerId}</td>
+                    <td><span className={`pv-badge ${row.status === "CLOSED" ? "is-success" : "is-info"}`}>{row.status}</span></td>
+                    <td className="flex gap-2">
+                      <button type="button" className="pv-link-btn" onClick={() => { setRiskReviewForm({ riskId: row.id, decision: "MITIGATED", residualLikelihood: String(row.residualLikelihood || row.likelihood || 2), residualConsequence: String(row.residualConsequence || row.consequence || 2), controlEffectiveness: "EFFECTIVE", notes: "", closureReason: "" }); setModal("riskReview"); }}>Review / Mitigate</button>
+                      <button type="button" className="pv-link-btn" onClick={() => void loadRiskHistory(row.id)}>History</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </div>
       ) : null}
 
       {activeTab === "capa_audits" ? (
@@ -772,7 +908,7 @@ export default function QualityAssuranceView() {
                 <button type="button" className="qa-action-btn is-primary" onClick={() => setModal("audit")}><ClipboardCheck size={14} /> Execute Audit</button>
               </div>
             </div>
-            <table className="pv-table">
+            <table className="pv-table mb-4">
               <thead><tr><th>Audit Title</th><th>Topic / Dept</th><th>Sample Size</th><th>Score</th><th>Nonconformities</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {audits.length === 0 ? <tr><td colSpan={7} className="pv-empty">No clinical audits recorded.</td></tr> : audits.map((row) => (
@@ -780,7 +916,7 @@ export default function QualityAssuranceView() {
                     <td><strong>{row.auditTitle}</strong></td>
                     <td>{row.auditTopic} {row.departmentId ? `(${row.departmentId})` : ""}</td>
                     <td>{row.sampleSize}</td>
-                    <td>{row.overallCompliancePercent ?? 0}%</td>
+                    <td>{row.overallCompliancePercent ?? 0}% {row.sampleRefs?.complianceDelta !== undefined && row.sampleRefs?.complianceDelta !== null ? `(${row.sampleRefs.complianceDelta >= 0 ? "+" : ""}${row.sampleRefs.complianceDelta}%)` : ""}</td>
                     <td>{row.nonconformitiesCount ?? 0}</td>
                     <td><span className={`pv-badge ${row.status === "APPROVED" ? "is-success" : "is-info"}`}>{row.status}</span></td>
                     <td>{row.status !== "APPROVED" ? <button type="button" className="pv-link-btn" onClick={() => void runAction(`app-aud-${row.id}`, api.post(`/quality-assurance/clinical-audits/${row.id}/approve`, { status: "APPROVED", reviewerComments: "Approved by Quality Committee" }), "Audit report approved.", false)}>Approve</button> : "Approved"}</td>
@@ -788,6 +924,24 @@ export default function QualityAssuranceView() {
                 ))}
               </tbody>
             </table>
+            <div className="text-xs text-slate-700 border-t pt-2 mb-2">
+              <strong>Due / Scheduled Re-Audits:</strong> {reAudits?.dueOrOverdueReaudits?.length || 0} | <strong>Longitudinal Re-Audit Comparisons:</strong> {reAudits?.longitudinalComparisons?.length || 0}
+            </div>
+            {(reAudits?.longitudinalComparisons || []).length ? (
+              <table className="pv-table">
+                <thead><tr><th>Re-Audit Title</th><th>Baseline Score</th><th>Current Score</th><th>Compliance Delta</th></tr></thead>
+                <tbody>
+                  {reAudits.longitudinalComparisons.map((cmp: any) => (
+                    <tr key={cmp.auditId}>
+                      <td>{cmp.auditTitle}</td>
+                      <td>{cmp.previousScore ?? "-"}%</td>
+                      <td>{cmp.currentScore ?? "-"}%</td>
+                      <td><span className={`pv-badge ${Number(cmp.complianceDelta || 0) >= 0 ? "is-success" : "is-warning"}`}>{Number(cmp.complianceDelta || 0) >= 0 ? `+${cmp.complianceDelta}` : cmp.complianceDelta}%</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
           </section>
         </div>
       ) : null}
@@ -824,27 +978,102 @@ export default function QualityAssuranceView() {
               </div>
             </div>
             <div className="qa-subgrid">
-              <DataPanel id="qip" title="QIP Projects" expanded={false} onToggle={() => {}}>
+              <DataPanel id="qip" title="QIP Projects & PDSA Cycles" expanded={false} onToggle={() => {}}>
                 <table className="pv-table">
-                  <thead><tr><th>Project</th><th>Methodology</th><th>Baseline -&gt; Target</th><th>Measurements</th><th>Action</th></tr></thead>
+                  <thead><tr><th>Project</th><th>Methodology</th><th>Baseline -&gt; Target</th><th>Data / PDSA</th><th>Action</th></tr></thead>
                   <tbody>
                     {qips.length === 0 ? <tr><td colSpan={5} className="pv-empty">No QIP projects recorded.</td></tr> : qips.map((q) => (
-                      <tr key={q.id}><td><strong>{q.title}</strong></td><td>{q.methodology}</td><td>{q.baselineValue ?? "-"} -&gt; {q.targetValue ?? "-"} {q.unit}</td><td>{Array.isArray(q.measurements) ? q.measurements.length : 0} periods</td><td><button type="button" className="pv-link-btn" onClick={() => { setQipMeasureForm({ projectId: q.id, periodLabel: new Date().toISOString().slice(0, 7), value: "", notes: "" }); setModal("qipMeasure"); }}>Log Data</button></td></tr>
+                      <tr key={q.id}>
+                        <td><strong>{q.title}</strong><small className="block">{q.status}</small></td>
+                        <td>{q.methodology}</td>
+                        <td>{q.baselineValue ?? "-"} -&gt; {q.targetValue ?? "-"} {q.unit}</td>
+                        <td>{Array.isArray(q.measurements) ? q.measurements.length : 0} periods / {Array.isArray(q.interventions) ? q.interventions.length : 0} PDSA</td>
+                        <td className="flex flex-wrap gap-2">
+                          <button type="button" className="pv-link-btn" onClick={() => { setPdsaForm({ projectId: q.id, plan: "", doAction: "", studyFindings: "", actDecision: "ADOPT", outcomeMeasure: "", processMeasure: "", balancingMeasure: "" }); setModal("pdsa"); }}>+ PDSA</button>
+                          <button type="button" className="pv-link-btn" onClick={() => { setQipMeasureForm({ projectId: q.id, periodLabel: new Date().toISOString().slice(0, 7), value: "", notes: "" }); setModal("qipMeasure"); }}>Log Data</button>
+                          {q.status !== "COMPLETED" ? <button type="button" className="pv-link-btn" onClick={() => void runAction(`qip-cmp-${q.id}`, api.post(`/quality-assurance/qip/${q.id}/measurements`, { status: "COMPLETED" }), "QIP project completed with measurement evidence.", false)}>Complete</button> : null}
+                        </td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
               </DataPanel>
-              <DataPanel id="feedback" title={`Authoritative Complaints & QA Links (${feedbackData.links?.length || 0} linked)`} expanded={false} onToggle={() => {}}>
+              <DataPanel id="feedback" title={`Authoritative Complaints (${feedbackData.responses?.length || 0}) & QA Links (${feedbackData.links?.length || 0})`} expanded={false} onToggle={() => {}}>
                 <table className="pv-table">
-                  <thead><tr><th>Feedback / Complaint</th><th>Type</th><th>Link Kind</th><th>Created</th></tr></thead>
+                  <thead><tr><th>Feedback / Complaint</th><th>Comments / Link</th><th>Status</th><th>Action</th></tr></thead>
                   <tbody>
-                    {feedbackData.links?.length ? feedbackData.links.map((l: any) => (
-                      <tr key={l.id}><td>{l.feedbackId}</td><td>{l.incidentId || l.capaId || "Governance"}</td><td>{l.recordKind}</td><td>{formatDate(l.createdAt)}</td></tr>
-                    )) : <tr><td colSpan={4} className="pv-empty">No linked patient complaints yet ({feedbackData.responses?.length || 0} responses available in Patient Feedback).</td></tr>}
+                    {(feedbackData.links || []).map((l: any) => (
+                      <tr key={l.id}><td>Link: {l.feedbackId}</td><td>{l.incidentId || l.capaId || "Governance"}</td><td>{l.recordKind}</td><td>{formatDate(l.createdAt)}</td></tr>
+                    ))}
+                    {(feedbackData.responses || []).slice(0, 8).map((r: any) => (
+                      <tr key={r.id}>
+                        <td>{r.feedbackType}</td>
+                        <td>{String(r.comments || "-").slice(0, 70)}</td>
+                        <td>{r.status || "OPEN"}</td>
+                        <td className="flex gap-2 text-xs">
+                          {r.status === "OPEN" ? <button type="button" className="pv-link-btn" onClick={() => void runAction(`fb-ack-${r.id}`, api.patch(`/quality-assurance/feedback-links/${r.id}/status`, { status: "ACKNOWLEDGED" }), "Complaint acknowledged.", false)}>Acknowledge</button> : null}
+                          {!["RESOLVED", "CLOSED"].includes(r.status) ? <button type="button" className="pv-link-btn" onClick={() => void runAction(`fb-res-${r.id}`, api.patch(`/quality-assurance/feedback-links/${r.id}/status`, { status: "RESOLVED", resolutionNotes: "Resolved via Quality Governance review" }), "Complaint marked resolved.", false)}>Resolve</button> : "Resolved"}
+                        </td>
+                      </tr>
+                    ))}
+                    {!(feedbackData.links?.length || feedbackData.responses?.length) ? <tr><td colSpan={4} className="pv-empty">No patient complaints or feedback links recorded.</td></tr> : null}
                   </tbody>
                 </table>
               </DataPanel>
             </div>
+          </section>
+        </div>
+      ) : null}
+
+      {activeTab === "safety_mm" ? (
+        <div className="grid grid-cols-1 gap-4">
+          <section className="nursing-care-panel">
+            <div className="flex justify-between items-center mb-3">
+              <div>
+                <h2 className="text-lg font-semibold">Medication Safety Dashboard (Read-Only MAR &amp; Prescribing Signals)</h2>
+                <p className="text-xs text-slate-600">{medicationSafety?.readOnlyNotice || "Integrates read-only MAR and prescribing signals without altering orders."}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3 text-xs">
+              <div className="p-2 border rounded"><span>Med Incidents</span><strong className="block text-base">{medicationSafety?.totalMedicationIncidents ?? 0}</strong></div>
+              <div className="p-2 border rounded"><span>Serious Med Events</span><strong className="block text-base text-red-700">{medicationSafety?.seriousMedicationEvents ?? 0}</strong></div>
+              <div className="p-2 border rounded"><span>Near Misses</span><strong className="block text-base">{medicationSafety?.nearMissMedicationEvents ?? 0}</strong></div>
+              <div className="p-2 border rounded"><span>MAR Exceptions</span><strong className="block text-base">{medicationSafety?.marExceptionsCount ?? 0}</strong></div>
+              <div className="p-2 border rounded"><span>Open Med CAPAs</span><strong className="block text-base">{medicationSafety?.openMedicationCapas ?? 0}</strong></div>
+            </div>
+            <table className="pv-table">
+              <thead><tr><th>Incident #</th><th>Department</th><th>Severity / Harm</th><th>Description</th><th>Status</th></tr></thead>
+              <tbody>
+                {(medicationSafety?.incidents || []).length ? medicationSafety.incidents.map((i: any) => (
+                  <tr key={i.id}><td>{i.incidentNumber}</td><td>{i.departmentId}</td><td>{i.severity} ({i.actualHarm})</td><td>{String(i.description || "").slice(0, 80)}</td><td>{i.status}</td></tr>
+                )) : <tr><td colSpan={5} className="pv-empty">No medication safety incidents recorded.</td></tr>}
+              </tbody>
+            </table>
+          </section>
+
+          <section className="nursing-care-panel">
+            <div className="flex justify-between items-center mb-3">
+              <h2 className="text-lg font-semibold">Mortality &amp; Morbidity (M&amp;M) Clinical Governance Reviews</h2>
+              <button type="button" className="qa-action-btn is-warning" onClick={() => setModal("mm")}><Plus size={14} /> Open M&amp;M Review</button>
+            </div>
+            <table className="pv-table">
+              <thead><tr><th>Patient / Dept</th><th>Outcome Category</th><th>Case Summary</th><th>Recommendations</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {mortalityReviews.length === 0 ? <tr><td colSpan={6} className="pv-empty">No mortality &amp; morbidity reviews opened.</td></tr> : mortalityReviews.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.patient ? `${m.patient.firstName} ${m.patient.lastName}` : m.departmentId || "Governance Case"}</td>
+                    <td>{m.outcomeCategory || "CLINICAL_REVIEW"}</td>
+                    <td>{String(m.caseSummary || "").slice(0, 90)}</td>
+                    <td>{m.recommendations || "-"}</td>
+                    <td><span className={`pv-badge ${m.reviewStatus === "CLOSED" ? "is-success" : "is-warning"}`}>{m.reviewStatus}</span></td>
+                    <td>
+                      {m.reviewStatus === "OPEN" ? <button type="button" className="pv-link-btn" onClick={() => void runAction(`mm-rev-${m.id}`, api.patch(`/quality-assurance/mortality-reviews/${m.id}`, { reviewStatus: "UNDER_REVIEW" }), "M&M case moved to Under Review.", false)}>Review</button> : null}
+                      {m.reviewStatus === "UNDER_REVIEW" ? <button type="button" className="pv-link-btn" onClick={() => void runAction(`mm-cls-${m.id}`, api.patch(`/quality-assurance/mortality-reviews/${m.id}`, { reviewStatus: "COMMITTEE_REVIEWED" }), "Marked Committee Reviewed.", false)}>Committee Sign-off</button> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
         </div>
       ) : null}
@@ -927,7 +1156,29 @@ export default function QualityAssuranceView() {
               <Field label="Actual Harm"><select value={incidentForm.actualHarm} onChange={(e) => setIncidentForm({ ...incidentForm, actualHarm: e.target.value })}><option>NONE</option><option>NEAR_MISS</option><option>LOW</option><option>MODERATE</option><option>SEVERE</option><option>DEATH</option></select></Field>
               <Field label="Patient (Optional for non-patient events)"><select value={incidentForm.patientId} onChange={(e) => setIncidentForm({ ...incidentForm, patientId: e.target.value })}><option value="">Non-patient / Staff / Environmental</option>{patients.map((p) => <option key={p.id} value={p.id}>{patientName(p)}</option>)}</select></Field>
               <Field label="Reporting Mode"><select value={incidentForm.reporterMode} onChange={(e) => setIncidentForm({ ...incidentForm, reporterMode: e.target.value })}><option value="IDENTIFIED">Identified Staff</option><option value="CONFIDENTIAL">Confidential (Restricted Access)</option>{taxonomy?.allowAnonymousReports ? <option value="ANONYMOUS">Anonymous (Policy Permitted)</option> : null}</select></Field>
+              <Field label="Location / Ward"><input value={incidentForm.location} onChange={(e) => setIncidentForm({ ...incidentForm, location: e.target.value })} placeholder="e.g. Ward B Room 4" /></Field>
+              <Field label="Witness References (comma separated)"><input value={incidentForm.witnessRefsText} onChange={(e) => setIncidentForm({ ...incidentForm, witnessRefsText: e.target.value })} placeholder="e.g. Nurse On-Duty, Ward Clerk" /></Field>
             </div>
+            {documents.length ? (
+              <div className="text-xs border rounded p-2">
+                <span className="font-semibold block mb-1">Attach Evidence Documents (Multi-Select):</span>
+                <div className="flex flex-wrap gap-2 max-h-24 overflow-auto">
+                  {documents.map((d) => (
+                    <label key={d.id} className="flex items-center gap-1"><input type="checkbox" checked={incidentForm.evidenceDocIds.includes(d.id)} onChange={() => setIncidentForm({ ...incidentForm, evidenceDocIds: toggleMultiId(incidentForm.evidenceDocIds, d.id) })} /> {d.title}</label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {staff.length ? (
+              <div className="text-xs border rounded p-2">
+                <span className="font-semibold block mb-1">Staff Involved (Multi-Select):</span>
+                <div className="flex flex-wrap gap-2 max-h-24 overflow-auto">
+                  {staff.map((s) => (
+                    <label key={s.id} className="flex items-center gap-1"><input type="checkbox" checked={incidentForm.involvedStaffIds.includes(s.id)} onChange={() => setIncidentForm({ ...incidentForm, involvedStaffIds: toggleMultiId(incidentForm.involvedStaffIds, s.id) })} /> {s.firstName} {s.lastName}</label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <Field label="Description"><textarea value={incidentForm.description} onChange={(e) => setIncidentForm({ ...incidentForm, description: e.target.value })} required /></Field>
             <Field label="Immediate Response / Safety Controls"><textarea value={incidentForm.immediateActions} onChange={(e) => setIncidentForm({ ...incidentForm, immediateActions: e.target.value })} /></Field>
             {incidentForm.reporterMode !== "IDENTIFIED" ? <Field label="Confidential Notes (Redacted from general staff)"><textarea value={incidentForm.confidentialNotes} onChange={(e) => setIncidentForm({ ...incidentForm, confidentialNotes: e.target.value })} /></Field> : null}
@@ -1038,10 +1289,13 @@ export default function QualityAssuranceView() {
           <form className="qa-form" onSubmit={saveAudit}>
             <div className="qa-form-grid">
               <Field label="Audit Template (Optional)"><select value={auditForm.templateId} onChange={(e) => setAuditForm({ ...auditForm, templateId: e.target.value })}><option value="">Ad-hoc / Custom Criteria</option>{auditTemplates.map((t) => <option key={t.id} value={t.id}>{t.title} (v{t.version})</option>)}</select></Field>
+              <Field label="Re-Audit Baseline (Optional)"><select value={auditForm.previousAuditId} onChange={(e) => setAuditForm({ ...auditForm, previousAuditId: e.target.value })}><option value="">Baseline / Standalone audit</option>{audits.map((a) => <option key={a.id} value={a.id}>{a.auditTitle} ({a.overallCompliancePercent ?? 0}%)</option>)}</select></Field>
               <Field label="Audit Title"><input value={auditForm.auditTitle} onChange={(e) => setAuditForm({ ...auditForm, auditTitle: e.target.value })} required /></Field>
+              <Field label="Department"><input value={auditForm.departmentId} onChange={(e) => setAuditForm({ ...auditForm, departmentId: e.target.value })} /></Field>
               <Field label="Sample Size"><input type="number" min="1" value={auditForm.sampleSize} onChange={(e) => setAuditForm({ ...auditForm, sampleSize: e.target.value })} /></Field>
               <Field label="Compliance %"><input type="number" min="0" max="100" value={auditForm.overallCompliancePercent} onChange={(e) => setAuditForm({ ...auditForm, overallCompliancePercent: e.target.value })} /></Field>
               <Field label="Nonconformities Count"><input type="number" min="0" value={auditForm.nonconformitiesCount} onChange={(e) => setAuditForm({ ...auditForm, nonconformitiesCount: e.target.value })} /></Field>
+              <Field label="Scheduled Re-Audit Date"><input type="date" value={auditForm.reAuditDate} onChange={(e) => setAuditForm({ ...auditForm, reAuditDate: e.target.value })} /></Field>
             </div>
             <Field label="Standards &amp; Criteria Checked"><textarea value={auditForm.standardOrCriteria} onChange={(e) => setAuditForm({ ...auditForm, standardOrCriteria: e.target.value })} required /></Field>
             <Field label="Recommendations"><textarea value={auditForm.recommendations} onChange={(e) => setAuditForm({ ...auditForm, recommendations: e.target.value })} /></Field>
@@ -1060,6 +1314,16 @@ export default function QualityAssuranceView() {
               <Field label="Owner"><input value={riskForm.ownerId} onChange={(e) => setRiskForm({ ...riskForm, ownerId: e.target.value })} required /></Field>
             </div>
             <Field label="Risk Title"><textarea value={riskForm.title} onChange={(e) => setRiskForm({ ...riskForm, title: e.target.value })} required /></Field>
+            {incidents.length ? (
+              <div className="text-xs border rounded p-2">
+                <span className="font-semibold block mb-1">Linked Source Safety Incidents (Multi-Select):</span>
+                <div className="flex flex-wrap gap-2 max-h-24 overflow-auto">
+                  {incidents.slice(0, 12).map((inc) => (
+                    <label key={inc.id} className="flex items-center gap-1"><input type="checkbox" checked={riskForm.sourceIncidentIds.includes(inc.id)} onChange={() => setRiskForm({ ...riskForm, sourceIncidentIds: toggleMultiId(riskForm.sourceIncidentIds, inc.id) })} /> {inc.incidentNumber}</label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <Field label="Existing Controls"><textarea value={riskForm.existingControls} onChange={(e) => setRiskForm({ ...riskForm, existingControls: e.target.value })} /></Field>
             <Field label="Mitigation Plan"><textarea value={riskForm.mitigationPlan} onChange={(e) => setRiskForm({ ...riskForm, mitigationPlan: e.target.value })} /></Field>
             <button type="submit" className="qa-submit is-orange" disabled={saving === "risk"}>Register Risk</button>
@@ -1091,6 +1355,14 @@ export default function QualityAssuranceView() {
             <Field label="Participants"><input value={meetingForm.participants} onChange={(e) => setMeetingForm({ ...meetingForm, participants: e.target.value })} /></Field>
             <Field label="Deliberations"><textarea value={meetingForm.deliberations} onChange={(e) => setMeetingForm({ ...meetingForm, deliberations: e.target.value })} required /></Field>
             <Field label="Governance Decisions"><textarea value={meetingForm.decisions} onChange={(e) => setMeetingForm({ ...meetingForm, decisions: e.target.value })} /></Field>
+            {incidents.length || risks.length || audits.length || documents.length ? (
+              <div className="text-xs border rounded p-2 space-y-1 max-h-36 overflow-auto">
+                {incidents.length ? <div><strong>Linked Incidents:</strong> <span className="flex flex-wrap gap-2">{incidents.slice(0, 8).map((i) => <label key={i.id} className="inline-flex items-center gap-1"><input type="checkbox" checked={meetingForm.linkedIncidents.includes(i.id)} onChange={() => setMeetingForm({ ...meetingForm, linkedIncidents: toggleMultiId(meetingForm.linkedIncidents, i.id) })} />{i.incidentNumber}</label>)}</span></div> : null}
+                {risks.length ? <div><strong>Linked Risks:</strong> <span className="flex flex-wrap gap-2">{risks.slice(0, 8).map((r) => <label key={r.id} className="inline-flex items-center gap-1"><input type="checkbox" checked={meetingForm.linkedRisks.includes(r.id)} onChange={() => setMeetingForm({ ...meetingForm, linkedRisks: toggleMultiId(meetingForm.linkedRisks, r.id) })} />{r.riskCode}</label>)}</span></div> : null}
+                {audits.length ? <div><strong>Linked Audits:</strong> <span className="flex flex-wrap gap-2">{audits.slice(0, 8).map((a) => <label key={a.id} className="inline-flex items-center gap-1"><input type="checkbox" checked={meetingForm.linkedAudits.includes(a.id)} onChange={() => setMeetingForm({ ...meetingForm, linkedAudits: toggleMultiId(meetingForm.linkedAudits, a.id) })} />{a.auditTitle}</label>)}</span></div> : null}
+                {documents.length ? <div><strong>Minutes / Evidence Docs:</strong> <span className="flex flex-wrap gap-2">{documents.slice(0, 8).map((d) => <label key={d.id} className="inline-flex items-center gap-1"><input type="checkbox" checked={meetingForm.evidenceDocIds.includes(d.id)} onChange={() => setMeetingForm({ ...meetingForm, evidenceDocIds: toggleMultiId(meetingForm.evidenceDocIds, d.id) })} />{d.title}</label>)}</span></div> : null}
+              </div>
+            ) : null}
             <button type="submit" className="qa-submit is-blue" disabled={saving === "meeting"}>Save Committee Record</button>
           </form>
         </QaModal>
@@ -1229,6 +1501,58 @@ export default function QualityAssuranceView() {
             </div>
             <Field label="PDSA Observation / Study Notes"><textarea value={qipMeasureForm.notes} onChange={(e) => setQipMeasureForm({ ...qipMeasureForm, notes: e.target.value })} /></Field>
             <button type="submit" className="qa-submit is-green" disabled={saving === "qipMeasure"}>Save QIP Measurement</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "amend" ? (
+        <QaModal title="Auditable Incident Amendment" icon={<FileText size={18} />} tone="orange" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={(e) => { e.preventDefault(); void runAction("amend", api.patch(`/quality-assurance/incidents/${amendForm.incidentId}/amend`, amendForm), "Incident amended with immutable history snapshot."); }}>
+            <Field label="Amendment Reason (Mandatory)"><input value={amendForm.reason} onChange={(e) => setAmendForm({ ...amendForm, reason: e.target.value })} required /></Field>
+            <Field label="Updated Location"><input value={amendForm.location} onChange={(e) => setAmendForm({ ...amendForm, location: e.target.value })} /></Field>
+            <Field label="Amended Description"><textarea value={amendForm.description} onChange={(e) => setAmendForm({ ...amendForm, description: e.target.value })} required /></Field>
+            <Field label="Immediate Actions"><textarea value={amendForm.immediateActions} onChange={(e) => setAmendForm({ ...amendForm, immediateActions: e.target.value })} /></Field>
+            <button type="submit" className="qa-submit is-orange" disabled={saving === "amend"}>Save Auditable Amendment</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "duplicate" ? (
+        <QaModal title="Link Related / Mark Duplicate Incident" icon={<FileText size={18} />} tone="blue" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={(e) => { e.preventDefault(); void runAction("dup", api.post(`/quality-assurance/incidents/${dupForm.incidentId}/link-duplicate`, dupForm), "Incident linkage recorded."); }}>
+            <Field label="Target Incident"><select value={dupForm.targetIncidentId} onChange={(e) => setDupForm({ ...dupForm, targetIncidentId: e.target.value })} required><option value="">Select primary / related incident</option>{incidents.filter((i) => i.id !== dupForm.incidentId).map((i) => <option key={i.id} value={i.id}>{i.incidentNumber} — {i.categoryCode || i.incidentType}</option>)}</select></Field>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={dupForm.markAsDuplicate} onChange={(e) => setDupForm({ ...dupForm, markAsDuplicate: e.target.checked })} /> Mark selected incident status as DUPLICATE</label>
+            <Field label="Justification"><textarea value={dupForm.reason} onChange={(e) => setDupForm({ ...dupForm, reason: e.target.value })} required /></Field>
+            <button type="submit" className="qa-submit is-blue" disabled={saving === "dup"}>Link Incident</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "pdsa" ? (
+        <QaModal title="Log PDSA Improvement Cycle" icon={<TrendingUp size={18} />} tone="green" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={(e) => { e.preventDefault(); void runAction("pdsa", api.post(`/quality-assurance/qip/${pdsaForm.projectId}/pdsa`, pdsaForm), "PDSA cycle logged."); }}>
+            <Field label="Plan (Hypothesis & Change Idea)"><textarea value={pdsaForm.plan} onChange={(e) => setPdsaForm({ ...pdsaForm, plan: e.target.value })} required /></Field>
+            <Field label="Do (Execution & Observations)"><textarea value={pdsaForm.doAction} onChange={(e) => setPdsaForm({ ...pdsaForm, doAction: e.target.value })} required /></Field>
+            <Field label="Study (Data Analysis & Learning)"><textarea value={pdsaForm.studyFindings} onChange={(e) => setPdsaForm({ ...pdsaForm, studyFindings: e.target.value })} /></Field>
+            <div className="qa-form-grid">
+              <Field label="Act Decision"><select value={pdsaForm.actDecision} onChange={(e) => setPdsaForm({ ...pdsaForm, actDecision: e.target.value })}><option value="ADOPT">Adopt</option><option value="ADAPT">Adapt</option><option value="ABANDON">Abandon</option></select></Field>
+              <Field label="Outcome Measure"><input value={pdsaForm.outcomeMeasure} onChange={(e) => setPdsaForm({ ...pdsaForm, outcomeMeasure: e.target.value })} /></Field>
+            </div>
+            <button type="submit" className="qa-submit is-green" disabled={saving === "pdsa"}>Save PDSA Cycle</button>
+          </form>
+        </QaModal>
+      ) : null}
+
+      {modal === "mm" ? (
+        <QaModal title="Open Mortality & Morbidity (M&M) Review" icon={<ShieldAlert size={18} />} tone="orange" onClose={() => setModal("")}>
+          <form className="qa-form" onSubmit={(e) => { e.preventDefault(); void runAction("mm", api.post("/quality-assurance/mortality-reviews", mmForm), "Mortality & Morbidity review opened."); }}>
+            <div className="qa-form-grid">
+              <Field label="Patient (Optional)"><select value={mmForm.patientId} onChange={(e) => setMmForm({ ...mmForm, patientId: e.target.value })}><option value="">Select patient...</option>{patients.map((p) => <option key={p.id} value={p.id}>{patientName(p)}</option>)}</select></Field>
+              <Field label="Outcome Category"><select value={mmForm.outcomeCategory} onChange={(e) => setMmForm({ ...mmForm, outcomeCategory: e.target.value })}><option value="CLINICAL_REVIEW">Clinical Governance Review</option><option value="MATERNAL_MORBIDITY">Maternal / Neonatal Review</option><option value="PERIOPERATIVE">Perioperative Review</option><option value="UNEXPECTED_COMPLICATION">Unexpected Complication</option></select></Field>
+            </div>
+            <Field label="Clinical Summary (Non-Punitive Review)"><textarea value={mmForm.caseSummary} onChange={(e) => setMmForm({ ...mmForm, caseSummary: e.target.value })} required /></Field>
+            <Field label="Learning & Recommendations"><textarea value={mmForm.recommendations} onChange={(e) => setMmForm({ ...mmForm, recommendations: e.target.value })} /></Field>
+            <button type="submit" className="qa-submit is-orange" disabled={saving === "mm"}>Open M&amp;M Review</button>
           </form>
         </QaModal>
       ) : null}

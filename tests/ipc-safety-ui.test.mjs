@@ -120,7 +120,10 @@ describe("Medilink Desktop — Hospital IPC, Environmental Health & Occupational
     assert.match(html, /Audits, PPE, Cleaning &amp; CSSD/);
     assert.match(html, /CAPA, Waste, Env Health &amp; Policies/);
     assert.match(html, /Occupational Safety &amp; Training/);
+    assert.match(html, /Real-Time Surveillance Alerts/);
     assert.match(html, /Validated Laboratory Microbiology Signals/);
+    assert.match(html, /Device-Associated &amp; SSI Surveillance/);
+    assert.match(html, /Antimicrobial Stewardship \(Read-Only Consumer\)/);
   });
 
   it("verifies Desktop api client contracts & 403/409/400 error propagation for IPC, Bed Coordination, Outbreak Signals, CAPA & Confidential OHS endpoints", async () => {
@@ -137,7 +140,15 @@ describe("Medilink Desktop — Hospital IPC, Environmental Health & Occupational
     await api.post("/infection-control/capa", { findingSummary: "Low N95", correctiveAction: "Restock PPE" });
     await api.patch("/infection-control/capa/capa-1/status", { status: "VERIFIED", verificationNotes: "Checked" });
     await api.post("/infection-control/cleaning/cln-1/verify", { passed: true });
+    await api.patch("/infection-control/cleaning/cln-1/mark-completed", {});
+    await api.post("/infection-control/surveillance-alerts/evaluate", {});
+    await api.get("/infection-control/device-surveillance");
+    await api.get("/infection-control/ssi-surveillance");
+    await api.get("/infection-control/antimicrobial-stewardship");
+    await api.patch("/infection-control/recalls/rcl-1/resolve", { resolutionNotes: "Cleared" });
+    await api.patch("/infection-control/occupational-incidents/ohs-1", { occHealthStatus: "ATTENDED" });
     await api.post("/infection-control/occupational-incidents/ohs-1/refer", { occHealthStatus: "REFERRED" });
+    await api.get("/infection-control/clearances");
 
     assert.ok(fetchCalls.some((c) => c.url.includes("/infection-control/enterprise-dashboard") && c.method === "GET"));
     assert.ok(fetchCalls.some((c) => c.url.includes("/infection-control/lab-signals") && c.method === "GET"));

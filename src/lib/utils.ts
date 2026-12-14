@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { API_BASE_URL } from "./apiClient";
+import { API_BASE_URL, getAccessToken } from "./apiClient";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -95,11 +95,9 @@ export function resolveRealUserName(...candidates: Array<unknown>): string {
       }
     } catch {}
 
-    // 4. Check decoded JWT tokens from session or local storage
+    // 4. Check decoded JWT tokens from secure in-memory session
     try {
-      const token =
-        window.sessionStorage.getItem("hmis_access_token") ||
-        window.localStorage.getItem("hmis_access_token");
+      const token = getAccessToken();
       if (token) {
         const payload = decodeJwtPayload(token);
         const name = cleanDisplayName(

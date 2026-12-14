@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 const today = new Date().toISOString().slice(0, 10);
 const DEFAULT_JOB_CATEGORIES = ["CLINICAL", "NURSING", "PHARMACY", "LAB", "ADMIN", "SUPPORT"];
@@ -594,7 +595,7 @@ export default function HRDashboard() {
       const reason =
         decision === "VERIFIED"
           ? undefined
-          : (typeof window !== "undefined" ? window.prompt(`Reason to ${decision.toLowerCase()} credential:`) : "Failed review") || "Verification rejected";
+          : ((typeof window !== "undefined" ? await hmisPrompt(`Reason to ${decision.toLowerCase()} credential:`, "", { title: "Credential Decision" }) : "Failed review") || "Verification rejected");
       await api.patch(`/staff/credentials/${credId}/verify`, { decision, rejectionReason: reason });
       showNotice(`Credential marked ${decision}.`);
       await loadData();
@@ -609,7 +610,7 @@ export default function HRDashboard() {
       const reason =
         decision === "ACTIVE"
           ? undefined
-          : (typeof window !== "undefined" ? window.prompt(`Reason to ${decision.toLowerCase()} privilege:`) : "Governance action") || "Governance review";
+          : ((typeof window !== "undefined" ? await hmisPrompt(`Reason to ${decision.toLowerCase()} privilege:`, "", { title: "Privilege Decision" }) : "Governance action") || "Governance review");
       await api.patch(`/staff/privileges/${privId}/review`, { decision, reason });
       showNotice(`Clinical privilege marked ${decision}.`);
       await loadData();

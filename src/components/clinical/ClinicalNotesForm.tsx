@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FileText, Save, Lock } from "lucide-react";
 import { api } from "../../lib/api";
+import { hmisAlert } from "../workspace/ConfirmDialogProvider";
 
 interface ClinicalNotesFormProps {
   visitId: string;
@@ -32,7 +33,7 @@ export function ClinicalNotesForm({
         ...notes,
         visitId,
       });
-      alert("Notes saved successfully!");
+      await hmisAlert("Notes saved successfully!", "Clinical Notes");
     } catch (err) {
       console.error("Failed to save clinical notes", err);
     } finally {

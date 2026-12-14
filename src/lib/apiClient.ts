@@ -1,5 +1,24 @@
 import { WORKFLOW_MODULES } from "../modules/workflowCatalog";
 import { syncEngine } from "./syncEngine";
+import {
+  ACCESS_TOKEN_STORAGE_KEY,
+  REFRESH_TOKEN_STORAGE_KEY,
+  clearSecureTokens,
+  getInMemoryAccessToken,
+  getInMemoryRefreshToken,
+  initializeSecureTokenSession,
+  isSecureTokenStorageAvailable,
+  persistSecureTokens,
+  purgeLegacyWebStorageTokens,
+  setMemoryTokensAndQueueSecurePersist,
+} from "./secureTokenStore";
+
+export {
+  ACCESS_TOKEN_STORAGE_KEY,
+  REFRESH_TOKEN_STORAGE_KEY,
+  initializeSecureTokenSession,
+  isSecureTokenStorageAvailable,
+};
 
 export function normalizeBaseUrl(value: unknown, fallback = "") {
   const first =
@@ -24,8 +43,6 @@ export const API_BASE_URL = normalizeBaseUrl(
   "http://localhost:3000",
 );
 
-export const ACCESS_TOKEN_STORAGE_KEY = "hmis_access_token";
-export const REFRESH_TOKEN_STORAGE_KEY = "hmis_refresh_token";
 export const SESSION_STORAGE_KEY = "hmis_hospital_admin_session";
 export const DEVICE_ID_STORAGE_KEY = "hmis_device_id";
 export const LICENSE_FACILITY_STORAGE_KEY = "hmis_license_facility_code";
@@ -34,8 +51,6 @@ const HMIS_LIVE_REFRESH_STORAGE_KEY = "hmis_live_data_changed_at";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const SAFE_REQUEST_RETRY_COUNT = 1;
 let csrfTokenCache: string | null = null;
-let accessTokenMemory: string | null = null;
-let refreshTokenMemory: string | null = null;
 
 export function notifyLiveDataChanged(detail: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
@@ -76,58 +91,35 @@ type TokenResponse = {
 };
 
 export function getAccessToken() {
-  if (accessTokenMemory) return accessTokenMemory;
-  try {
-    const fromSession = sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
-    if (fromSession) {
-      accessTokenMemory = fromSession;
-      return fromSession;
-    }
-    const fromLocal = localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
-    if (fromLocal) {
-      accessTokenMemory = fromLocal;
-      sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, fromLocal);
-      return fromLocal;
-    }
-  } catch {}
-  return null;
+  purgeLegacyWebStorageTokens();
+  return getInMemoryAccessToken();
 }
 
 export function getRefreshToken() {
-  if (refreshTokenMemory) return refreshTokenMemory;
-  try {
-    const fromSession = sessionStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-    if (fromSession) {
-      refreshTokenMemory = fromSession;
-      return fromSession;
-    }
-    const fromLocal = localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
-    if (fromLocal) {
-      refreshTokenMemory = fromLocal;
-      sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, fromLocal);
-      return fromLocal;
-    }
-  } catch {}
-  return null;
+  purgeLegacyWebStorageTokens();
+  return getInMemoryRefreshToken();
+}
+
+export async function setTokensAsync(tokens: TokenResponse): Promise<void> {
+  if (tokens.accessToken || tokens.refreshToken) refreshCircuitOpen = false;
+  await persistSecureTokens({
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+  });
+  if (tokens.deviceId) {
+    try {
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, tokens.deviceId);
+    } catch {}
+  }
 }
 
 export function setTokens(tokens: TokenResponse) {
   // Any successful token acquisition means a usable session exists again.
   if (tokens.accessToken || tokens.refreshToken) refreshCircuitOpen = false;
-  if (tokens.accessToken) {
-    accessTokenMemory = tokens.accessToken;
-    try {
-      sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
-      localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, tokens.accessToken);
-    } catch {}
-  }
-  if (tokens.refreshToken) {
-    refreshTokenMemory = tokens.refreshToken;
-    try {
-      sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refreshToken);
-      localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, tokens.refreshToken);
-    } catch {}
-  }
+  setMemoryTokensAndQueueSecurePersist({
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+  });
   if (tokens.deviceId) {
     try {
       localStorage.setItem(DEVICE_ID_STORAGE_KEY, tokens.deviceId);
@@ -136,14 +128,7 @@ export function setTokens(tokens: TokenResponse) {
 }
 
 export function clearTokens() {
-  accessTokenMemory = null;
-  refreshTokenMemory = null;
-  try {
-    sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
-    sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-    localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-  } catch {}
+  void clearSecureTokens();
 }
 
 export function getDeviceId() {
@@ -372,7 +357,7 @@ export async function loginHospitalAdmin(payload: LoginPayload) {
     throw new Error(toErrorMessage(body, "Login failed"));
   }
 
-  setTokens(body);
+  await setTokensAsync(body);
   return body;
 }
 
@@ -442,7 +427,7 @@ export async function refreshAccessToken(): Promise<boolean> {
         return false;
       }
 
-      setTokens(body);
+      await setTokensAsync(body);
       return true;
     } catch {
       clearTokens();
@@ -554,7 +539,11 @@ export async function apiFetch(
       // Offline mutation queueing for mutations when network drops
       const bodyStr = typeof init.body === "string" ? init.body : undefined;
       const headersObj: Record<string, string> = {};
-      headers.forEach((val, key) => { headersObj[key] = val; });
+      headers.forEach((val, key) => {
+        const lower = key.toLowerCase();
+        if (lower === "authorization" || lower === "cookie" || lower === "x-csrf-token") return;
+        headersObj[key] = val;
+      });
       syncEngine.enqueueMutation(path, method, bodyStr, headersObj);
       return new Response(JSON.stringify({ queued: true, message: "Mutation queued for background synchronization" }), {
         status: 202,

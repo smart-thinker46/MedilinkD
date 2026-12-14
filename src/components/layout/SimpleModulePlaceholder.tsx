@@ -13,6 +13,7 @@ import { getHmisAutomationActions } from "../../modules/hmisAutomationActions";
 import { useLiveRefresh } from "../../lib/liveRefresh";
 import { MODULE_CATALOG } from "../../lib/moduleCatalog";
 import { useAppStore } from "../../store/appStore";
+import { hmisPrompt } from "../workspace/ConfirmDialogProvider";
 import {
   MODULE_ACTION_FORMS,
   type ModuleActionField,
@@ -795,9 +796,22 @@ export function SimpleModulePlaceholder({
   };
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleSectionSelect = (event: Event) => {
+      const detail = (event as CustomEvent<{ itemId?: string }>).detail;
+      if (detail?.itemId === "overview") {
+        setActiveForm(null);
+        setSelectedTablePatient(null);
+        setSelectedTableRecord(null);
+        setWaitingListOpen(false);
+      }
+    };
     const handleWaitingListOpen = (event: Event) => {
       const detail = (event as CustomEvent<{ moduleKey?: string }>).detail;
       if (!detail?.moduleKey || detail.moduleKey !== moduleKey || !waitingConfig) return;
+      setActiveForm(null);
+      setSelectedTablePatient(null);
+      setSelectedTableRecord(null);
       setWaitingListOpen(true);
       void loadWaitingList();
     };
@@ -805,9 +819,11 @@ export function SimpleModulePlaceholder({
       if (!waitingConfig) return;
       void loadWaitingList();
     };
+    window.addEventListener("hmis:workspace-section-select", handleSectionSelect);
     window.addEventListener("hmis:open-module-waiting-list", handleWaitingListOpen);
     window.addEventListener("hmis:patient-queued", handleQueued);
     return () => {
+      window.removeEventListener("hmis:workspace-section-select", handleSectionSelect);
       window.removeEventListener("hmis:open-module-waiting-list", handleWaitingListOpen);
       window.removeEventListener("hmis:patient-queued", handleQueued);
     };
@@ -1253,7 +1269,7 @@ export function SimpleModulePlaceholder({
   const runAutomationAction = async (action: { label: string; endpoint: string; method?: string; payload?: Record<string, unknown> }) => {
     try {
       const searchTerm = action.label === "ICD-10 Search"
-        ? window.prompt("Search ICD-10 code or diagnosis", String(action.payload?.q || ""))?.trim()
+        ? (await hmisPrompt("Search ICD-10 code or diagnosis", String(action.payload?.q || ""), "ICD-10 Search"))?.trim()
         : "";
       if (action.label === "ICD-10 Search" && !searchTerm) return;
       setSubmitting(true);
@@ -1745,44 +1761,29 @@ export function SimpleModulePlaceholder({
           )
         ) : configuredForms.length > 0 || automationActions.length > 0 ? (
           <div className="module-actions" onClick={handleActionClick}>
-            {configuredForms.map((form, index) => {
-              const color = actionPalette[index % actionPalette.length];
-              return (
+            {configuredForms.map((form, index) => (
               <button
                 key={form.name}
-                className={`topbar-logout-btn ${moduleKey === "ehr" ? "emr-action-btn" : ""}`.trim()}
+                type="button"
+                className={`ml-btn ml-btn-sm ${index === 0 ? "ml-btn-primary" : "ml-btn-secondary"} ${moduleKey === "ehr" ? "emr-action-btn" : ""}`.trim()}
                 data-emr-action={moduleKey === "ehr" ? form.name : undefined}
-                style={{
-                  backgroundColor: color,
-                  borderColor: color,
-                  boxShadow: `0 8px 18px ${color}33`,
-                }}
               >
                 <ModuleIcon name={getGeneratedActionIcon(form.name)} /> {formatFormTitle(form.name)}
               </button>
-            );
-            })}
-            {automationActions.map((action, index) => {
-              const actionMeta = getAutomationActionMeta(action.label, index);
-              return (
+            ))}
+            {automationActions.map((action) => (
               <button
                 key={action.label}
                 type="button"
-                className={`topbar-logout-btn ${moduleKey === "ehr" ? "emr-action-btn" : ""}`.trim()}
+                className={`ml-btn ml-btn-sm ml-btn-secondary ${moduleKey === "ehr" ? "emr-action-btn" : ""}`.trim()}
                 data-emr-action={moduleKey === "ehr" ? action.label : undefined}
                 data-automation-action="true"
-                style={{
-                  backgroundColor: actionMeta.color,
-                  borderColor: actionMeta.color,
-                  boxShadow: `0 8px 18px ${actionMeta.color}33`,
-                }}
                 disabled={submitting}
                 onClick={() => void runAutomationAction(action)}
               >
-                <ModuleIcon name={actionMeta.icon} /> {action.label}
+                <ModuleIcon name="auto_awesome" /> {action.label}
               </button>
-              );
-            })}
+            ))}
           </div>
         ) : actions ? (
           captureActions ? (
@@ -1931,6 +1932,7 @@ export function SimpleModulePlaceholder({
         </div>
       ) : null}
 
+      {!activeForm && !selectedTablePatient && !selectedTableRecord && !waitingListOpen ? (
       <div className="pv-table-wrap">
         <table className="pv-table">
           <thead>
@@ -1977,9 +1979,11 @@ export function SimpleModulePlaceholder({
           </tbody>
         </table>
       </div>
+      ) : null}
 
-      {selectedTablePatient ? (
+      {selectedTablePatient && !activeForm && !waitingListOpen ? (
         <PatientDrawer
+          inline
           patient={selectedTablePatient}
           canEdit={false}
           onClose={() => setSelectedTablePatient(null)}
@@ -1987,35 +1991,35 @@ export function SimpleModulePlaceholder({
           onCheckIn={(checkInDate) => void checkInTablePatient(checkInDate)}
         />
       ) : null}
-      {selectedTableRecord ? (
-        <RecordDrawer record={selectedTableRecord} title={title} onClose={() => setSelectedTableRecord(null)} />
+      {selectedTableRecord && !activeForm && !waitingListOpen ? (
+        <RecordDrawer inline record={selectedTableRecord} title={title} onClose={() => setSelectedTableRecord(null)} />
       ) : null}
 
       {waitingListOpen ? (
-        <div className="module-modal-backdrop" onClick={() => setWaitingListOpen(false)}>
-          <aside className={`workflow-waiting-panel ${moduleKey === "blood-bank" ? "blood-bank-waiting-panel" : ""}`.trim()} onClick={(event) => event.stopPropagation()}>
-            <div className="workflow-waiting-panel-head">
-              <div>
-                <span className="workflow-waiting-kicker">{title} · QUEUE DESK</span>
-                <h3>Open waiting list</h3>
-                <p>Review arrivals and check patients into this service point.</p>
-              </div>
-              <button type="button" className="workflow-waiting-close" onClick={() => setWaitingListOpen(false)}>
-                ×
+        <section className="ml-inline-panel" aria-label={`${title} Waiting List`}>
+          <div className="ml-inline-panel-head">
+            <div>
+              <h2>{title} · Open Waiting List</h2>
+              <p>Review queued arrivals ({waitingListRows.length}) and check patients into this service point.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="workflow-waiting-date" style={{ fontSize: "0.75rem", fontWeight: 700 }}>
+                Check-in date{" "}
+                <input type="date" className="module-form-input" style={{ display: "inline-block", width: "auto", marginLeft: 6 }} value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} />
+              </label>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>
+                {waitingListLoading ? <LoadingSpinner size="sm" /> : "Refresh"}
+              </button>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setWaitingListOpen(false)}>
+                ← Back to Worklist
               </button>
             </div>
-            <div className="workflow-waiting-summary">
-              <div><span>Waiting</span><strong>{waitingListRows.length}</strong></div>
-              <div><span>Showing</span><strong>{visibleWaitingRows.length}</strong></div>
-              <label className="workflow-waiting-date">Check-in date
-                <input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} />
-              </label>
+          </div>
+          <div className="ml-inline-panel-body">
+            <div className="workflow-waiting-toolbar" style={{ marginBottom: 14 }}>
+              <input type="search" className="module-form-input" value={waitingListSearch} onChange={(event) => setWaitingListSearch(event.target.value)} placeholder="Search patient, MRN or token" aria-label="Search waiting list" />
             </div>
-            <div className="workflow-waiting-toolbar">
-              <input type="search" value={waitingListSearch} onChange={(event) => setWaitingListSearch(event.target.value)} placeholder="Search patient, MRN or token" aria-label="Search waiting list" />
-              <button type="button" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>{waitingListLoading ? <LoadingSpinner size="sm" variant="white" /> : "Refresh"}</button>
-            </div>
-            <div className="workflow-waiting-panel-body">
+            <div className="workflow-waiting-panel-body" style={{ maxHeight: "none" }}>
               {waitingListLoading ? (
                 <div className="pv-empty"><LoadingSpinner size="sm" /> Loading queued patients…</div>
               ) : waitingListRows.length === 0 ? (
@@ -2080,138 +2084,77 @@ export function SimpleModulePlaceholder({
                 })
               )}
             </div>
-          </aside>
-        </div>
+          </div>
+        </section>
       ) : null}
 
       {activeForm ? (
-        <div className="module-form-overlay" role="dialog" aria-modal="true" onClick={() => setActiveForm(null)}>
-          <div
-            className={`module-form-panel has-rail modal-panel module-form-panel-${moduleKey} ${getActiveFormModeClass(activeForm.title)}`}
-            style={{
-              "--module-form-accent": activeForm.accentColor || "#16a34a",
-              "--module-form-accent-dark": `${activeForm.accentColor || "#16a34a"}cc`,
-              "--module-form-accent-soft": `${activeForm.accentColor || "#16a34a"}22`,
-            } as any}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Left Rail / Sidebar: Black to button color gradient */}
-            <aside
-              className="module-form-rail"
-              style={{
-                background: `linear-gradient(180deg, #070a0f 0%, #0d1522 35%, ${activeForm.accentColor || "#16a34a"}44 70%, ${activeForm.accentColor || "#16a34a"} 100%)`,
-              }}
-            >
-              <div className="module-form-rail-mark">
-                <div className="module-form-rail-icon">
-                  <ModuleIcon name={getActiveFormIcon(activeForm.title)} />
-                </div>
-                <div>
-                  <b>Medilink HMIS</b>
-                  <small>{title}</small>
-                </div>
+        <section className="ml-inline-panel" aria-label={activeForm.title}>
+          <header className="ml-inline-panel-head">
+            <div className="flex items-center gap-3">
+              <div className="ml-mod-icon-badge" aria-hidden="true">
+                <ModuleIcon name={getActiveFormIcon(activeForm.title)} />
               </div>
-
-              <div className="module-form-rail-rule" />
-
-              <div className="module-form-rail-steps">
-                <div className="module-form-rail-step active">
-                  <span className="module-form-rail-step-num">1</span>
-                  <div>
-                    <b>Form Data</b>
-                    <small>{activeForm.fields.length} inputs</small>
-                  </div>
+              <div>
+                <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>
+                  {title} · Inline Workspace Form ({Object.values(formValues).filter((v) => v !== "" && v !== undefined && v !== null && v !== false).length}/{activeForm.fields.length} completed
+                  {requiredFieldCount > 0 ? ` · ${requiredFieldCount} required` : ""})
                 </div>
-                {requiredFieldCount > 0 ? (
-                  <div className="module-form-rail-step">
-                    <span className="module-form-rail-step-num">2</span>
-                    <div>
-                      <b>Required Checks</b>
-                      <small>{requiredFieldCount} mandatory</small>
-                    </div>
-                  </div>
-                ) : null}
+                <h2>{activeForm.title}</h2>
+                {activeForm.description ? <p>{activeForm.description}</p> : null}
               </div>
-
-              <div className="module-form-rail-banner">
-                <small>Active Action</small>
-                <div className="module-form-rail-bname">{activeForm.title}</div>
-                <div className="module-form-rail-bmeta">
-                  {Object.values(formValues).filter((v) => v !== "" && v !== undefined && v !== null && v !== false).length} of {activeForm.fields.length} fields filled
-                </div>
-                <span className="module-form-rail-chip ok">
-                  In Progress
-                </span>
-              </div>
-            </aside>
-
-            {/* Right Main Area */}
-            <div className="module-form-main">
-              <header className="module-form-head">
-                <div>
-                  <small className="module-form-kicker">{title} · Form Terminal</small>
-                  <h2 className="module-form-title">{activeForm.title}</h2>
-                  {activeForm.description ? (
-                    <p className="module-form-desc">{activeForm.description}</p>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveForm(null)}
-                  className="module-form-x-btn"
-                  aria-label="Close"
-                >
-                  ✕
-                </button>
-              </header>
-
-              <form onSubmit={handleFormSubmit} className="module-form-content">
-                <div className="module-form-body-scroll">
-                  <div className="module-form-grid">
-                    {activeForm.fields.map((field) => {
-                      const wide =
-                        field.type === "textarea" ||
-                        field.type === "file" ||
-                        ((field.type === "checkbox" || field.type === "radio") &&
-                          Array.isArray(field.options) &&
-                          field.options.length > 0);
-                      return (
-                        <div key={field.name} className={`module-form-field ${wide ? "is-wide" : ""}`}>
-                          <label className="form-label">
-                            {field.label}
-                            {field.required ? <span className="module-form-required">*</span> : null}
-                          </label>
-                          {field.helper ? (
-                            <div className="form-helper">{field.helper}</div>
-                          ) : null}
-                          {renderFieldInput(field)}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <footer className="module-form-foot">
-                  <button
-                    type="button"
-                    onClick={() => setActiveForm(null)}
-                    className="module-form-btn-cancel"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="module-form-btn-submit"
-                    style={{ backgroundColor: activeForm.accentColor || "#16a34a" }}
-                    disabled={submitting}
-                  >
-                    {submitting ? "Saving..." : getSubmitLabel(activeForm.title)}
-                  </button>
-                </footer>
-              </form>
             </div>
-          </div>
-        </div>
+            <button
+              type="button"
+              onClick={() => setActiveForm(null)}
+              className="ml-btn ml-btn-secondary ml-btn-sm"
+            >
+              ← Back to Worklist
+            </button>
+          </header>
+
+          <form onSubmit={handleFormSubmit}>
+            <div className="ml-inline-panel-body">
+              <div className="module-form-grid">
+                {activeForm.fields.map((field) => {
+                  const wide =
+                    field.type === "textarea" ||
+                    field.type === "file" ||
+                    ((field.type === "checkbox" || field.type === "radio") &&
+                      Array.isArray(field.options) &&
+                      field.options.length > 0);
+                  return (
+                    <div key={field.name} className={`module-form-field ${wide ? "is-wide" : ""}`}>
+                      <label className="form-label">
+                        {field.label}
+                        {field.required ? <span className="module-form-required">*</span> : null}
+                      </label>
+                      {field.helper ? <div className="form-helper">{field.helper}</div> : null}
+                      {renderFieldInput(field)}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <footer className="ml-inline-panel-foot">
+              <button
+                type="button"
+                onClick={() => setActiveForm(null)}
+                className="ml-btn ml-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="ml-btn ml-btn-primary"
+                disabled={submitting}
+              >
+                {submitting ? "Saving..." : getSubmitLabel(activeForm.title)}
+              </button>
+            </footer>
+          </form>
+        </section>
       ) : null}
 
       {toast ? (

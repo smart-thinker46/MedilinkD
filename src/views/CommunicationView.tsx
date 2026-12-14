@@ -3,6 +3,7 @@ import { useState } from "react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
 export default function CommunicationView() {
   const [activeTab, setActiveTab] = useState<"SMS" | "EMAIL">("SMS");
@@ -22,10 +23,10 @@ export default function CommunicationView() {
         message: smsForm.message
       };
       await api.post("/sms/send", payload);
-      alert("SMS Sent successfully!");
+      await hmisAlert("SMS Sent successfully!", "SMS Sent");
       setSmsForm({ to: "", message: "" });
     } catch (err: any) {
-      alert(`SMS Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`SMS Failed: ${err.response?.data?.message || err.message}`, "SMS Failed");
     } finally {
       setSendingSms(false);
     }
@@ -41,10 +42,10 @@ export default function CommunicationView() {
         html: emailForm.html
       };
       await api.post("/email/send", payload);
-      alert("Email Sent successfully!");
+      await hmisAlert("Email Sent successfully!", "Email Sent");
       setEmailForm({ to: "", subject: "", html: "" });
     } catch (err: any) {
-      alert(`Email Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Email Failed: ${err.response?.data?.message || err.message}`, "Email Failed");
     } finally {
       setSendingEmail(false);
     }
@@ -133,11 +134,14 @@ export default function CommunicationView() {
                      </select>
                      <button type="button" onClick={async () => {
                         const role = (document.getElementById('smsRole') as HTMLSelectElement).value;
-                        if (!smsForm.message) return alert('Enter a message body first');
+                        if (!smsForm.message) {
+                          await hmisAlert("Enter a message body first", "Message Required");
+                          return;
+                        }
                         try {
                           await api.post('/sms/campaign', { role, message: smsForm.message });
-                          alert(`Campaign queued for ${role}s!`);
-                        } catch(err:any) { alert(err.message); }
+                          await hmisAlert(`Campaign queued for ${role}s!`, "Campaign Queued");
+                        } catch(err:any) { await hmisAlert(err.message, "Campaign Failed"); }
                      }} className="px-6 py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-900 transition shadow-sm">
                         Queue Campaign
                      </button>
@@ -197,11 +201,14 @@ export default function CommunicationView() {
                      </select>
                      <button type="button" onClick={async () => {
                         const role = (document.getElementById('emailRole') as HTMLSelectElement).value;
-                        if (!emailForm.subject || !emailForm.html) return alert('Enter a subject and HTML body first');
+                        if (!emailForm.subject || !emailForm.html) {
+                          await hmisAlert("Enter a subject and HTML body first", "Email Content Required");
+                          return;
+                        }
                         try {
                           await api.post('/email/campaign', { role, subject: emailForm.subject, html: emailForm.html });
-                          alert(`Campaign queued for ${role}s!`);
-                        } catch(err:any) { alert(err.message); }
+                          await hmisAlert(`Campaign queued for ${role}s!`, "Campaign Queued");
+                        } catch(err:any) { await hmisAlert(err.message, "Campaign Failed"); }
                      }} className="px-6 py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-900 transition shadow-sm">
                         Queue Campaign
                      </button>

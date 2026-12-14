@@ -4,6 +4,7 @@ const useRouter = () => ({ push: (path: string) => window.dispatchEvent(new Cust
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
 export default function FinanceView() {
   const router = useRouter();
@@ -46,12 +47,12 @@ export default function FinanceView() {
     setAdding(true);
     try {
       await api.post("/finance-accounting/accounts", accountForm);
-      alert("Account created successfully!");
+      await hmisAlert("Account created successfully!", { title: "Chart of Accounts" });
       setAddModal(false);
       setAccountForm({ accountCode: "", accountName: "", accountType: "REVENUE", costCenter: "" });
       loadData();
     } catch (err: any) {
-      alert(`Account Creation Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Account Creation Failed: ${err.response?.data?.message || err.message}`, { title: "Account Creation Error" });
     } finally {
       setAdding(false);
     }

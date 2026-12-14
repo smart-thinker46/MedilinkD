@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FlaskConical, Send } from "lucide-react";
 import { api } from "../../lib/api";
+import { hmisAlert } from "../workspace/ConfirmDialogProvider";
 
 interface LabRequestFormProps {
   visitId: string;
@@ -30,7 +31,10 @@ export function LabRequestForm({ visitId, patientId, onSuccess }: LabRequestForm
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!testName) return alert("Please specify a test name.");
+    if (!testName) {
+      await hmisAlert("Please specify a test name.", "Required Field");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -41,14 +45,14 @@ export function LabRequestForm({ visitId, patientId, onSuccess }: LabRequestForm
         priority,
         notes
       });
-      alert("Lab request generated and routed successfully!");
+      await hmisAlert("Lab request generated and routed successfully!", "Lab Request Sent");
       setTestName("");
       setPriority("ROUTINE");
       setNotes("");
       if (onSuccess) onSuccess();
     } catch (err) {
       console.error("Failed to submit lab request", err);
-      alert("Failed to submit lab request.");
+      await hmisAlert("Failed to submit lab request.", "Request Failed");
     } finally {
       setLoading(false);
     }

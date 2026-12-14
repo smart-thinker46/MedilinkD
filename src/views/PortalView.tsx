@@ -4,6 +4,7 @@ import { useRouter } from "../lib/navigation";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
 export default function PortalView() {
   const router = useRouter();
@@ -72,12 +73,12 @@ export default function PortalView() {
     setGranting(true);
     try {
       await api.post("/patient-portal/account", accountForm);
-      alert("Portal access granted successfully!");
+      await hmisAlert("Portal access granted successfully!", "Portal Access");
       setAddModal(false);
       setAccountForm({ patientId: "", email: "", password: "", status: "ACTIVE" });
       loadData();
     } catch (err: any) {
-      alert(`Failed to grant access: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Failed to grant access: ${err.response?.data?.message || err.message}`, "Portal Error");
     } finally {
       setGranting(false);
     }
@@ -91,12 +92,12 @@ export default function PortalView() {
         ...requestForm,
         recordTypes: requestForm.recordTypes.split(",").map((item) => item.trim()).filter(Boolean),
       });
-      alert("Medical-record request submitted for review.");
+      await hmisAlert("Medical-record request submitted for review.", "Request Submitted");
       setRequestModal(false);
       setRequestForm({ patientId: "", recordTypes: "LABORATORY,DISCHARGE_SUMMARY", dateRange: "", purpose: "Patient portal record request" });
       await loadData();
     } catch (err: any) {
-      alert(`Record request failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Record request failed: ${err.response?.data?.message || err.message}`, "Request Failed");
     } finally {
       setRequesting(false);
     }

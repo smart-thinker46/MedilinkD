@@ -25,6 +25,7 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { ModuleReferenceForms } from "../components/ModuleReferenceForms";
+import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import "./NursingView.css";
 
 type NursingTab =
@@ -845,7 +846,7 @@ export default function NursingView() {
   const updateCarePlanLifecycle = async (carePlanId: string, status: string, promptReason = false) => {
     let reason = "";
     if (promptReason) {
-      reason = window.prompt(`Reason for marking care plan ${status}:`, "") || "";
+      reason = (await hmisPrompt(`Reason for marking care plan ${status}:`, "", { title: "Care Plan Status Reason" })) || "";
       if (!reason.trim()) return setNotice(`Reason is required when marking a care plan ${status}.`);
     }
     setSaving(`cpl-${carePlanId}`);
@@ -1186,7 +1187,7 @@ export default function NursingView() {
   const transitionTask = async (taskId: string, status: string, promptReason = false) => {
     let reason = "";
     if (promptReason) {
-      reason = window.prompt(`Reason for marking task ${status}:`, "") || "";
+      reason = (await hmisPrompt(`Reason for marking task ${status}:`, "", { title: "Nursing Task Reason" })) || "";
       if (!reason.trim()) return setNotice(`Reason is required to mark task ${status}.`);
     }
     setSaving(`task-${taskId}`);

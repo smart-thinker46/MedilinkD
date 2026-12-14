@@ -4,6 +4,7 @@ import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceh
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { decSum, formatMoneyExact } from "../lib/decimalMoney";
 
 const unwrapRows = (value: any) => {
   if (Array.isArray(value)) return value;
@@ -15,11 +16,7 @@ const unwrapRows = (value: any) => {
 const unwrapData = (value: any) => value?.data ?? value ?? {};
 
 const formatKes = (value: number) =>
-  new Intl.NumberFormat("en-KE", {
-    style: "currency",
-    currency: "KES",
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
+  formatMoneyExact(value, { prefix: "KES ", precision: 2 });
 
 const percent = (value: number, total: number) =>
   total > 0 ? Math.max(0, Math.min(100, (value / total) * 100)) : 0;
@@ -237,7 +234,7 @@ export default function AccountingView() {
       openReceivables: Number(totals?.openReceivables || 0),
       bankAccounts: Number(totals?.bankAccounts || bankAccounts.length || 0),
       bankNetFlow: Number(totals?.bankNetFlow || 0),
-      budgetEnvelope: Number(totals?.budgetEnvelope || budgets.reduce((sum, row) => sum + Number(row?.amount || row?.budgetAmount || 0), 0)),
+      budgetEnvelope: Number(totals?.budgetEnvelope || decSum(budgets.map((row) => row?.amount || row?.budgetAmount || 0))),
       trialDebit: Number(trialTotals?.debit || 0),
       trialCredit: Number(trialTotals?.credit || 0),
       revenue: Number(plTotals?.revenue || 0),

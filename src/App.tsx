@@ -36,6 +36,7 @@ import { useLoadingContext } from "./components/loading/LoadingContext";
 import { PatientDrawer } from "./components/patients/PatientDrawer";
 import { PatientRegistrationForm } from "./components/patients/PatientRegistrationForm";
 import { MoveToTrashModal } from "./components/layout/MoveToTrashModal";
+import { hmisConfirm } from "./components/workspace/ConfirmDialogProvider";
 import { OpdDashboardView } from "./views/OpdDashboardView";
 import IcuView from "./views/IcuView";
 import CdssView from "./views/CdssView";
@@ -156,6 +157,9 @@ import {
   fetchTenantUsers,
   API_BASE_URL,
   getAccessToken,
+  hasSession,
+  initializeSecureTokenSession,
+  logoutUser,
   getStoredFacilityCode,
   loginHospitalAdmin,
   loginStaff,
@@ -1695,8 +1699,14 @@ function PatientsView() {
 
   useEffect(() => {
     const handleWorkspaceAction = (event: Event) => {
-      const action = (event as CustomEvent<{ action?: typeof workspaceAction | "queue" }>).detail?.action;
+      const action = (event as CustomEvent<{ action?: typeof workspaceAction | "queue" | "register" }>).detail?.action;
       if (!action) return;
+      if (action === "register") {
+        setSelectedPatient(null);
+        setWorkspaceAction(null);
+        setFormOpen(true);
+        return;
+      }
       if (action === "queue") {
         const patient = checkedInPatientRef.current || patients.find((row) => row.id === checkedInPatientId) || null;
         if (!patient) {
@@ -1707,6 +1717,8 @@ function PatientsView() {
         setQueueDestinationInput("");
         return;
       }
+      setFormOpen(false);
+      setSelectedPatient(null);
       setWorkspaceAction(action);
       setWorkspaceQuery("");
       setWorkspacePrimaryId("");
@@ -1715,9 +1727,23 @@ function PatientsView() {
       setWorkspaceFlags([]);
       setWorkspaceStatus("");
     };
+    const handleSectionSelect = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
+      if (detail?.moduleId !== 1) return;
+      if (detail.itemId === "overview") {
+        setFormOpen(false);
+        setSelectedPatient(null);
+        setWorkspaceAction(null);
+        setQueuePatient(null);
+      }
+    };
 
     window.addEventListener("hmis:patient-workspace-action", handleWorkspaceAction);
-    return () => window.removeEventListener("hmis:patient-workspace-action", handleWorkspaceAction);
+    window.addEventListener("hmis:workspace-section-select", handleSectionSelect);
+    return () => {
+      window.removeEventListener("hmis:patient-workspace-action", handleWorkspaceAction);
+      window.removeEventListener("hmis:workspace-section-select", handleSectionSelect);
+    };
   }, [checkedInPatientId, patients, showActionNotice]);
 
   const handleResetForm = () => {
@@ -2800,6 +2826,7 @@ function PatientsView() {
         </div>
       )}
 
+      <div style={formOpen || selectedPatient ? { display: "none" } : undefined}>
       <div className="pv-table-meta">
         <div className="pv-title pv-table-title">{tableFilterLabel}</div>
         <span className="pv-badge">
@@ -2925,9 +2952,11 @@ function PatientsView() {
           </div>
         </div>
       </div>
+      </div>
 
       {formOpen && (
         <PatientRegistrationForm
+          inline
           isOpen={formOpen}
           onClose={() => {
             setFormOpen(false);
@@ -3051,6 +3080,7 @@ function PatientsView() {
 
       {selectedPatient && (
         <PatientDrawer
+          inline
           patient={selectedPatient}
           canEdit={canEditPatientRecord(selectedPatient)}
           onClose={() => setSelectedPatient(null)}
@@ -4688,9 +4718,10 @@ function SettingsView({
     }
   };
 
-  const handleResetDefaults = () => {
-    const confirmed = window.confirm(
+  const handleResetDefaults = async () => {
+    const confirmed = await hmisConfirm(
       "Reset all app settings to defaults? This will reset theme, mode, colors, font, layout, and logo.",
+      { title: "Reset App Settings", danger: true, confirmLabel: "Reset Defaults" },
     );
     if (!confirmed) return;
     setPrimaryColor("#13d802");
@@ -8653,9 +8684,15 @@ export default function App() {
     }
     // Run bootstrap immediately — no artificial delay.
     const bootstrap = async () => {
-      const hasSession =
-        sessionStorage.getItem(SESSION_STORAGE_KEY) === "active";
-      if (hasSession) {
+      await initializeSecureTokenSession();
+      const restoredVaultSession =
+        sessionStorage.getItem(SESSION_STORAGE_KEY) !== "active" && hasSession()
+          ? await refreshAccessToken()
+          : false;
+      const hasActiveSession =
+        sessionStorage.getItem(SESSION_STORAGE_KEY) === "active" || restoredVaultSession;
+      if (hasActiveSession) {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, "active");
         let storedCode = getStoredFacilityCode();
         if (!storedCode) {
           const raw = localStorage.getItem(ACCOUNT_STORAGE_KEY);
@@ -9019,6 +9056,7 @@ export default function App() {
 
   const handleLogout = () => {
     setLogoutConfirmOpen(false);
+    void logoutUser();
     clearTokens();
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
     setAuthError("");
@@ -9513,11 +9551,12 @@ export default function App() {
   }, [authScreen, autoRefreshMinutes]);
 
   useEffect(() => {
-    // Preserve desktop session smoothly across window reloads
-    const token = getAccessToken();
-    if (token) {
-      sessionStorage.setItem(SESSION_STORAGE_KEY, "active");
-    }
+    // Hydrate secure native token storage and purge legacy web-storage tokens
+    void initializeSecureTokenSession().then(() => {
+      if (getAccessToken() || hasSession()) {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, "active");
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -9959,7 +9998,20 @@ export default function App() {
           allowedModuleIds={allowedModuleSet}
           onOpenModule={handleOpenModule}
         />
-        <DesktopAppShell activeModuleId={activeWorkflowModuleId}>
+        <DesktopAppShell
+          activeModuleId={(() => {
+            if (activeNav === 0) return null;
+            if ((activeNav === 40 || activeNav === 41) && !activeWorkflowModuleId) return null;
+            const resolved =
+              activeWorkflowModuleId ||
+              (activeNav > 0 && activeNav !== 99 && activeNav !== 40 && activeNav !== 41
+                ? activeNav
+                : null);
+            return resolved && (allowedModuleSet.size === 0 || allowedModuleSet.has(resolved))
+              ? resolved
+              : null;
+          })()}
+        >
           {renderMain()}
         </DesktopAppShell>
       </div>

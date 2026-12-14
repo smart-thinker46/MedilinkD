@@ -19,6 +19,7 @@ import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { MODULE_CATALOG } from "../lib/moduleCatalog";
+import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
 
 type TenantUser = {
   id: string;
@@ -358,7 +359,7 @@ export default function UsersPage() {
 
   const deleteUser = async (user: TenantUser) => {
     const name = user.name || user.email;
-    if (!window.confirm(`Delete ${name}? This permanently removes the account and its access assignments.`)) return;
+    if (!(await hmisConfirm(`Delete ${name}? This permanently removes the account and its access assignments.`, { title: "Delete Staff User", danger: true, confirmLabel: "Delete Account" }))) return;
     try {
       await api.delete(`/tenant-users/${encodeURIComponent(user.id)}`);
       setSelectedUser(null);

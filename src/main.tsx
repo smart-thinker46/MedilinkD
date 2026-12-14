@@ -5,7 +5,10 @@ import { LoadingProvider } from "./components/loading/LoadingContext";
 import { LoadingOverlay } from "./components/loading/LoadingOverlay";
 import "./App.css";
 import "./tailwind.css";
+import "./styles/design-tokens.css";
+import "./styles/module-workspace.css";
 import "./components/loading/loading.css";
+import { ConfirmDialogProvider } from "./components/workspace/ConfirmDialogProvider";
 
 if (import.meta.env.PROD) {
   const blockedCombo = (event: KeyboardEvent) => {
@@ -39,7 +42,9 @@ const rootEl = document.getElementById("root") as HTMLElement;
 ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
     <LoadingProvider>
-      <App />
+      <ConfirmDialogProvider>
+        <App />
+      </ConfirmDialogProvider>
       <LoadingOverlay />
     </LoadingProvider>
   </React.StrictMode>

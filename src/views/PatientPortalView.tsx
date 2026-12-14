@@ -3,6 +3,7 @@ import { ArrowLeft, Calendar, FileText, UserCheck } from "lucide-react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
 export default function PatientPortalView() {
   const [activeSubTab, setActiveSubTab] = useState<"accounts" | "appointments">("accounts");
@@ -87,12 +88,12 @@ export default function PatientPortalView() {
     setGranting(true);
     try {
       await api.post("/patient-portal/account", accountForm);
-      alert("Portal access granted successfully!");
+      await hmisAlert("Portal access granted successfully!", { title: "Patient Portal" });
       setAddModal(false);
       setAccountForm({ patientId: "", email: "", password: "", status: "ACTIVE" });
       loadData();
     } catch (err: any) {
-      alert(`Failed to grant access: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Failed to grant access: ${err.response?.data?.message || err.message}`, { title: "Portal Access Error" });
     } finally {
       setGranting(false);
     }
@@ -106,12 +107,12 @@ export default function PatientPortalView() {
         ...requestForm,
         recordTypes: requestForm.recordTypes.split(",").map((item) => item.trim()).filter(Boolean),
       });
-      alert("Medical-record request submitted for review.");
+      await hmisAlert("Medical-record request submitted for review.", { title: "Medical Record Request" });
       setRequestModal(false);
       setRequestForm({ patientId: "", recordTypes: "LABORATORY,DISCHARGE_SUMMARY", dateRange: "", purpose: "Patient portal record request" });
       await loadData();
     } catch (err: any) {
-      alert(`Record request failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Record request failed: ${err.response?.data?.message || err.message}`, { title: "Record Request Error" });
     } finally {
       setRequesting(false);
     }
@@ -125,12 +126,12 @@ export default function PatientPortalView() {
         ...apptForm,
         dateTime: new Date(apptForm.dateTime).toISOString()
       });
-      alert("Portal appointment booked successfully!");
+      await hmisAlert("Portal appointment booked successfully!", { title: "Appointment Booked" });
       setApptModal(false);
       setApptForm({ patientId: "", doctorId: "", dateTime: "", appointmentType: "PORTAL", chiefComplaint: "" });
       loadData();
     } catch (err: any) {
-      alert(`Booking Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Booking Failed: ${err.response?.data?.message || err.message}`, { title: "Booking Error" });
     } finally {
       setBooking(false);
     }

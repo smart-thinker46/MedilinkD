@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { hmisAlert, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 const money = (value: unknown) =>
   `KES ${Number(value || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
@@ -308,7 +309,10 @@ export default function RevenueView() {
               try {
                 const res = await api.get("/revenue-cycle/collection-effectiveness");
                 const d = res.data;
-                window.alert(`Collection Effectiveness Index (CEI): ${d.collectionEffectivenessIndex}%\nRating: ${d.rating}\nGross Collection Rate: ${d.grossCollectionRate}%\nInsurance Collection Rate: ${d.insuranceCollectionRate}%\nTotal Billed: KES ${d.totalBilled.toLocaleString()}\nTotal Collected: KES ${d.totalCollected.toLocaleString()}\nTotal Receivables: KES ${d.totalReceivables.toLocaleString()}`);
+                await hmisAlert(
+                  `Collection Effectiveness Index (CEI): ${d.collectionEffectivenessIndex}%\nRating: ${d.rating}\nGross Collection Rate: ${d.grossCollectionRate}%\nInsurance Collection Rate: ${d.insuranceCollectionRate}%\nTotal Billed: KES ${d.totalBilled.toLocaleString()}\nTotal Collected: KES ${d.totalCollected.toLocaleString()}\nTotal Receivables: KES ${d.totalReceivables.toLocaleString()}`,
+                  { title: "Collection Effectiveness Index (CEI)" },
+                );
               } catch (err: any) {
                 showNotice("Failed to calculate CEI ratio", "error");
               }
@@ -320,12 +324,12 @@ export default function RevenueView() {
             className="rcm-btn ghost"
             type="button"
             onClick={async () => {
-              const patientId = window.prompt("Patient ID:");
+              const patientId = await hmisPrompt("Patient ID:", "", { title: "Create Payment Plan" });
               if (!patientId?.trim()) return;
-              const amtStr = window.prompt("Total Payment Plan Amount (KES):");
+              const amtStr = await hmisPrompt("Total Payment Plan Amount (KES):", "", { title: "Payment Plan Amount" });
               const totalAmount = Number(amtStr);
               if (!totalAmount || totalAmount <= 0) return;
-              const installmentsStr = window.prompt("Number of Installments (e.g. 3, 6):", "3");
+              const installmentsStr = await hmisPrompt("Number of Installments (e.g. 3, 6):", "3", { title: "Installment Schedule" });
               const installmentsCount = Number(installmentsStr) || 3;
               try {
                 await api.post("/revenue-cycle/payment-plans", { patientId: patientId.trim(), totalAmount, installmentsCount });
@@ -341,12 +345,12 @@ export default function RevenueView() {
             className="rcm-btn ghost"
             type="button"
             onClick={async () => {
-              const patientId = window.prompt("Patient ID:");
+              const patientId = await hmisPrompt("Patient ID:", "", { title: "Promise to Pay" });
               if (!patientId?.trim()) return;
-              const amtStr = window.prompt("Promised Amount (KES):");
+              const amtStr = await hmisPrompt("Promised Amount (KES):", "", { title: "Promised Amount" });
               const promisedAmount = Number(amtStr);
               if (!promisedAmount || promisedAmount <= 0) return;
-              const dateStr = window.prompt("Promised Date (YYYY-MM-DD):", new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+              const dateStr = await hmisPrompt("Promised Date (YYYY-MM-DD):", new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), { title: "Promised Date" });
               if (!dateStr?.trim()) return;
               try {
                 await api.post("/revenue-cycle/promises-to-pay", { patientId: patientId.trim(), promisedAmount, promisedDate: dateStr.trim() });
@@ -626,7 +630,7 @@ export default function RevenueView() {
                 onClick={async () => {
                   setSelected(row);
                   if (!row.paymentReceived) {
-                    const ref = window.prompt("Enter verified Bank / EFT reference to record actual cash receipt via Billing:", `EFT-${Date.now()}`);
+                    const ref = await hmisPrompt("Enter verified Bank / EFT reference to record actual cash receipt via Billing:", `EFT-${Date.now()}`, { title: "Settle Remittance" });
                     if (ref?.trim()) {
                       try {
                         await api.post(`/revenue-cycle/remittances/${row.id}/settle`, { bankReference: ref.trim(), method: "BANK_TRANSFER" });

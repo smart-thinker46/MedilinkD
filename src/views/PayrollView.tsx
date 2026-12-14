@@ -6,6 +6,8 @@ import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceh
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { decSum, formatMoneyExact } from "../lib/decimalMoney";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -67,7 +69,7 @@ export default function PayrollView() {
       await api.post(`/hr/payroll/${payrollId}/payment`, { status });
       await loadData();
     } catch (err: any) {
-      alert(`Payment update failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Payment update failed: ${err.response?.data?.message || err.message}`, "Payment Failed");
     }
   };
 
@@ -89,12 +91,12 @@ export default function PayrollView() {
         nhif: Number(formData.nhif),
         tax: Number(formData.tax)
       });
-      alert("Payroll generated successfully!");
+      await hmisAlert("Payroll generated successfully!", "Payroll Generated");
       setGenerateModal(false);
       setFormData({ ...formData, staffId: "", basicSalary: "" });
       loadData();
     } catch (err: any) {
-      alert(`Generation Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Generation Failed: ${err.response?.data?.message || err.message}`, "Payroll Failed");
     } finally {
       setGenerating(false);
     }
@@ -126,7 +128,7 @@ export default function PayrollView() {
     });
   });
 
-  const totalPayrollCost = payrolls.reduce((sum, p) => sum + Number(p.netPay || 0), 0);
+  const totalPayrollCost = decSum(payrolls.map((p) => p.netPay || 0));
 
   return (
     <>
@@ -137,7 +139,7 @@ export default function PayrollView() {
         captureActions={false}
         icon={<ModuleIcon name="payments" />}
         stats={[
-          { label: "Total Disbursed", value: `Ksh ${totalPayrollCost.toLocaleString()}`, color: "#16a34a" },
+          { label: "Total Disbursed", value: formatMoneyExact(totalPayrollCost, { prefix: "Ksh ", precision: 2 }), color: "#16a34a" },
           { label: "Payslips Generated", value: payrolls.length, color: "#7c3aed" },
         ]}
         columns={[

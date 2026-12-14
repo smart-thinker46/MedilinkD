@@ -493,6 +493,21 @@ export default function PharmacyView() {
               modal === "reconcile" ? saveReconcile :
               modal === "antibiogram" ? saveAntibiogram : saveWorkflowEvent;
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onSection = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
+      if (detail?.moduleId !== 10) return;
+      if (detail.itemId === "overview") {
+        setModal(null);
+        setWorkflow(null);
+        setShowOrdersWorklist(false);
+      }
+    };
+    window.addEventListener("hmis:workspace-section-select", onSection);
+    return () => window.removeEventListener("hmis:workspace-section-select", onSection);
+  }, []);
+
   return (
     <div className="nursing-view pharmacy-view">
       <div className="pv-header">
@@ -501,10 +516,10 @@ export default function PharmacyView() {
           <p className="pv-subtitle">Prescription verification, formulary governance, controlled register, returns, stock alerts, and antimicrobial stewardship.</p>
         </div>
         <div className="nursing-header-actions">
-          <button type="button" className="pharm-btn pharm-btn-neutral" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="pharm-btn pharm-btn-primary" style={{ background: '#059669', borderColor: '#059669' }} onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
-          <button type="button" className="pharm-btn pharm-btn-primary" onClick={() => openModal("prescription")}><Pill size={15} /> New Prescription</button>
-          <button type="button" className="pharm-btn pharm-btn-info" onClick={() => openModal("formulary")}><BookOpenCheck size={15} /> Formulary</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setModal(null); setWorkflow(null); setShowOrdersWorklist(true); }}><Layers size={15} /> Orders Worklist</button>
+          <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("prescription"); }}><Pill size={15} /> New Prescription</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("formulary"); }}><BookOpenCheck size={15} /> Formulary</button>
         </div>
       </div>
 
@@ -517,18 +532,24 @@ export default function PharmacyView() {
       ) : null}
 
       {workflow ? (
-        <div className="module-form-overlay" onClick={() => setWorkflow(null)}>
-          <section className="module-form-panel modal-panel pharmacy-workflow-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><Pill size={20} /></div><div><div className="module-form-kicker">Pharmacy workflow</div><h2 className="module-form-title">{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2></div></div><WorkflowRail action="Pharmacy workflow" tone="green" /><button type="button" className="modal-close-btn" onClick={() => setWorkflow(null)}>×</button></div>
-            <div className="module-form-body">
-              {workflow === "waiting" ? <label className="workflow-waiting-date">Check-in date<input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label> : null}
-              {workflow === "monitor" ? <div className="lab-workflow-list">{prescriptions.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.medication} · {statusLabel(row)}</span></button>)}{!prescriptions.length ? <p className="pv-empty">No pharmacy patients are currently active.</p> : null}</div> : null}
-              {workflow === "waiting" ? <div className="lab-workflow-list">{queueTokens.filter((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))).map((row) => <div className="lab-workflow-list-item" key={`queue-${row.tokenId || row.tokenNumber}`}><button type="button" onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{row.patientName || row.patientCode || "Queued patient"}</strong><span>{row.tokenNumber || "Queue token"} · Queued from {row.source || "another module"}</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : statusLabel(row) === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}{!queueTokens.some((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for Pharmacy.</p> : null}</div> : null}
-              {workflow === "queue" ? <div className="lab-workflow-list"><p className="workflow-helper-text">Queue mechanics remain owned by Queue Management. Select a registered patient to send them to the Pharmacy queue.</p>{patients.slice(0, 100).map((patient) => <div className="lab-workflow-list-item" key={patient.id}><button type="button" onClick={() => { setPrescriptionForm({ ...prescriptionDefaults, patientId: patient.id }); setWorkflow(null); setModal("prescription"); }}><strong>{[patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") || "Patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id} · Prescription</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "queue"} onClick={() => void queuePatient(patient)}>{saving === "queue" ? "Queueing..." : "Queue"}</button></div>)}{!patients.length ? <p className="pv-empty">No registered patients are available.</p> : null}</div> : null}
+        <section className="ml-inline-panel" aria-label="Pharmacy workflow">
+          <div className="ml-inline-panel-head">
+            <div>
+              <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Pharmacy workflow</div>
+              <h2>{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2>
             </div>
-          </section>
-        </div>
+            <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setWorkflow(null)}>← Back to Worklist</button>
+          </div>
+          <div className="ml-inline-panel-body">
+            {workflow === "waiting" ? <label className="workflow-waiting-date">Check-in date<input type="date" className="module-form-input" style={{ width: "auto", marginLeft: 8 }} value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label> : null}
+            {workflow === "monitor" ? <div className="lab-workflow-list">{prescriptions.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.medication} · {statusLabel(row)}</span></button>)}{!prescriptions.length ? <p className="pv-empty">No pharmacy patients are currently active.</p> : null}</div> : null}
+            {workflow === "waiting" ? <div className="lab-workflow-list">{queueTokens.filter((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))).map((row) => <div className="lab-workflow-list-item" key={`queue-${row.tokenId || row.tokenNumber}`}><button type="button" onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{row.patientName || row.patientCode || "Queued patient"}</strong><span>{row.tokenNumber || "Queue token"} · Queued from {row.source || "another module"}</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : statusLabel(row) === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}{!queueTokens.some((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for Pharmacy.</p> : null}</div> : null}
+            {workflow === "queue" ? <div className="lab-workflow-list"><p className="workflow-helper-text">Queue mechanics remain owned by Queue Management. Select a registered patient to send them to the Pharmacy queue.</p>{patients.slice(0, 100).map((patient) => <div className="lab-workflow-list-item" key={patient.id}><button type="button" onClick={() => { setPrescriptionForm({ ...prescriptionDefaults, patientId: patient.id }); setWorkflow(null); setModal("prescription"); }}><strong>{[patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") || "Patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id} · Prescription</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "queue"} onClick={() => void queuePatient(patient)}>{saving === "queue" ? "Queueing..." : "Queue"}</button></div>)}{!patients.length ? <p className="pv-empty">No registered patients are available.</p> : null}</div> : null}
+          </div>
+        </section>
       ) : null}
+
+      <div style={modal || workflow || showOrdersWorklist ? { display: "none" } : undefined}>
 
       <div className="pv-stats nursing-stats-grid">
         {stats.map((stat) => (
@@ -637,15 +658,19 @@ export default function PharmacyView() {
           {!catalog.length ? <p className="pv-empty">No formulary items configured.</p> : null}
         </section>
       </div>
+      </div>
 
       {modal ? (
-        <div className="module-form-overlay" onClick={() => setModal(null)}>
-          <form className={`module-form-panel modal-panel pharmacy-modal is-${modal}`} onSubmit={formSubmit} onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading"><div className="module-form-icon"><Pill size={20} /></div><div><div className="module-form-kicker">Pharmacy</div><h2 className="module-form-title">{modalTitle(modal)}</h2></div></div>
-              <WorkflowRail action={modalTitle(modal)} tone="green" /><button type="button" className="modal-close-btn" onClick={() => setModal(null)}>×</button>
+        <section className="ml-inline-panel" aria-label={modalTitle(modal)}>
+          <form onSubmit={formSubmit}>
+            <div className="ml-inline-panel-head">
+              <div>
+                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Pharmacy</div>
+                <h2>{modalTitle(modal)}</h2>
+              </div>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal(null)}>← Back to Desk</button>
             </div>
-            <div className="module-form-body">
+            <div className="ml-inline-panel-body">
               <div className="module-form-grid">
                 {modal === "prescription" ? <PrescriptionFields form={prescriptionForm} setForm={setPrescriptionForm} patients={patients} staff={staff} /> : null}
                 {modal === "dispense" ? <DispenseFields form={dispenseForm} setForm={setDispenseForm} batches={selectedBatches} staff={staff} controlled={Boolean(selected?.controlledStatus || safety?.controlledStatus)} safety={safety} /> : null}
@@ -655,14 +680,15 @@ export default function PharmacyView() {
                 {modal === "antibiogram" ? <AntibiogramFields form={antibiogramForm} setForm={setAntibiogramForm} rules={antibiogram} /> : null}
                 {modal === "workflow" ? <WorkflowFields form={workflowForm} setForm={setWorkflowForm} /> : null}
               </div>
-              <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button></div>
             </div>
+            <div className="ml-inline-panel-foot"><button type="button" className="ml-btn ml-btn-secondary" onClick={() => setModal(null)}>Cancel</button><button type="submit" className="ml-btn ml-btn-primary" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button></div>
           </form>
-        </div>
+        </section>
       ) : null}
 
       {showOrdersWorklist && (
         <OrderInbox
+          inline
           destinationModule="PHARMACY"
           onClose={() => {
             setShowOrdersWorklist(false);

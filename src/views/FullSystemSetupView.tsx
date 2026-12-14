@@ -1,6 +1,7 @@
 // Ported from Medilink-Frontend/src/app/full-system-setup/page.tsx for desktop parity.
 import { type CSSProperties, type FormEvent, useEffect, useMemo, useState } from "react";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 import { useLoadingContext } from "../components/loading/LoadingContext";
 import {
   BadgeCheck,
@@ -1627,7 +1628,7 @@ function FacilityIdentitySlides({ slide, setSlide, values, setValues }: any) {
   const upload = (key: string, file?: File) => {
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) {
-      window.alert("This image is too large. Please choose a logo or seal smaller than 8 MB.");
+      void hmisAlert("This image is too large. Please choose a logo or seal smaller than 8 MB.", "Image Too Large");
       return;
     }
     if (file.type === "image/svg+xml") {
@@ -1650,7 +1651,7 @@ function FacilityIdentitySlides({ slide, setSlide, values, setValues }: any) {
       update(key, canvas.toDataURL("image/jpeg", 0.82));
       URL.revokeObjectURL(objectUrl);
     };
-    image.onerror = () => { URL.revokeObjectURL(objectUrl); window.alert("The selected image could not be read. Choose a valid PNG or JPG file."); };
+    image.onerror = () => { URL.revokeObjectURL(objectUrl); void hmisAlert("The selected image could not be read. Choose a valid PNG or JPG file.", "Invalid Image"); };
     image.src = objectUrl;
   };
   return <div className="fss-structure-slides fss-identity-slides">

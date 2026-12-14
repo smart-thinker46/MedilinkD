@@ -20,6 +20,7 @@ import { api } from "../lib/api";
 import { refreshAccessToken } from "../lib/apiClient";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { useAppStore } from "../store/appStore";
+import { decMul, decSub, decSum, formatMoneyExact } from "../lib/decimalMoney";
 
 const unwrapRows = (value: any) => {
   let current = value;
@@ -47,7 +48,7 @@ const unwrapObject = (value: any) => {
   return current && typeof current === "object" && !Array.isArray(current) ? current : {};
 };
 
-const money = (value: any) => `KES ${Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const money = (value: any) => formatMoneyExact(value, { prefix: "KES ", precision: 2 });
 const itemName = (row: any) => row?.name || row?.brandName || row?.genericName || "Medicine";
 const itemPrice = (row: any, catalog: any[]) => {
   const match = catalog.find((entry) =>
@@ -218,10 +219,10 @@ export default function PharmacyPosView() {
     }).slice(0, 100);
   }, [transactionSearch, transactions]);
 
-  const cartTotal = useMemo(() => cart.reduce((sum, row) => sum + Number(row.quantity || 0) * Number(row.unitPrice || 0), 0), [cart]);
+  const cartTotal = useMemo(() => decSum(cart.map((row) => decMul(row.quantity || 0, row.unitPrice || 0, 2))), [cart]);
   const discountAmount = Math.min(cartTotal, Math.max(0, Number(saleForm.discountAmount || 0)));
-  const payableTotal = Math.max(0, cartTotal - discountAmount);
-  const cashChange = Math.max(0, Number(saleForm.cashReceived || payableTotal) - payableTotal);
+  const payableTotal = Math.max(0, decSub(cartTotal, discountAmount));
+  const cashChange = Math.max(0, decSub(saleForm.cashReceived ?? payableTotal, payableTotal));
   const methodTotals = reconciliation?.totalsByPaymentMethod || {};
   const hospitalName = facility?.name || "MediLink General Hospital";
   const hospitalAddress = "P.O. Box 1000, Nairobi, Kenya";
@@ -400,7 +401,7 @@ export default function PharmacyPosView() {
       ) : null}
 
       <div className="pv-stats nursing-stats-grid">
-        <article className="pv-stat-card" style={{ borderLeftColor: "#16a34a" }}><p className="pv-stat-label">Sales Today</p><p className="pv-stat-value">{money(Object.values(methodTotals).reduce((sum: number, value: any) => sum + Number(value || 0), 0))}</p></article>
+        <article className="pv-stat-card" style={{ borderLeftColor: "#16a34a" }}><p className="pv-stat-label">Sales Today</p><p className="pv-stat-value">{money(decSum(Object.values(methodTotals)))}</p></article>
         <article className="pv-stat-card" style={{ borderLeftColor: "#d97706" }}><p className="pv-stat-label">Expected Cash</p><p className="pv-stat-value">{money(reconciliation?.expectedCash || 0)}</p></article>
         <article className="pv-stat-card" style={{ borderLeftColor: "#2563eb" }}><p className="pv-stat-label">MPESA Sales</p><p className="pv-stat-value">{money(methodTotals.MPESA || 0)}</p></article>
         <article className="pv-stat-card" style={{ borderLeftColor: "#7c3aed" }}><p className="pv-stat-label">Salary Deduction</p><p className="pv-stat-value">{money(methodTotals.SALARY_DEDUCTION || 0)}</p></article>

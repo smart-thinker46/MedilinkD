@@ -16,8 +16,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { decMul, decSum, formatMoneyExact } from "../lib/decimalMoney";
 
-const money = (value: unknown) => `KES ${Number(value || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
+const money = (value: unknown) => formatMoneyExact(value, { prefix: "KES ", precision: 2 });
 const today = new Date().toISOString().slice(0, 10);
 
 const emptyItem = {
@@ -182,7 +183,7 @@ export default function InventoryView() {
   }, [items, search, categoryFilter, storeFilter]);
 
   const sum = dashboard?.summary || {};
-  const totalValue = sum.totalStockValue ?? items.reduce((s, i) => s + Number((i.currentStock ?? i.quantity) || 0) * Number(i.unitCost || 0), 0);
+  const totalValue = sum.totalStockValue ?? decSum(items.map((i) => decMul((i.currentStock ?? i.quantity) || 0, i.unitCost || 0, 4)));
   const storeNames = Array.from(new Set([...stores.map((s) => s.storeName || s.name), ...items.map((i) => i.storeLocation || i.location || "Main Medical Store")].filter(Boolean)));
   const categories = Array.from(new Set(["CONSUMABLES", "PHARMACEUTICALS", "LAB_REAGENTS", "SURGICAL_SUPPLIES", "PPE", "BLOOD_BANK_SUPPLIES", "SANITATION", "OFFICE_SUPPLIES", ...items.map((i) => i.category).filter(Boolean)]));
 
@@ -238,7 +239,7 @@ export default function InventoryView() {
         avail,
         i.unitOfMeasure || i.unitType || "UNIT",
         Number(i.unitCost || 0),
-        Number((phys * Number(i.unitCost || 0)).toFixed(2)),
+        decMul(phys, i.unitCost || 0, 2),
       ].join(",");
     });
     if (typeof document === "undefined") return;

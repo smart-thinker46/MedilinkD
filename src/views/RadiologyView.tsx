@@ -477,25 +477,31 @@ export default function RadiologyView() {
       ) : null}
 
       {workflow ? (
-        <div className="module-form-overlay" onClick={() => setWorkflow(null)}>
-          <section className="module-form-panel modal-panel radiology-workflow-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><MonitorUp size={20} /></div><div><div className="module-form-kicker">Radiology workflow</div><h2 className="module-form-title">{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2></div></div><WorkflowRail action="Radiology workflow" tone="violet" /><button type="button" className="modal-close-btn" onClick={() => setWorkflow(null)}>×</button></div>
-            <div className="module-form-body">
-              {workflow === "waiting" ? <div className="radiology-waiting-toolbar"><div><span className="radiology-waiting-kicker">RADIOLOGY QUEUE</span><strong>Patients waiting for imaging</strong><small>Review the source module, then check in the patient for today or a previous date.</small></div><label className="workflow-waiting-date">Check-in date<input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label></div> : null}
-              {workflow === "monitor" ? <div className="lab-workflow-list">{visible.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.procedureName || row.imagingType} · {statusLabel(row)}</span></button>)}{!visible.length ? <p className="pv-empty">No Radiology patients are currently active.</p> : null}</div> : null}
-              {workflow === "waiting" ? <div className="radiology-waiting-list">
-                {queueTokens.filter((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))).slice(0, 100).map((row) => <div className="radiology-waiting-row" key={`queue-${row.tokenId || row.tokenNumber}`}><button type="button" className="radiology-waiting-patient" onClick={() => { setSelected({ ...row, id: `queue-${row.tokenId || row.tokenNumber}`, isQueueToken: true, procedureName: "Radiology queue intake", imagingType: "RADIOLOGY" }); }}><span className="radiology-waiting-avatar"><MonitorUp size={17} /></span><span className="radiology-waiting-copy"><strong>{row.patientName || row.patientCode || "Queued patient"}</strong><small>{row.patientCode || row.mrn || "No MRN"} · From {row.source || "another module"}</small></span><span className={`radiology-waiting-status is-${statusLabel(row).toLowerCase()}`}>{statusLabel(row).replace(/_/g, " ")}</span></button><div className="radiology-waiting-actions"><span className="radiology-token">{row.tokenNumber || "—"}</span><button type="button" className="radiology-checkin-btn" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating…" : statusLabel(row) === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div></div>)}
-                {!queueTokens.some((row) => ["WAITING", "CALLED", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for Radiology.</p> : null}
-              </div> : null}
-              {workflow === "queue" ? <div className="lab-workflow-list">
-                <p className="workflow-helper-text">Select a registered patient to begin a Radiology order. Queue mechanics remain owned by Queue Management; this shortcut creates the originating imaging request from the current module.</p>
-                {patients.slice(0, 100).map((patient) => <div className="lab-workflow-list-item" key={patient.id}><button type="button" onClick={() => { setSelected({ patientId: patient.id, patientName: [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" "), patientCode: patient.patientCode || patient.mrn }); setRequestForm({ ...requestDefaults, patientId: patient.id }); setWorkflow(null); setModal("request"); }}><strong>{[patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") || "Patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id} · Open request</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "queue"} onClick={() => void queuePatient(patient)}>{saving === "queue" ? "Queueing..." : "Queue"}</button></div>)}
-                {!patients.length ? <p className="pv-empty">No registered patients are available.</p> : null}
-              </div> : null}
+        <section className="ml-inline-panel" aria-label="Radiology workflow">
+          <div className="ml-inline-panel-head">
+            <div>
+              <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Radiology workflow</div>
+              <h2>{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2>
             </div>
-          </section>
-        </div>
+            <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setWorkflow(null)}>← Back to Worklist</button>
+          </div>
+          <div className="ml-inline-panel-body">
+            {workflow === "waiting" ? <div className="radiology-waiting-toolbar"><div><span className="radiology-waiting-kicker">RADIOLOGY QUEUE</span><strong>Patients waiting for imaging</strong><small>Review the source module, then check in the patient for today or a previous date.</small></div><label className="workflow-waiting-date">Check-in date<input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label></div> : null}
+            {workflow === "monitor" ? <div className="lab-workflow-list">{visible.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.procedureName || row.imagingType} · {statusLabel(row)}</span></button>)}{!visible.length ? <p className="pv-empty">No Radiology patients are currently active.</p> : null}</div> : null}
+            {workflow === "waiting" ? <div className="radiology-waiting-list">
+              {queueTokens.filter((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))).slice(0, 100).map((row) => <div className="radiology-waiting-row" key={`queue-${row.tokenId || row.tokenNumber}`}><button type="button" className="radiology-waiting-patient" onClick={() => { setSelected({ ...row, id: `queue-${row.tokenId || row.tokenNumber}`, isQueueToken: true, procedureName: "Radiology queue intake", imagingType: "RADIOLOGY" }); }}><span className="radiology-waiting-avatar"><MonitorUp size={17} /></span><span className="radiology-waiting-copy"><strong>{row.patientName || row.patientCode || "Queued patient"}</strong><small>{row.patientCode || row.mrn || "No MRN"} · From {row.source || "another module"}</small></span><span className={`radiology-waiting-status is-${statusLabel(row).toLowerCase()}`}>{statusLabel(row).replace(/_/g, " ")}</span></button><div className="radiology-waiting-actions"><span className="radiology-token">{row.tokenNumber || "—"}</span><button type="button" className="radiology-checkin-btn" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating…" : statusLabel(row) === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div></div>)}
+              {!queueTokens.some((row) => ["WAITING", "CALLED", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for Radiology.</p> : null}
+            </div> : null}
+            {workflow === "queue" ? <div className="lab-workflow-list">
+              <p className="workflow-helper-text">Select a registered patient to begin a Radiology order. Queue mechanics remain owned by Queue Management; this shortcut creates the originating imaging request from the current module.</p>
+              {patients.slice(0, 100).map((patient) => <div className="lab-workflow-list-item" key={patient.id}><button type="button" onClick={() => { setSelected({ patientId: patient.id, patientName: [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" "), patientCode: patient.patientCode || patient.mrn }); setRequestForm({ ...requestDefaults, patientId: patient.id }); setWorkflow(null); setModal("request"); }}><strong>{[patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") || "Patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id} · Open request</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "queue"} onClick={() => void queuePatient(patient)}>{saving === "queue" ? "Queueing..." : "Queue"}</button></div>)}
+              {!patients.length ? <p className="pv-empty">No registered patients are available.</p> : null}
+            </div> : null}
+          </div>
+        </section>
       ) : null}
+
+      <div style={modal || workflow || showOrdersWorklist ? { display: "none" } : undefined}>
 
       <div className="pv-stats nursing-stats-grid">
         {stats.map((stat) => (
@@ -597,15 +603,19 @@ export default function RadiologyView() {
           {!(dashboard?.criticalAlerts || []).length ? <p className="pv-empty">No unacknowledged critical radiology alerts.</p> : null}
         </section>
       </div>
+      </div>
 
       {modal ? (
-        <div className="module-form-overlay" onClick={() => setModal(null)}>
-          <form className={`module-form-panel modal-panel radiology-modal is-${modal}`} onSubmit={modal === "request" ? saveRequest : modal === "schedule" ? saveSchedule : modal === "study" ? createStudy : modal === "report" ? saveReport : saveDose} onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading"><div className="module-form-icon"><MonitorUp size={20} /></div><div><div className="module-form-kicker">Radiology</div><h2 className="module-form-title">{modal === "request" ? "New Imaging Request" : modal === "schedule" ? "Schedule Study" : modal === "study" ? "PACS Study" : modal === "dose" ? "Radiation Dose" : "Structured Report"}</h2></div></div>
-              <WorkflowRail action={modal} tone="violet" /><button type="button" className="modal-close-btn" onClick={() => setModal(null)}>×</button>
+        <section className="ml-inline-panel" aria-label="Radiology Form">
+          <form onSubmit={modal === "request" ? saveRequest : modal === "schedule" ? saveSchedule : modal === "study" ? createStudy : modal === "report" ? saveReport : saveDose}>
+            <div className="ml-inline-panel-head">
+              <div>
+                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Radiology</div>
+                <h2>{modal === "request" ? "New Imaging Request" : modal === "schedule" ? "Schedule Study" : modal === "study" ? "PACS Study" : modal === "dose" ? "Radiation Dose" : "Structured Report"}</h2>
+              </div>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal(null)}>← Back to Worklist</button>
             </div>
-            <div className="module-form-body">
+            <div className="ml-inline-panel-body">
               <div className="module-form-grid">
                 {modal === "request" ? <>
                   <Field label="Patient" wide>
@@ -673,14 +683,15 @@ export default function RadiologyView() {
                   <Field label="Notes" wide><textarea className="module-form-input" value={doseForm.notes} onChange={(e) => setDoseForm({ ...doseForm, notes: e.target.value })} /></Field>
                 </> : null}
               </div>
-              <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button></div>
             </div>
+            <div className="ml-inline-panel-foot"><button type="button" className="ml-btn ml-btn-secondary" onClick={() => setModal(null)}>Cancel</button><button type="submit" className="ml-btn ml-btn-primary" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button></div>
           </form>
-        </div>
+        </section>
       ) : null}
 
       {showOrdersWorklist && (
         <OrderInbox
+          inline
           destinationModule="RADIOLOGY"
           onClose={() => {
             setShowOrdersWorklist(false);

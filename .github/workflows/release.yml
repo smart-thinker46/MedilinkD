@@ -2,6 +2,12 @@ name: Release Desktop
 
 on:
   workflow_dispatch:
+    inputs:
+      allow_bridge_key:
+        description: "Set true ONLY for a single staged bridge release transitioning away from legacy updater key 61517F9404BBA71E"
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -93,6 +99,38 @@ jobs:
         env:
           npm_config_cache: ${{ github.workspace }}/.npm-cache
         run: npm install --no-audit --no-fund
+
+      - name: Security & signing gate
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          MATRIX_PLATFORM: ${{ matrix.platform }}
+          PROJECT_PATH: ${{ steps.desktop.outputs.projectPath }}
+        run: |
+          set -euo pipefail
+          # 1. Fail if any private key / certificate artifacts are tracked in Git
+          if git ls-files | grep -E '\.(pem|key|pfx|p12|sig)$'; then
+            echo "ERROR: Signing key/certificate artifacts must never be tracked in Git." >&2
+            exit 1
+          fi
+          # 2. Require non-empty updater signing credentials
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
+            echo "ERROR: TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD are required." >&2
+            exit 1
+          fi
+          # 3. On Windows builds, require non-empty Authenticode credentials
+          if [ "$MATRIX_PLATFORM" = "windows-latest" ]; then
+            if [ -z "${WINDOWS_CERTIFICATE_BASE64:-}" ] || [ -z "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]; then
+              echo "ERROR: WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD are required on Windows." >&2
+              exit 1
+            fi
+          fi
+          # 4. Require non-null CSP and cryptographic signing verification (pubkey match + non-compromised certs)
+          ALLOW_BRIDGE_UPDATER_KEY="${{ inputs.allow_bridge_key || 'false' }}" \
+            node "$PROJECT_PATH/scripts/verify-release-signing.mjs" --require-secrets
 
       - name: Prepare Tauri signing key env
         shell: bash

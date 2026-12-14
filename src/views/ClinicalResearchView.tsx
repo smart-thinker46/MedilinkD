@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardCheck, FileCheck2, FileText, FlaskConical, Plus, RefreshCw, Search, ShieldCheck, TimerReset, UserPlus, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 const unwrapRows = (value: any) => {
   const data = value?.data ?? value;
@@ -249,9 +250,9 @@ export default function ClinicalResearchView() {
     setModal("visit");
   };
 
-  const lockStudy = () => {
+  const lockStudy = async () => {
     if (!requireProtocol()) return;
-    const reason = window.prompt("Reason for locking this study dataset:", "Database lock completed") || "Database lock completed";
+    const reason = (await hmisPrompt("Reason for locking this study dataset:", "Database lock completed", { title: "Lock Study Dataset" })) || "Database lock completed";
     setSaving("lock");
     api.post(`/clinical-research/protocols/${selectedProtocol.id}/data-lock`, { locked: true, reason })
       .then(() => setToast("Study data locked. Further CRF edits require an approved unlock."))

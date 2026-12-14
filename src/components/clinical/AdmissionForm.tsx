@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BedDouble, Send } from "lucide-react";
 import { api } from "../../lib/api";
+import { hmisAlert } from "../workspace/ConfirmDialogProvider";
 
 interface AdmissionFormProps {
   visitId: string;
@@ -20,7 +21,10 @@ export function AdmissionForm({ visitId, patientId, onSuccess }: AdmissionFormPr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!initialDiagnosis || !admissionReason) return alert("Please fill out all required clinical fields.");
+    if (!initialDiagnosis || !admissionReason) {
+      await hmisAlert("Please fill out all required clinical fields.", "Required Fields");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -33,11 +37,11 @@ export function AdmissionForm({ visitId, patientId, onSuccess }: AdmissionFormPr
         expectedLengthOfStayDays: Number(expectedLengthOfStayDays) || 1,
         notes
       });
-      alert("Patient successfully admitted and routed to IPD Ward queue!");
+      await hmisAlert("Patient successfully admitted and routed to IPD Ward queue!", "Admission Saved");
       if (onSuccess) onSuccess();
     } catch (err: any) {
       console.error("Failed to admit patient", err);
-      alert(`Admission Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Admission Failed: ${err.response?.data?.message || err.message}`, "Admission Failed");
     } finally {
       setLoading(false);
     }

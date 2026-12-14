@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { Pill, Calculator, AlertTriangle, Send } from "lucide-react";
 import { api } from "../../lib/api";
+import { hmisAlert } from "../workspace/ConfirmDialogProvider";
 
 interface PrescriptionFormProps {
   visitId: string;
@@ -89,7 +90,10 @@ export function PrescriptionForm({ visitId, patientId, activeMedications = [], a
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!drugName) return alert("Please enter a drug name.");
+    if (!drugName) {
+      await hmisAlert("Please enter a drug name.", "Required Field");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -108,7 +112,7 @@ export function PrescriptionForm({ visitId, patientId, activeMedications = [], a
           }
         ]
       });
-      alert("Prescription generated and routed to Pharmacy successfully!");
+      await hmisAlert("Prescription generated and routed to Pharmacy successfully!", "Prescription Sent");
       setDrugName("");
       setDosage("1");
       setDurationDays("5");
@@ -116,7 +120,7 @@ export function PrescriptionForm({ visitId, patientId, activeMedications = [], a
       if (onSuccess) onSuccess();
     } catch (err) {
       console.error("Failed to submit prescription", err);
-      alert("Failed to submit prescription.");
+      await hmisAlert("Failed to submit prescription.", "Submission Failed");
     } finally {
       setLoading(false);
     }

@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
 export default function PortalAppointmentsView() {
   const router = useRouter();
@@ -60,12 +61,12 @@ export default function PortalAppointmentsView() {
         ...apptForm,
         dateTime: new Date(apptForm.dateTime).toISOString()
       });
-      alert("Portal appointment booked successfully!");
+      await hmisAlert("Portal appointment booked successfully!", "Appointment Booked");
       setAddModal(false);
       setApptForm({ patientId: "", doctorId: "", dateTime: "", appointmentType: "PORTAL", chiefComplaint: "" });
       loadData();
     } catch (err: any) {
-      alert(`Booking Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Booking Failed: ${err.response?.data?.message || err.message}`, "Booking Failed");
     } finally {
       setBooking(false);
     }

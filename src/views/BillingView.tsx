@@ -11,6 +11,8 @@ import { useAppStore } from "../store/appStore";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { ReceiptPrinterAnimation } from "../components/ReceiptPrinter";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { decSum, formatMoneyExact } from "../lib/decimalMoney";
+import { hmisAlert, hmisConfirm, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 type BillingStat = {
   label: string;
@@ -34,12 +36,8 @@ type FacilityInvoiceInfo = {
   logoUrl: string;
 };
 
-const formatKes = (value: unknown) => {
-  const amount = Number(value || 0);
-  return `Ksh ${amount.toLocaleString("en-KE", {
-    maximumFractionDigits: 0,
-  })}`;
-};
+const formatKes = (value: unknown) =>
+  formatMoneyExact(value, { prefix: "Ksh ", precision: 2 });
 
 const asNumber = (value: unknown) => {
   const next = Number(value || 0);
@@ -538,26 +536,13 @@ export default function BillingView() {
 
   const stats: BillingStat[] = useMemo(() => {
     const dashboardTotals = dashboard?.totals || {};
-    const calculatedBilled = filteredBills.reduce(
-      (sum, bill) => sum + asNumber(bill?.totalAmount),
-      0,
+    const calculatedBilled = decSum(filteredBills.map((bill) => asNumber(bill?.totalAmount)));
+    const calculatedCollected = decSum(filteredBills.map((bill) => asNumber(bill?.totalPaid)));
+    const calculatedOutstanding = decSum(
+      filteredBills.map((bill) => Math.max(0, asNumber(bill?.outstanding))),
     );
-    const calculatedCollected = filteredBills.reduce(
-      (sum, bill) => sum + asNumber(bill?.totalPaid),
-      0,
-    );
-    const calculatedOutstanding = filteredBills.reduce(
-      (sum, bill) => sum + Math.max(0, asNumber(bill?.outstanding)),
-      0,
-    );
-    const calculatedDiscounts = filteredDiscounts.reduce(
-      (sum, row) => sum + asNumber(row?.amount),
-      0,
-    );
-    const calculatedRefunds = filteredRefunds.reduce(
-      (sum, row) => sum + asNumber(row?.amount),
-      0,
-    );
+    const calculatedDiscounts = decSum(filteredDiscounts.map((row) => asNumber(row?.amount)));
+    const calculatedRefunds = decSum(filteredRefunds.map((row) => asNumber(row?.amount)));
     // Keep cards authoritative when the detailed invoice endpoint is briefly
     // unavailable: dashboard totals are calculated by the Billing service.
     const totalBilled = filteredBills.length ? calculatedBilled : asNumber(dashboardTotals.totalBilled);
@@ -858,7 +843,11 @@ export default function BillingView() {
   const resolveException = async (exception: any) => {
     const id = String(exception?.id || "");
     if (!id) return;
-    const note = window.prompt("Resolution note:", "Reviewed by billing team") || "";
+    const note =
+      (await hmisPrompt("Resolution note:", "Reviewed by billing team", {
+        title: "Resolve Financial Exception",
+        confirmLabel: "Resolve",
+      })) || "";
     if (!note.trim()) return;
     setResolvingException(id);
     try {
@@ -877,7 +866,9 @@ export default function BillingView() {
     if (!billId) return;
     const reason =
       nextStatus === "WRITTEN_OFF" || nextStatus === "DISPUTED"
-        ? window.prompt(`Reason for ${nextStatus.replace("_", " ").toLowerCase()}:`) || ""
+        ? (await hmisPrompt(`Reason for ${nextStatus.replace("_", " ").toLowerCase()}:`, "", {
+            title: `Confirm ${nextStatus.replace("_", " ")}`,
+          })) || ""
         : "";
     if ((nextStatus === "WRITTEN_OFF" || nextStatus === "DISPUTED") && !reason.trim()) return;
 
@@ -925,6 +916,148 @@ export default function BillingView() {
     }, 1400);
   };
 
+  const runBedBilling = async () => {
+    if (
+      !(await hmisConfirm("Run daily bed billing for all active admissions now?", {
+        title: "Run Daily Bed Billing",
+        confirmLabel: "Run Bed Billing",
+      }))
+    ) {
+      return;
+    }
+    try {
+      const res = await api.post("/billing/bed-billing/run", {});
+      showBillingToast(res.data?.message || "Daily bed billing run completed successfully.", "success");
+      setRefreshKey((v) => v + 1);
+    } catch (err: any) {
+      showBillingToast(String(err?.response?.data?.message || err?.message || "Bed billing run failed."), "error");
+    }
+  };
+
+  const handleCashierShift = async () => {
+    try {
+      const res = await api.get("/billing/shift/current");
+      const shift = res.data;
+      if (shift.status === "NO_OPEN_SHIFT") {
+        const openNow = await hmisConfirm(
+          "No active cashier shift is currently open. Would you like to open a new shift now?",
+          { title: "Open Cashier Shift", confirmLabel: "Open Shift" },
+        );
+        if (!openNow) return;
+        const floatStr = await hmisPrompt("Opening Float / Cash in Drawer (Ksh):", "0", {
+          title: "Opening Float",
+        });
+        if (floatStr === null) return;
+        const openingFloat = Number(floatStr || 0);
+        const drawerNumber =
+          (await hmisPrompt("Drawer / Terminal Name:", "DRAWER-1", {
+            title: "Drawer Identifier",
+          })) || "DRAWER-1";
+        await api.post("/billing/shift/open", { openingFloat, drawerNumber });
+        showBillingToast("Cashier shift opened successfully.", "success");
+        setRefreshKey((v) => v + 1);
+      } else {
+        const b = shift.breakdown || {};
+        const closeNow = await hmisConfirm(
+          `ACTIVE SHIFT: ${shift.shiftId}\n` +
+            `Drawer: ${shift.drawerNumber}\n` +
+            `Opening Float: Ksh ${shift.openingFloat}\n` +
+            `Collections: Cash: Ksh ${b.cash || 0} | M-Pesa: Ksh ${b.mpesa || 0} | Card: Ksh ${b.card || 0}\n` +
+            `Expected Cash in Drawer: Ksh ${shift.expectedCashInDrawer}\n\n` +
+            `Do you want to CLOSE and reconcile this shift now?`,
+          { title: "Close Cashier Shift", confirmLabel: "Close & Reconcile", danger: true },
+        );
+        if (!closeNow) return;
+        const countedStr = await hmisPrompt(
+          `Counted Cash in Drawer (Expected: Ksh ${shift.expectedCashInDrawer}):`,
+          String(shift.expectedCashInDrawer),
+          { title: "Cash Count Reconciliation" },
+        );
+        if (countedStr === null) return;
+        const actualClosingBalance = Number(countedStr);
+        const notes =
+          (await hmisPrompt("Shift handover / Reconciliation notes:", "", {
+            title: "Shift Handover Notes",
+          })) || "";
+        const closeRes = await api.post("/billing/shift/close", { actualClosingBalance, notes });
+        const variance = closeRes.data?.variance || 0;
+        await hmisAlert(
+          `Shift closed successfully.\nExpected: Ksh ${shift.expectedCashInDrawer}\nActual: Ksh ${actualClosingBalance}\nVariance: Ksh ${variance} ${variance === 0 ? "(Balanced)" : variance < 0 ? "(Shortage)" : "(Overage)"}`,
+          { title: "Shift Closed" },
+        );
+        showBillingToast("Shift closed and reconciled.", "success");
+        setRefreshKey((v) => v + 1);
+      }
+    } catch (err: any) {
+      showBillingToast(String(err?.response?.data?.message || err?.message || "Shift action failed."), "error");
+    }
+  };
+
+  const handleFinancialClearance = async () => {
+    const patientId = await hmisPrompt("Enter Patient ID for Financial Clearance check:", "", {
+      title: "Financial Clearance Check",
+    });
+    if (!patientId?.trim()) return;
+    try {
+      const res = await api.get(`/billing/financial-clearance/${patientId.trim()}`);
+      const data = res.data;
+      await hmisAlert(
+        `Clearance Status: ${data.status}\nEmergency Bypass: ${data.emergencyBypass ? "YES" : "NO"}\nTotal Outstanding: Ksh ${data.totalOutstanding}\nUnapplied Deposits: Ksh ${data.unappliedDeposits}\nNet Balance: Ksh ${data.netBalance}`,
+        { title: "Financial Clearance Result" },
+      );
+    } catch (err: any) {
+      showBillingToast(String(err?.response?.data?.message || err?.message || "Clearance check failed."), "error");
+    }
+  };
+
+  const handleRecordDeposit = async () => {
+    const patientId = await hmisPrompt("Patient ID:", "", { title: "Record Patient Deposit" });
+    if (!patientId?.trim()) return;
+    const amountStr = await hmisPrompt("Deposit Amount (Ksh):", "", { title: "Deposit Amount" });
+    const amount = Number(amountStr);
+    if (!amount || amount <= 0) return;
+    const paymentMethod =
+      (await hmisPrompt("Payment Method (MPESA, CASH, BANK, CARD):", "MPESA", {
+        title: "Payment Method",
+      })) || "MPESA";
+    const reference =
+      (await hmisPrompt("Transaction Reference / Receipt No:", "", {
+        title: "Reference Number",
+      })) || "";
+    try {
+      await api.post("/billing/deposits", { patientId: patientId.trim(), amount, paymentMethod, reference });
+      showBillingToast("Patient deposit recorded successfully.", "success");
+      setRefreshKey((v) => v + 1);
+    } catch (err: any) {
+      showBillingToast(String(err?.response?.data?.message || err?.message || "Failed to record deposit."), "error");
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onSection = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
+      if (detail?.moduleId !== 13) return;
+      if (detail.itemId === "overview") {
+        setSelectedInvoice(null);
+        setPaymentModal(null);
+        setActiveForm(null);
+      } else if (detail.itemId === "audit") {
+        void runMissedChargeAudit();
+      } else if (detail.itemId === "shift") {
+        void handleCashierShift();
+      } else if (detail.itemId === "deposit") {
+        void handleRecordDeposit();
+      } else if (detail.itemId === "clearance") {
+        void handleFinancialClearance();
+      } else if (detail.itemId === "bed-bill") {
+        void runBedBilling();
+      }
+    };
+    window.addEventListener("hmis:workspace-section-select", onSection);
+    return () => window.removeEventListener("hmis:workspace-section-select", onSection);
+  });
+
   return (
     <div className="patients-view billing-dashboard-view">
       <ReceiptPrinterAnimation receipt={printingReceipt} hospitalName={facilityDetails.name} />
@@ -934,19 +1067,19 @@ export default function BillingView() {
             <span className="billing-title-icon" aria-hidden="true">KES</span>
             Billing & Payments
           </div>
-          <div className="pv-subtitle">Charges, receipts, and patient balances</div>
+          <div className="pv-subtitle">Charges, receipts, cashier drawer reconciliation & patient balances</div>
         </div>
         <div className="billing-action-bar">
           <button
             type="button"
-            className="billing-secondary-btn"
+            className="ml-btn ml-btn-secondary ml-btn-sm"
             onClick={() => setRefreshKey((value) => value + 1)}
           >
             Refresh
           </button>
           <button
             type="button"
-            className="billing-audit-btn"
+            className="ml-btn ml-btn-secondary ml-btn-sm"
             onClick={runMissedChargeAudit}
             disabled={runningAudit}
           >
@@ -954,129 +1087,36 @@ export default function BillingView() {
           </button>
           <button
             type="button"
-            className="billing-audit-btn"
-            onClick={async () => {
-              if (!window.confirm("Run daily bed billing for all active admissions now?")) return;
-              try {
-                const res = await api.post("/billing/bed-billing/run", {});
-                showBillingToast(res.data?.message || "Daily bed billing run completed successfully.", "success");
-                setRefreshKey((v) => v + 1);
-              } catch (err: any) {
-                showBillingToast(String(err?.response?.data?.message || err?.message || "Bed billing run failed."), "error");
-              }
-            }}
+            className="ml-btn ml-btn-secondary ml-btn-sm"
+            onClick={() => void handleCashierShift()}
           >
-            Run Bed Billing
+            Cashier Shift
           </button>
           <button
             type="button"
-            className="billing-audit-btn"
-            style={{ borderRadius: "0px", background: "#0f766e" }}
-            onClick={async () => {
-              try {
-                const res = await api.get("/billing/shift/current");
-                const shift = res.data;
-                if (shift.status === "NO_OPEN_SHIFT") {
-                  const openNow = window.confirm("No active cashier shift is currently open. Would you like to open a new shift now?");
-                  if (!openNow) return;
-                  const floatStr = window.prompt("Opening Float / Cash in Drawer (Ksh):", "0");
-                  const openingFloat = Number(floatStr || 0);
-                  const drawerNumber = window.prompt("Drawer / Terminal Name:", "DRAWER-1") || "DRAWER-1";
-                  await api.post("/billing/shift/open", { openingFloat, drawerNumber });
-                  showBillingToast("Cashier shift opened successfully.", "success");
-                  setRefreshKey((v) => v + 1);
-                } else {
-                  const b = shift.breakdown || {};
-                  const closeNow = window.confirm(
-                    `ACTIVE SHIFT: ${shift.shiftId}\n` +
-                    `Drawer: ${shift.drawerNumber}\n` +
-                    `Opening Float: Ksh ${shift.openingFloat}\n` +
-                    `Collections: Cash: Ksh ${b.cash || 0} | M-Pesa: Ksh ${b.mpesa || 0} | Card: Ksh ${b.card || 0}\n` +
-                    `Expected Cash in Drawer: Ksh ${shift.expectedCashInDrawer}\n\n` +
-                    `Do you want to CLOSE and reconcile this shift now?`
-                  );
-                  if (!closeNow) return;
-                  const countedStr = window.prompt(`Counted Cash in Drawer (Expected: Ksh ${shift.expectedCashInDrawer}):`, String(shift.expectedCashInDrawer));
-                  if (countedStr === null) return;
-                  const actualClosingBalance = Number(countedStr);
-                  const notes = window.prompt("Shift handover / Reconciliation notes:") || "";
-                  const closeRes = await api.post("/billing/shift/close", { actualClosingBalance, notes });
-                  const variance = closeRes.data?.variance || 0;
-                  window.alert(
-                    `Shift closed successfully.\nExpected: Ksh ${shift.expectedCashInDrawer}\nActual: Ksh ${actualClosingBalance}\nVariance: Ksh ${variance} ${variance === 0 ? "(Balanced)" : variance < 0 ? "(Shortage)" : "(Overage)"}`
-                  );
-                  showBillingToast("Shift closed and reconciled.", "success");
-                  setRefreshKey((v) => v + 1);
-                }
-              } catch (err: any) {
-                showBillingToast(String(err?.response?.data?.message || err?.message || "Shift action failed."), "error");
-              }
-            }}
-          >
-            Cashier Shift & Drawer
-          </button>
-          <button
-            type="button"
-            className="billing-audit-btn"
-            style={{ borderRadius: "0px" }}
-            onClick={async () => {
-              const patientId = window.prompt("Enter Patient ID for Financial Clearance check:");
-              if (!patientId?.trim()) return;
-              try {
-                const res = await api.get(`/billing/financial-clearance/${patientId.trim()}`);
-                const data = res.data;
-                window.alert(`Clearance Status: ${data.status}\nEmergency Bypass: ${data.emergencyBypass ? "YES" : "NO"}\nTotal Outstanding: Ksh ${data.totalOutstanding}\nUnapplied Deposits: Ksh ${data.unappliedDeposits}\nNet Balance: Ksh ${data.netBalance}`);
-              } catch (err: any) {
-                showBillingToast(String(err?.response?.data?.message || err?.message || "Clearance check failed."), "error");
-              }
-            }}
-          >
-            Financial Clearance
-          </button>
-          <button
-            type="button"
-            className="billing-audit-btn"
-            onClick={async () => {
-              const patientId = window.prompt("Patient ID:");
-              if (!patientId?.trim()) return;
-              const amountStr = window.prompt("Deposit Amount (Ksh):");
-              const amount = Number(amountStr);
-              if (!amount || amount <= 0) return;
-              const paymentMethod = window.prompt("Payment Method (MPESA, CASH, BANK, CARD):", "MPESA") || "MPESA";
-              const reference = window.prompt("Transaction Reference / Receipt No:") || "";
-              try {
-                await api.post("/billing/deposits", { patientId: patientId.trim(), amount, paymentMethod, reference });
-                showBillingToast("Patient deposit recorded successfully.", "success");
-                setRefreshKey((v) => v + 1);
-              } catch (err: any) {
-                showBillingToast(String(err?.response?.data?.message || err?.message || "Failed to record deposit."), "error");
-              }
-            }}
+            className="ml-btn ml-btn-primary ml-btn-sm"
+            onClick={() => void handleRecordDeposit()}
           >
             Record Deposit
           </button>
-          {billingForms.map((form, index) => {
-            const color = actionPalette[index % actionPalette.length];
-            return (
-              <button
-                key={form.name}
-                type="button"
-                className="billing-action-btn"
-                style={{
-                  backgroundColor: color,
-                  borderColor: color,
-                  boxShadow: `0 10px 20px ${color}30`,
-                }}
-                onClick={() => openBillingForm(form)}
-              >
-                <span aria-hidden="true">{getFormIconText(form.name)}</span>
-                {cleanFormName(form.name)}
-              </button>
-            );
-          })}
+          {billingForms.map((form) => (
+            <button
+              key={form.name}
+              type="button"
+              className="ml-btn ml-btn-secondary ml-btn-sm"
+              onClick={() => {
+                setSelectedInvoice(null);
+                setPaymentModal(null);
+                openBillingForm(form);
+              }}
+            >
+              {cleanFormName(form.name)}
+            </button>
+          ))}
         </div>
       </div>
 
+      <div style={paymentModal || selectedInvoice || activeForm ? { display: "none" } : undefined}>
       <section className="module-filter-panel billing-filter-panel">
         <div className="module-filter-grid billing-filter-grid">
           <label className="module-filter-field">
@@ -1357,117 +1397,103 @@ export default function BillingView() {
           </tbody>
         </table>
       </div>
+      </div>
 
       {paymentModal && (
-        <div className="module-form-overlay" onClick={() => setPaymentModal(null)}>
-          <form
-            onSubmit={handleProcessPayment}
-            className="module-form-panel billing-payment-modal has-rail"
-            onClick={(e) => e.stopPropagation()}
-            style={{'--module-form-accent': '#16a34a', '--module-form-accent-dark': '#14532d', '--module-form-accent-soft': 'rgba(22,163,74,0.14)'} as any}
-          >
-            <div className="module-form-rail">
-              <div className="module-form-rail-mark">
-                <div className="module-form-rail-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <section className="ml-inline-panel" aria-label="Process Payment">
+          <form onSubmit={handleProcessPayment}>
+            <header className="ml-inline-panel-head">
+              <div>
+                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>
+                  Billing & Payments · Invoice {invoiceNumber(paymentModal)}
                 </div>
-                <div>
-                  <b>Billing</b>
-                  <small>Process Payment</small>
-                </div>
+                <h2>Process Payment</h2>
+                <p>Outstanding Balance: <strong>{formatKes(paymentModal.outstanding || paymentModal.balance || 0)}</strong></p>
               </div>
-              <div className="module-form-rail-rule" />
-              <div className="module-form-rail-steps">
-                <div className="module-form-rail-step active">
-                  <span className="module-form-rail-step-num">1</span>
-                  <div><b>Payment Details</b><small>Amount & method</small></div>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setPaymentModal(null)}>
+                ← Back to Invoices
+              </button>
+            </header>
+            <div className="ml-inline-panel-body">
+              <div className="module-form-grid">
+                <div className="module-form-field">
+                  <label className="form-label">Payment Amount <span className="module-form-required">*</span></label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max={paymentModal.outstanding || paymentModal.balance || undefined}
+                    className="module-form-input"
+                    value={paymentAmount}
+                    onChange={(e) => setPaymentAmount(e.target.value)}
+                  />
                 </div>
-              </div>
-              <div className="module-form-rail-banner">
-                <small>INVOICE</small>
-                <div className="module-form-rail-bname">{invoiceNumber(paymentModal)}</div>
-                <div className="module-form-rail-bmeta">Outstanding: {formatKes(paymentModal.outstanding || paymentModal.balance || 0)}</div>
-                <span className="module-form-rail-chip bad">UNPAID</span>
-              </div>
-            </div>
-            <div className="module-form-main">
-              <div className="module-form-head">
-                <div>
-                  <div className="module-form-kicker">Billing & Payments</div>
-                  <h3 className="module-form-title">Process Payment</h3>
-                  <p className="module-form-desc">Recording payment for Invoice {invoiceNumber(paymentModal)}</p>
+                <div className="module-form-field">
+                  <label className="form-label">Payment Method <span className="module-form-required">*</span></label>
+                  <select required className="module-form-input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                    <option value="CASH">Cash</option>
+                    <option value="CARD">Card / POS</option>
+                    <option value="MOBILE">Mobile Money (M-PESA)</option>
+                    <option value="CHEQUE">Cheque</option>
+                    <option value="INSURANCE">Insurance Cover</option>
+                  </select>
                 </div>
-                <button type="button" className="module-form-x-btn" onClick={() => setPaymentModal(null)}>×</button>
-              </div>
-              <div className="module-form-content">
-                <div className="module-form-body-scroll">
-                  <div className="module-form-grid">
-                    <div className="module-form-field is-wide">
-                      <label className="form-label">Outstanding Balance</label>
-                      <div style={{ fontSize: 20, fontWeight: 700, color: '#dc2626', padding: '6px 0' }}>
-                        {formatKes(paymentModal.outstanding || paymentModal.balance || 0)}
-                      </div>
-                    </div>
-                    <div className="module-form-field is-wide">
-                      <label className="form-label">Payment Amount <span className="module-form-required">*</span></label>
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        max={paymentModal.outstanding || paymentModal.balance || undefined}
-                        className="module-form-input"
-                        value={paymentAmount}
-                        onChange={(e) => setPaymentAmount(e.target.value)}
-                      />
-                    </div>
-                    <div className="module-form-field is-wide">
-                      <label className="form-label">Payment Method <span className="module-form-required">*</span></label>
-                      <select required className="module-form-input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                        <option value="CASH">Cash</option>
-                        <option value="CARD">Card / POS</option>
-                        <option value="MOBILE">Mobile Money (M-PESA)</option>
-                        <option value="CHEQUE">Cheque</option>
-                        <option value="INSURANCE">Insurance Cover</option>
-                      </select>
-                    </div>
-                    <div className="module-form-field is-wide">
-                      <label className="form-label">Reference / Transaction ID</label>
-                      <input type="text" className="module-form-input" placeholder="Optional..." value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
-                    </div>
-                  </div>
-                </div>
-                <div className="module-form-foot">
-                  <button type="button" onClick={() => setPaymentModal(null)} className="module-form-btn-cancel">Cancel</button>
-                  <button type="submit" disabled={processingPayment} className="module-form-btn-submit">
-                    {processingPayment ? "Processing..." : "Confirm Payment"}
-                  </button>
+                <div className="module-form-field is-wide">
+                  <label className="form-label">Reference / Transaction ID</label>
+                  <input type="text" className="module-form-input" placeholder="Optional..." value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
                 </div>
               </div>
             </div>
+            <footer className="ml-inline-panel-foot">
+              <button type="button" onClick={() => setPaymentModal(null)} className="ml-btn ml-btn-secondary">Cancel</button>
+              <button type="submit" disabled={processingPayment} className="ml-btn ml-btn-primary">
+                {processingPayment ? "Processing..." : "Confirm Payment"}
+              </button>
+            </footer>
           </form>
-        </div>
+        </section>
       )}
 
       {selectedInvoice ? (
-        <div className="billing-modal-overlay" onClick={() => setSelectedInvoice(null)}>
-          <section className="billing-invoice-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="billing-invoice-toolbar">
+        <section className="ml-inline-panel" aria-label={`Invoice ${invoiceNumber(selectedInvoice)}`}>
+          <header className="ml-inline-panel-head">
+            <div>
+              <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>
+                Patient Invoice · {String(selectedInvoice?.status || "OPEN")}
+              </div>
+              <h2>Invoice {invoiceNumber(selectedInvoice)} — {patientName(selectedInvoice)}</h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {!["PAID", "WRITTEN_OFF"].includes(String(selectedInvoice?.status)) ? (
+                <button
+                  type="button"
+                  className="ml-btn ml-btn-primary ml-btn-sm"
+                  onClick={() => {
+                    const inv = selectedInvoice;
+                    setSelectedInvoice(null);
+                    setPaymentModal(inv);
+                  }}
+                >
+                  Record Payment
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="billing-invoice-download"
+                className="ml-btn ml-btn-secondary ml-btn-sm"
                 onClick={() => downloadInvoicePdf(selectedInvoice)}
               >
-                Download PDF
+                Download PDF / Print
               </button>
               <button
                 type="button"
-                className="billing-invoice-close"
+                className="ml-btn ml-btn-secondary ml-btn-sm"
                 onClick={() => setSelectedInvoice(null)}
               >
-                x
+                ← Back to Invoices
               </button>
             </div>
-
+          </header>
+          <div className="ml-inline-panel-body">
             <article className="billing-pdf-sheet" id="billing-print-invoice">
               <header className="billing-pdf-header">
                 <div className="billing-hospital-brand">
@@ -1593,65 +1619,58 @@ export default function BillingView() {
                 <strong>{invoiceNumber(selectedInvoice)}</strong> when making payment or requesting support.
               </footer>
             </article>
-          </section>
-        </div>
+          </div>
+        </section>
       ) : null}
 
       {activeForm ? (
-        <div className="billing-form-overlay" onClick={() => setActiveForm(null)}>
-          <section
-            className={`billing-form-panel ${getFormMode(activeForm.name)}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="billing-form-header">
-              <div className="billing-form-heading">
-                <span className="billing-form-icon" aria-hidden="true">
-                  {getFormIconText(activeForm.name)}
-                </span>
-                <div>
-                  <span className="billing-form-kicker">Billing & Payments</span>
-                  <h2>{cleanFormName(activeForm.name)}</h2>
-                  <p>{activeForm.description}</p>
-                </div>
+        <section className="ml-inline-panel" aria-label={cleanFormName(activeForm.name)}>
+          <header className="ml-inline-panel-head">
+            <div>
+              <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>
+                Billing & Payments · {getFormIconText(activeForm.name)}
               </div>
-              <button
-                type="button"
-                className="billing-modal-x"
-                onClick={() => setActiveForm(null)}
-                aria-label="Close billing form"
-              >
-                x
-              </button>
-            </header>
-            <form className="billing-form-body" onSubmit={submitBillingForm}>
-              <div className="billing-form-grid">
+              <h2>{cleanFormName(activeForm.name)}</h2>
+              {activeForm.description ? <p>{activeForm.description}</p> : null}
+            </div>
+            <button
+              type="button"
+              className="ml-btn ml-btn-secondary ml-btn-sm"
+              onClick={() => setActiveForm(null)}
+            >
+              ← Back to Invoices
+            </button>
+          </header>
+          <form onSubmit={submitBillingForm}>
+            <div className="ml-inline-panel-body">
+              <div className="module-form-grid">
                 {activeForm.fields.map((field) => (
                   <label
                     key={field.name}
-                    className={`billing-form-field ${
+                    className={`module-form-field ${
                       field.type === "textarea" || /line_items|reason/i.test(field.name) ? "is-wide" : ""
                     }`}
                   >
-                    <span className="billing-form-label">
+                    <span className="form-label">
                       {field.label}
-                      {field.required ? <i>*</i> : null}
+                      {field.required ? <span className="module-form-required">*</span> : null}
                     </span>
-                    {field.helper ? <small>{field.helper}</small> : null}
+                    {field.helper ? <small className="form-helper">{field.helper}</small> : null}
                     {renderFormInput(field)}
                   </label>
                 ))}
               </div>
-              <footer className="billing-form-footer">
-                <button type="button" className="billing-form-cancel" onClick={() => setActiveForm(null)}>
-                  Cancel
-                </button>
-                <button type="submit" className="billing-form-submit" disabled={submitting}>
-                  {submitting ? "Saving..." : getSubmitLabel(activeForm.name)}
-                </button>
-              </footer>
-            </form>
-          </section>
-        </div>
+            </div>
+            <footer className="ml-inline-panel-foot">
+              <button type="button" className="ml-btn ml-btn-secondary" onClick={() => setActiveForm(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="ml-btn ml-btn-primary" disabled={submitting}>
+                {submitting ? "Saving..." : getSubmitLabel(activeForm.name)}
+              </button>
+            </footer>
+          </form>
+        </section>
       ) : null}
 
       {toast ? <div className={`module-toast billing-toast is-${toastType}`} role={toastType === "error" ? "alert" : "status"} aria-live={toastType === "error" ? "assertive" : "polite"}><span className="billing-toast-icon" aria-hidden="true">{toastType === "success" ? <CheckCircle2 size={17} /> : toastType === "warning" ? <AlertTriangle size={17} /> : <Info size={17} />}</span><div><strong>Billing & Payments</strong><span>{toast}</span></div><button type="button" className="billing-toast-close" aria-label="Dismiss Billing notification" onClick={() => setToast("")}><X size={16} /></button></div> : null}

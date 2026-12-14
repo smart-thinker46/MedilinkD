@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { OrderInbox } from "./OrderInbox";
 import { TableInteractionLayer } from "./TableInteractionLayer";
 import { FieldDescriptionLayer } from "./FieldDescriptionLayer";
+import { ModuleWorkspaceFrame } from "../workspace/ModuleWorkspaceFrame";
 
 type DesktopAppShellProps = {
   children: React.ReactNode;
@@ -191,12 +192,23 @@ export function DesktopAppShell({ children, activeModuleId }: DesktopAppShellPro
     <>
       <TableInteractionLayer activeModuleId={activeModuleId} />
       <FieldDescriptionLayer />
-      <main id="main-content" className="desktop-main-scroll flex-1 overflow-x-hidden overflow-y-auto p-6 custom-scrollbar">
-        <div className="w-full animate-in fade-in zoom-in-95 duration-300">
-          {children}
-        </div>
+      <main
+        id="main-content"
+        className={`desktop-main-scroll flex-1 overflow-x-hidden ${
+          activeModuleId ? "is-module-workspace" : "overflow-y-auto p-6 custom-scrollbar"
+        }`}
+      >
+        {activeModuleId ? (
+          <ModuleWorkspaceFrame moduleId={activeModuleId}>
+            {children}
+          </ModuleWorkspaceFrame>
+        ) : (
+          <div className="w-full animate-in fade-in zoom-in-95 duration-300">
+            {children}
+          </div>
+        )}
       </main>
-      {orderDestination ? (
+      {orderDestination && !activeModuleId ? (
         <OrderInbox
           destinationModule={orderDestination}
           onClose={() => setOrderDestination(null)}

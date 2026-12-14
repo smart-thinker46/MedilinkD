@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
 export default function FinanceJournalsView() {
   const router = useRouter();
@@ -55,12 +56,12 @@ export default function FinanceJournalsView() {
         debitAccountCode: journalForm.debitAccountCode,
         creditAccountCode: journalForm.creditAccountCode
       });
-      alert("Journal entry posted successfully!");
+      await hmisAlert("Journal entry posted successfully!", "Journal Posted");
       setAddModal(false);
       setJournalForm({ description: "", amount: "", debitAccountCode: "", creditAccountCode: "" });
       loadData();
     } catch (err: any) {
-      alert(`Posting Failed: ${err.response?.data?.message || err.message}`);
+      await hmisAlert(`Posting Failed: ${err.response?.data?.message || err.message}`, "Posting Failed");
     } finally {
       setPosting(false);
     }

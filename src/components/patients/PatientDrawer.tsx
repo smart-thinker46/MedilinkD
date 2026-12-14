@@ -14,6 +14,7 @@ import {
   IdCard,
 } from "lucide-react";
 import { apiFetch, fetchTenantPatientById } from "../../lib/apiClient";
+import { hmisConfirm } from "../workspace/ConfirmDialogProvider";
 
 interface PatientDrawerProps {
   patient: any;
@@ -23,6 +24,7 @@ interface PatientDrawerProps {
   onEdit: () => void;
   onCheckIn?: (checkInDate: string) => void;
   checkInLabel?: string;
+  inline?: boolean;
 }
 
 function InfoRow({ label, value }: { label: string; value?: any }) {
@@ -89,6 +91,7 @@ export function PatientDrawer({
   onEdit,
   onCheckIn,
   checkInLabel = "Check In Patient",
+  inline = false,
 }: PatientDrawerProps) {
   const [details, setDetails] = useState<any>(patient);
   const [currentRole, setCurrentRole] = useState("");
@@ -259,8 +262,9 @@ export function PatientDrawer({
 
   const revokeBreakGlass = async () => {
     if (!details?.id || !canRevokeBreakGlass) return;
-    const confirmed = window.confirm(
+    const confirmed = await hmisConfirm(
       "Revoke active break-glass access for this patient? This action is logged for audit.",
+      { title: "Revoke Break-Glass Access", danger: true, confirmLabel: "Revoke Access" },
     );
     if (!confirmed) return;
     setBreakGlassRevoking(true);
@@ -303,11 +307,10 @@ export function PatientDrawer({
 
   return (
     <>
-      {/* Backdrop */}
-      <div className="patient-drawer-backdrop" onClick={onClose} />
+      {!inline ? <div className="patient-drawer-backdrop" onClick={onClose} /> : null}
 
-      {/* Drawer */}
-      <div className="patient-drawer-shell">
+      {/* Drawer / Inline Workspace Detail */}
+      <div className={`patient-drawer-shell ${inline ? "is-inline" : ""}`.trim()}>
         {/* Header */}
         <div className="patient-drawer-header">
           <div className="patient-drawer-head-row">

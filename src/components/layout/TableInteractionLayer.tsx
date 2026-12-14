@@ -332,6 +332,7 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
       if (wrap.closest("button, a, [role='button']")) return;
       if (wrap.closest(".cost-table-wrap")) return;
       if (wrap.closest(".module-dashboard-table-shell, .qa-view, .research-view")) return;
+      if (wrap.closest(".nursing-worklist, .billing-audit-table")) return;
       const table = wrap.querySelector("table");
       if (!table) return;
 
@@ -380,9 +381,13 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
         row.setAttribute("aria-selected", String(selected));
         row.dispatchEvent(new CustomEvent("hmis:table-row-selected", { bubbles: true }));
 
-        // Open full information screen for clicked record
+        // Open full information screen inside the module workspace instead of a popup when a module is open
         const recordData = extractRecordFromRow(row, table);
-        setSelectedRecord(recordData);
+        if (activeModuleId) {
+          window.dispatchEvent(new CustomEvent("hmis:open-inline-record", { detail: { record: recordData } }));
+        } else {
+          setSelectedRecord(recordData);
+        }
       };
       wrap.addEventListener("click", onRowClick);
 
@@ -456,7 +461,11 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
           badge: statusBadge || undefined,
           onSelect: () => {
             const rec = extractRecordFromRow(r, t);
-            setSelectedRecord(rec);
+            if (activeModuleId) {
+              window.dispatchEvent(new CustomEvent("hmis:open-inline-record", { detail: { record: rec } }));
+            } else {
+              setSelectedRecord(rec);
+            }
           },
         };
       };
@@ -507,6 +516,13 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
           });
         });
       };
+
+      if (activeModuleId) {
+        if (keywords.length > 0 && matchingRows.length > 0) {
+          filterFn();
+        }
+        return;
+      }
 
       setSelectedStat({
         label,

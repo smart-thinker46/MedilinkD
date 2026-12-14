@@ -23,6 +23,7 @@ export interface PatientRegistrationFormProps {
   initialForm?: any;
   initialData?: any;
   editingPatient?: Patient | null;
+  inline?: boolean;
 }
 
 const STEPS = [
@@ -369,6 +370,7 @@ export function PatientRegistrationForm({
   initialForm,
   initialData,
   editingPatient,
+  inline = false,
 }: PatientRegistrationFormProps) {
   const isVisible = open ?? isOpen ?? true;
   const initial = editingPatient || initialData || initialForm;
@@ -962,8 +964,13 @@ export function PatientRegistrationForm({
   if (!isVisible) return null;
 
   return (
-    <div className="prf-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="prfStepTitle">
-      <div className={`prf-sheet ${finished ? "finished" : ""}`}>
+    <div
+      className={inline ? "prf-inline-wrap" : "prf-dialog-overlay"}
+      role={inline ? "region" : "dialog"}
+      aria-modal={inline ? undefined : "true"}
+      aria-labelledby="prfStepTitle"
+    >
+      <div className={`prf-sheet ${inline ? "is-inline" : ""} ${finished ? "finished" : ""}`.trim()}>
         {/* Left Rail - Styled to match Medilink Desktop App Sidebar */}
         <aside className="prf-rail">
           <div className="prf-mark">

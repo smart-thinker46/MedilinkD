@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { fetchQueueBoard, fetchQueueAnalytics, callNextQueueToken, overrideQueuePriority, createQueueToken, queueCounterSession, apiFetch } from "../lib/apiClient";
 import { UsersRound, Bell, Calendar, Search } from "lucide-react";
+import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 function Icon({ type, size = 16 }: { type?: string; size?: number }) {
   if (type === "users") return <UsersRound size={size} />;
@@ -245,7 +246,7 @@ export default function QueueManagementView() {
     }
   };
   const transferToken = async (row: QueueRow) => {
-    const target = window.prompt("Transfer to department", "LABORATORY");
+    const target = await hmisPrompt("Transfer to department", "LABORATORY", { title: "Transfer Queue Token" });
     if (!target) return;
     try {
       await apiFetch("/queue/token/transfer", {

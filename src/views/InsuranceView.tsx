@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
+import { hmisAlert, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 const money = (value: unknown) =>
   `Ksh ${Number(value || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
@@ -415,7 +416,10 @@ export default function InsuranceView() {
   };
 
   const updateClaimStatus = async (claim: any, nextStatus: string) => {
-    const reason = nextStatus === "REJECTED" ? window.prompt("Rejection reason:") || "" : "";
+    const reason =
+      nextStatus === "REJECTED"
+        ? (await hmisPrompt("Rejection reason:", "", { title: "Reject Insurance Claim" })) || ""
+        : "";
     if (nextStatus === "REJECTED" && !reason.trim()) return;
     setSubmitting(`${nextStatus}-${claim.id}`);
     try {
@@ -747,7 +751,7 @@ export default function InsuranceView() {
                               showToast(`Claim is clean! Scrub score: ${data.score}%`, "success");
                             } else {
                               const issueMsgs = (data.issues || []).map((i: any) => `• [${i.severity}] ${i.message}`).join("\n");
-                              window.alert(`Scrub Score: ${data.score}%\n\nIssues found:\n${issueMsgs}`);
+                              await hmisAlert(`Scrub Score: ${data.score}%\n\nIssues found:\n${issueMsgs}`, { title: "Claim Scrub Report" });
                             }
                           } catch (err: any) {
                             showToast(String(err?.response?.data?.message || err?.message || "Claim scrub failed"), "error");
@@ -990,8 +994,8 @@ export default function InsuranceView() {
                   <td>{rem.paymentReceived ? `Yes (${rem.billingPaymentId || "Settled"})` : "No — Advisory Only"}</td>
                   <td>
                     {!rem.paymentReceived ? (
-                      <button type="button" onClick={() => {
-                        const ref = window.prompt("Enter verified Bank / EFT / Cheque reference:", `EFT-${Date.now()}`);
+                      <button type="button" onClick={async () => {
+                        const ref = await hmisPrompt("Enter verified Bank / EFT / Cheque reference:", `EFT-${Date.now()}`, { title: "Settle Cash via Billing" });
                         if (ref?.trim()) void runRcmAction(`settle-${rem.id}`, api.post(`/revenue-cycle/remittances/${rem.id}/settle`, { bankReference: ref.trim(), method: "BANK_TRANSFER" }), "Remittance settled via authoritative Billing Payment & GL.", false);
                       }}>Settle Cash via Billing</button>
                     ) : <span>Reconciled</span>}

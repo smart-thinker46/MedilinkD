@@ -54,9 +54,15 @@ export default function InfectionControlView() {
   const [enterpriseDash, setEnterpriseDash] = useState<any>({});
   const [hai, setHai] = useState<any[]>([]);
   const [labSignals, setLabSignals] = useState<any[]>([]);
+  const [surveillanceAlerts, setSurveillanceAlerts] = useState<any[]>([]);
+  const [deviceSurveillance, setDeviceSurveillance] = useState<any>({ totalDeviceCases: 0, summaryByDevice: [], cases: [] });
+  const [ssiSurveillance, setSsiSurveillance] = useState<any>({ totalSsiCases: 0, confirmedSsi: 0, recentTheatreProcedures: [], ssiCases: [] });
+  const [stewardship, setStewardship] = useState<any>({ antibiogramCount: 0, activeAntimicrobialOrdersCount: 0, activeAntimicrobialOrders: [] });
   const [isolations, setIsolations] = useState<any[]>([]);
   const [handAudits, setHandAudits] = useState<any[]>([]);
   const [cycles, setCycles] = useState<any[]>([]);
+  const [cssdProcessing, setCssdProcessing] = useState<any[]>([]);
+  const [recalls, setRecalls] = useState<any[]>([]);
   const [antibiograms, setAntibiograms] = useState<any[]>([]);
   const [outbreaks, setOutbreaks] = useState<any[]>([]);
   const [outbreakRules, setOutbreakRules] = useState<any[]>([]);
@@ -70,13 +76,22 @@ export default function InfectionControlView() {
   const [wastes, setWastes] = useState<any[]>([]);
   const [envLogs, setEnvLogs] = useState<any[]>([]);
   const [policies, setPolicies] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<any[]>([]);
   const [occIncidents, setOccIncidents] = useState<any[]>([]);
   const [trainingCompliance, setTrainingCompliance] = useState<any>({ total: 0, completed: 0, pending: 0, items: [] });
+  const [clearances, setClearances] = useState<any[]>([]);
+  const [selectedCaseHistory, setSelectedCaseHistory] = useState<any>(null);
+  const [selectedLineList, setSelectedLineList] = useState<any>(null);
+  const [selectedConfidentialOcc, setSelectedConfidentialOcc] = useState<any>(null);
   const [staff, setStaff] = useState<any[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("ALL");
+  const [wardFilter, setWardFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const toggleMultiId = (items: string[], id: string) => (items.includes(id) ? items.filter((e) => e !== id) : [...items, id]);
   const [modal, setModal] = useState("");
   const [saving, setSaving] = useState("");
   const [loading, setLoading] = useState(true);
@@ -87,24 +102,27 @@ export default function InfectionControlView() {
   const [queuePatientId, setQueuePatientId] = useState("");
   const [waitingCheckInDate, setWaitingCheckInDate] = useState(todayValue());
 
-  const [haiForm, setHaiForm] = useState({ patientId: "", admissionId: "", wardId: "GENERAL", source: "PASSIVE", haiType: "SUSPECTED_HAI", organism: "", specimenHoursAfterAdmission: "48", diagnosisDate: todayValue(), implicatedDevice: "", treatment: "", investigationResults: "" });
+  const [haiForm, setHaiForm] = useState({ patientId: "", admissionId: "", wardId: "GENERAL", source: "PASSIVE", haiType: "SUSPECTED_HAI", infectionCategory: "SSI", organism: "", specimenHoursAfterAdmission: "48", onsetDate: todayValue(), diagnosisDate: todayValue(), implicatedDevice: "", deviceInsertionDate: "", deviceRemovalDate: "", procedureRef: "", labResultId: "", riskFactors: "", treatment: "", investigationResults: "" });
   const [classifyForm, setClassifyForm] = useState({ caseId: "", classification: "CONFIRMED_HAI", investigationStatus: "CLASSIFIED", caseDefinitionVersion: "1.0", labResultId: "", riskFactors: "", investigationResults: "" });
-  const [isolationForm, setIsolationForm] = useState({ patientId: "", admissionId: "", precautionType: "CONTACT", organism: "", reason: "", roomType: "", ppeRequired: "", visitorRestrictions: "", createTransferRequest: false, authorizeImmediately: true, startedDate: todayValue(), startedTime: nowTime() });
-  const [handForm, setHandForm] = useState({ wardId: "GENERAL", staffRole: "NURSE", moment: "BEFORE_PATIENT_CONTACT", totalOpportunities: "1", opportunitiesTaken: "1", observationPeriodMin: "15", productAvailable: true, sinkFunctional: true, feedbackGiven: true });
+  const [isolationForm, setIsolationForm] = useState({ patientId: "", admissionId: "", bedId: "", precautionType: "CONTACT", organism: "", reason: "", roomType: "", ppeRequired: "", visitorRestrictions: "", blockIncompatibleBed: true, createTransferRequest: false, authorizeImmediately: true, startedDate: todayValue(), startedTime: nowTime() });
+  const [handForm, setHandForm] = useState({ wardId: "GENERAL", staffRole: "NURSE", moment: "BEFORE_PATIENT_CONTACT", totalOpportunities: "10", opportunitiesTaken: "9", observationPeriodMin: "15", productAvailable: true, sinkFunctional: true, feedbackGiven: true });
   const [cycleForm, setCycleForm] = useState({ autoclaveId: "AUTOCLAVE-1", cycleNumber: "", cycleType: "STEAM", temperatureC: "134", pressureBar: "2.1", holdTimeMin: "4", cycleDate: todayValue(), cycleStartTime: nowTime(), cycleEndTime: nowTime(), chemicalIndicatorResult: "PASS", bowieDickResult: "PASS", biologicalIndicatorResult: "", trays: "", failureAction: "" });
   const [antibiogramForm, setAntibiogramForm] = useState({ organism: "E. coli", periodStart: todayValue(), periodEnd: todayValue(), isolateCount: "30", ciprofloxacin: "67", ceftriaxone: "72", meropenem: "94", vancomycin: "0", notes: "" });
-  const [outbreakForm, setOutbreakForm] = useState({ organism: "MRSA", syndrome: "MRSA cluster", wardId: "GENERAL", threshold: "3" });
-  const [actionForm, setActionForm] = useState({ outbreakId: "", actionType: "Enhanced cleaning", responsiblePerson: "", actionDate: todayValue(), notes: "", closeOutbreak: false });
+  const [outbreakForm, setOutbreakForm] = useState({ title: "", organism: "MRSA", syndrome: "MRSA cluster", wardId: "GENERAL", thresholdCases: "3", findings: "" });
+  const [actionForm, setActionForm] = useState({ investigationId: "", actionType: "Enhanced cleaning", responsiblePerson: "", actionDate: todayValue(), notes: "" });
   const [ruleForm, setRuleForm] = useState({ ruleName: "", organism: "MRSA", wardId: "", thresholdCases: "3", windowDays: "14" });
-  const [contactRecForm, setContactRecForm] = useState({ contactType: "PATIENT", contactLabel: "", wardId: "", inclusionReason: "", followUpAction: "Nasal swab screening" });
-  const [auditRunForm, setAuditRunForm] = useState({ auditType: "PPE", wardId: "", scorePercent: "90", riskLevel: "LOW", findingsSummary: "" });
+  const [contactRecForm, setContactRecForm] = useState({ outbreakId: "", contactType: "PATIENT", contactLabel: "", wardId: "", inclusionReason: "", followUpAction: "Nasal swab screening" });
+  const [templateForm, setTemplateForm] = useState({ title: "", category: "WARD_IPC", frequency: "MONTHLY" });
+  const [auditRunForm, setAuditRunForm] = useState({ templateId: "", auditType: "PPE", wardId: "", scorePercent: "90", riskLevel: "LOW", findingsSummary: "" });
   const [capaForm, setCapaForm] = useState({ sourceType: "AUDIT", findingSummary: "", rootCause: "", correctiveAction: "", preventiveAction: "", responsibleStaff: "", priority: "HIGH", dueDate: todayValue() });
   const [cleanForm, setCleanForm] = useState({ wardId: "", roomLocation: "", cleaningType: "ISOLATION_DISINFECTION", protocolRef: "IPC-CLN-01" });
-  const [wasteForm, setWasteForm] = useState({ wasteCategory: "INFECTIOUS", departmentId: "", containerCount: "1", weightKg: "", segregationCompliant: true, contractorName: "", disposalReference: "" });
-  const [envForm, setEnvForm] = useState({ category: "WATER_QUALITY", location: "", measuredValue: "", status: "WITHIN_LIMITS", findings: "" });
-  const [policyForm, setPolicyForm] = useState({ policyCode: "", title: "", category: "IPC", version: "1.0", description: "", requiresAcknowledgement: true });
-  const [occForm, setOccForm] = useState({ category: "NEEDLESTICK_INJURY", departmentId: "", publicSummary: "", staffName: "", affectedStaffId: "", immediateActions: "", sourcePatientId: "", sourceHivStatus: "UNKNOWN", pepInitiated: true, riskLevel: "HIGH" });
+  const [wasteForm, setWasteForm] = useState({ wasteCategory: "INFECTIOUS", departmentId: "", generationLocation: "", storageLocation: "", containerCount: "1", weightKg: "", segregationCompliant: true, nonconformityNotes: "", contractorName: "", disposalMethod: "AUTOCLAVE", disposalReference: "" });
+  const [envForm, setEnvForm] = useState({ category: "WATER_QUALITY", location: "", monitoringMethod: "MICROBIOLOGY_SWAB", measuredValue: "", status: "WITHIN_LIMITS", findings: "" });
+  const [policyForm, setPolicyForm] = useState({ policyCode: "", title: "", category: "IPC", version: "1.0", documentId: "", applicableDepartments: [] as string[], description: "", requiresAcknowledgement: true });
+  const [occForm, setOccForm] = useState({ category: "NEEDLESTICK_INJURY", departmentId: "", publicSummary: "", staffName: "", affectedStaffId: "", witnessStaffIds: [] as string[], immediateActions: "", sourcePatientId: "", sourceHivStatus: "UNKNOWN", pepInitiated: true, riskLevel: "HIGH" });
+  const [occUpdateForm, setOccUpdateForm] = useState({ incidentId: "", investigationStatus: "FOLLOWUP", occHealthStatus: "ATTENDED", followUpDate: todayValue(), confidentialNotes: "" });
   const [trainForm, setTrainForm] = useState({ staffId: "", trainingType: "IPC_HAND_HYGIENE", status: "COMPLETED", notes: "" });
+  const [clearanceForm, setClearanceForm] = useState({ staffId: "", clearanceType: "HEPATITIS_B", verificationStatus: "VERIFIED", notes: "" });
   const [cssdForm, setCssdForm] = useState({ trayBarcode: "", trayName: "Major Surgery Set", stage: "PACKAGING", department: "THEATRE", operator: "", cycleNumber: "", notes: "" });
   const [recallForm, setRecallForm] = useState({ cycleNumber: "", reason: "Biological indicator failed after distribution", urgency: "CRITICAL", affectedTrays: "TRAY-01, TRAY-02" });
   const [exposureForm, setExposureForm] = useState({ staffName: "", staffRole: "Nurse", department: "Emergency", exposureType: "NEEDLESTICK_INJURY", sourcePatientId: "", sourceHivStatus: "UNKNOWN", pepInitiated: true, notes: "" });
@@ -134,9 +152,15 @@ export default function InfectionControlView() {
         entRes,
         haiRes,
         labRes,
+        alertRes,
+        devRes,
+        ssiRes,
+        stewRes,
         isoRes,
         handRes,
         cycleRes,
+        cssdRes,
+        recallRes,
         antiRes,
         outRes,
         ruleRes,
@@ -150,8 +174,10 @@ export default function InfectionControlView() {
         wstRes,
         envRes,
         polRes,
+        docRes,
         occRes,
         trnRes,
+        clrRes,
         staffRes,
         patientRes,
       ] = await Promise.all([
@@ -159,9 +185,15 @@ export default function InfectionControlView() {
         safeGet("/infection-control/enterprise-dashboard", "enterprise metrics", {}),
         safeGet("/infection-control/hai", "HAI surveillance", []),
         safeGet("/infection-control/lab-signals", "lab signals", []),
+        safeGet("/infection-control/surveillance-alerts", "surveillance alerts", []),
+        safeGet("/infection-control/device-surveillance", "device surveillance", { totalDeviceCases: 0, summaryByDevice: [], cases: [] }),
+        safeGet("/infection-control/ssi-surveillance", "SSI surveillance", { totalSsiCases: 0, confirmedSsi: 0, recentTheatreProcedures: [], ssiCases: [] }),
+        safeGet("/infection-control/antimicrobial-stewardship", "antimicrobial stewardship", { antibiogramCount: 0, activeAntimicrobialOrdersCount: 0, activeAntimicrobialOrders: [] }),
         safeGet("/infection-control/isolations", "isolation precautions", []),
         safeGet("/infection-control/hand-hygiene", "hand hygiene audits", []),
         safeGet("/infection-control/sterilisation-cycles", "CSSD cycles", []),
+        safeGet("/infection-control/cssd-processing", "CSSD trays", []),
+        safeGet("/infection-control/recalls", "CSSD recalls", []),
         safeGet("/infection-control/antibiograms", "antibiograms", []),
         safeGet("/infection-control/outbreaks", "outbreak investigations", []),
         safeGet("/infection-control/outbreak-rules", "outbreak rules", []),
@@ -175,8 +207,10 @@ export default function InfectionControlView() {
         safeGet("/infection-control/waste", "waste", []),
         safeGet("/infection-control/environmental", "environmental", []),
         safeGet("/infection-control/policies", "policies", []),
+        safeGet("/documents", "documents", []),
         safeGet("/infection-control/occupational-incidents", "occupational incidents", []),
         safeGet("/infection-control/training", "training", { total: 0, completed: 0, pending: 0, items: [] }),
+        safeGet("/infection-control/clearances", "staff clearances", []),
         safeGet("/staff", "staff", []),
         safeGet("/patients", "patients", [], { params: { limit: 500 } }),
       ]);
@@ -185,9 +219,15 @@ export default function InfectionControlView() {
       setEnterpriseDash(unwrapObject(entRes.data));
       setHai(haiRows);
       setLabSignals(unwrapRows(labRes.data));
+      setSurveillanceAlerts(unwrapRows(alertRes.data));
+      setDeviceSurveillance(unwrapObject(devRes.data));
+      setSsiSurveillance(unwrapObject(ssiRes.data));
+      setStewardship(unwrapObject(stewRes.data));
       setIsolations(unwrapRows(isoRes.data));
       setHandAudits(unwrapRows(handRes.data));
       setCycles(unwrapRows(cycleRes.data));
+      setCssdProcessing(unwrapRows(cssdRes.data));
+      setRecalls(unwrapRows(recallRes.data));
       setAntibiograms(unwrapRows(antiRes.data));
       setOutbreaks(unwrapRows(outRes.data));
       setOutbreakRules(unwrapRows(ruleRes.data));
@@ -201,8 +241,10 @@ export default function InfectionControlView() {
       setWastes(unwrapRows(wstRes.data));
       setEnvLogs(unwrapRows(envRes.data));
       setPolicies(unwrapRows(polRes.data));
+      setDocuments(unwrapRows(docRes.data));
       setOccIncidents(unwrapRows(occRes.data));
       setTrainingCompliance(unwrapObject(trnRes.data));
+      setClearances(unwrapRows(clrRes.data));
       setStaff(unwrapRows(staffRes.data));
       setPatients(unwrapRows(patientRes.data));
       setSelectedPatientId((current) => current || haiRows[0]?.patientId || "");
@@ -256,15 +298,20 @@ export default function InfectionControlView() {
     ...investigations.slice(0, 5).map((row) => ({ area: "Signal / Outbreak", measure: `${row.organism || row.title} | ${row.wardId || "-"}`, status: row.status, date: row.createdAt })),
   ];
 
+  const wardOptions = useMemo(() => Array.from(new Set(hai.map((r) => r.wardId).filter(Boolean))), [hai]);
+
   const filteredHai = useMemo(() => {
     const q = search.trim().toLowerCase();
     return hai.filter((row) => {
       if (filter === "MDRO" && !row.isMultiDrugResistant) return false;
       if (filter === "OPEN" && String(row.outcome || "").toUpperCase() !== "OPEN") return false;
+      if (wardFilter !== "ALL" && row.wardId !== wardFilter) return false;
+      if (fromDate && row.diagnosisDate && new Date(row.diagnosisDate) < new Date(fromDate)) return false;
+      if (toDate && row.diagnosisDate && new Date(row.diagnosisDate) > new Date(`${toDate}T23:59:59`)) return false;
       if (!q) return true;
       return `${patientLabel(row.patientId)} ${row.organism} ${row.haiType} ${row.wardId} ${row.classification}`.toLowerCase().includes(q);
     });
-  }, [hai, patients, search, filter]);
+  }, [hai, patients, search, filter, wardFilter, fromDate, toDate]);
 
   const loadedTotals = dashboard?.totals || {};
   const derivedHandCompliance = handAudits.length
@@ -303,13 +350,51 @@ export default function InfectionControlView() {
     setModal("isolation");
   };
   const openOutbreakAction = () => {
-    if (!outbreaks.length) {
-      setToast("Create an outbreak investigation first.");
+    const activeInv = investigations.find((row) => !["FALSE_POSITIVE_DISMISSED", "POST_EVENT_REVIEW"].includes(row.status)) || investigations[0];
+    if (!activeInv) {
+      setToast("Open or generate an outbreak investigation first.");
       return;
     }
-    const openOutbreak = outbreaks.find((row) => row.status !== "CLOSED") || outbreaks[0];
-    setActionForm((current) => ({ ...current, outbreakId: openOutbreak?.outbreakId || "" }));
+    setActionForm((current) => ({ ...current, investigationId: activeInv.id }));
     setModal("outbreak-action");
+  };
+
+  const inspectCaseHistory = async (caseId: string) => {
+    try {
+      const res = await api.get(`/infection-control/hai/${caseId}/history`);
+      setSelectedCaseHistory(unwrapObject(res.data));
+      setModal("case-history");
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Could not load case history.");
+    }
+  };
+
+  const inspectLineList = async (investigationId: string) => {
+    try {
+      const res = await api.get(`/infection-control/outbreak-investigations/${investigationId}/line-list`);
+      setSelectedLineList(unwrapObject(res.data));
+      setModal("line-list");
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Could not load outbreak line list.");
+    }
+  };
+
+  const inspectConfidentialIncident = async (incidentId: string) => {
+    try {
+      const res = await api.get(`/infection-control/occupational-incidents/${incidentId}`);
+      const rec = unwrapObject(res.data);
+      setSelectedConfidentialOcc(rec);
+      setOccUpdateForm({
+        incidentId: rec.id,
+        investigationStatus: rec.investigationStatus || "FOLLOWUP",
+        occHealthStatus: rec.occHealthStatus || "ATTENDED",
+        followUpDate: rec.followUpDate ? String(rec.followUpDate).slice(0, 10) : todayValue(),
+        confidentialNotes: rec?.confidentialDetails?.followUpClinicalNotes || rec?.confidentialDetails?.clinicalNotes || "",
+      });
+      setModal("occ-detail");
+    } catch (error: any) {
+      setToast(error?.response?.data?.message || "Access denied: Confidential Occupational Health incident details are restricted.");
+    }
   };
 
   const runAction = async (key: string, promise: Promise<any>, message: string, close = true) => {
@@ -357,12 +442,12 @@ export default function InfectionControlView() {
   };
   const saveOutbreak = (event: FormEvent) => {
     event.preventDefault();
-    void runAction("outbreak", api.post("/infection-control/outbreaks", outbreakForm), "Outbreak investigation opened.");
+    void runAction("outbreak", api.post("/infection-control/outbreak-investigations", { ...outbreakForm, thresholdCases: Number(outbreakForm.thresholdCases || 3) }), "Outbreak investigation opened under review.");
   };
   const saveOutbreakAction = (event: FormEvent) => {
     event.preventDefault();
-    if (!actionForm.outbreakId) return setToast("Select an outbreak first.");
-    void runAction("outbreak-action", api.post(`/infection-control/outbreaks/${actionForm.outbreakId}/actions`, actionForm), "Outbreak response action saved.");
+    if (!actionForm.investigationId) return setToast("Select an investigation first.");
+    void runAction("outbreak-action", api.post(`/infection-control/outbreak-investigations/${actionForm.investigationId}/actions`, actionForm), "Outbreak response intervention saved.");
   };
   const saveCssdProcessing = (event: FormEvent) => {
     event.preventDefault();
@@ -464,7 +549,7 @@ export default function InfectionControlView() {
       {activeTab === "surveillance" ? (
         <div className="infection-layout">
           <section className="nursing-worklist">
-            <div className="pv-search-bar infection-filter-bar">
+            <div className="pv-search-bar infection-filter-bar flex-wrap">
               <div className="pv-search-wrap">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input className="pv-search" placeholder="Search patient, organism, ward..." value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -474,6 +559,12 @@ export default function InfectionControlView() {
                 <option value="OPEN">Open</option>
                 <option value="MDRO">MDRO</option>
               </select>
+              <select className="nursing-filter-select" value={wardFilter} onChange={(e) => setWardFilter(e.target.value)}>
+                <option value="ALL">All Wards</option>
+                {wardOptions.map((w) => <option key={w} value={w}>{w}</option>)}
+              </select>
+              <input type="date" className="nursing-filter-select" aria-label="From date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <input type="date" className="nursing-filter-select" aria-label="To date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </div>
             <div className="pv-table-wrap">
               <table className="pv-table">
@@ -485,9 +576,40 @@ export default function InfectionControlView() {
                       <td>{row.organism || "-"}</td>
                       <td>{row.classification || row.haiType}</td>
                       <td>{row.wardId || "-"}</td>
-                      <td><button type="button" className="text-xs underline text-blue-700" onClick={(e) => { e.stopPropagation(); setClassifyForm({ caseId: row.id, classification: row.classification || "CONFIRMED_HAI", investigationStatus: "CLASSIFIED", caseDefinitionVersion: "1.0", labResultId: row.labResultId || "", riskFactors: row.riskFactors || "", investigationResults: row.investigationResults || "" }); setModal("classify"); }}>Classify</button></td>
+                      <td>
+                        <div className="flex gap-2">
+                          <button type="button" className="text-xs underline text-blue-700" onClick={(e) => { e.stopPropagation(); setClassifyForm({ caseId: row.id, classification: row.classification || "CONFIRMED_HAI", investigationStatus: "CLASSIFIED", caseDefinitionVersion: row.caseDefinitionVersion || "1.0", labResultId: row.labResultId || "", riskFactors: row.riskFactors || "", investigationResults: row.investigationResults || "" }); setModal("classify"); }}>Classify</button>
+                          <button type="button" className="text-xs underline text-slate-700" onClick={(e) => { e.stopPropagation(); void inspectCaseHistory(row.id); }}>History</button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-4 pv-table-wrap">
+              <div className="flex justify-between items-center px-3 py-2 border-b">
+                <h3 className="text-sm font-semibold">Real-Time Surveillance Alerts ({surveillanceAlerts.filter((a) => a.status === "NEW").length} New)</h3>
+                <button type="button" className="text-xs underline text-blue-700" onClick={() => void runAction("eval-alerts", api.post("/infection-control/surveillance-alerts/evaluate", {}), "Surveillance alerts evaluated (deduplicated).", false)}>Evaluate Alerts</button>
+              </div>
+              <table className="pv-table">
+                <thead><tr><th>Code / Source</th><th>Summary</th><th>Severity</th><th>Status</th><th>Disposition</th></tr></thead>
+                <tbody>
+                  {surveillanceAlerts.length ? surveillanceAlerts.slice(0, 8).map((a) => (
+                    <tr key={a.id}>
+                      <td><strong>{a.alertCode}</strong><small className="block">{a.sourceModule}</small></td>
+                      <td>{a.summary}</td>
+                      <td><span className={`pv-badge ${["CRITICAL", "HIGH"].includes(a.severity) ? "is-danger" : "is-warning"}`}>{a.severity}</span></td>
+                      <td>{a.status}</td>
+                      <td>
+                        <div className="flex flex-wrap gap-1 text-xs">
+                          {a.status === "NEW" ? <button type="button" className="underline text-blue-700" onClick={() => void runAction("al-ack", api.patch(`/infection-control/surveillance-alerts/${a.id}`, { status: "ACKNOWLEDGED" }), "Alert acknowledged.", false)}>Ack</button> : null}
+                          {["NEW", "ACKNOWLEDGED"].includes(a.status) ? <button type="button" className="underline text-amber-700" onClick={() => void runAction("al-inv", api.patch(`/infection-control/surveillance-alerts/${a.id}`, { status: "UNDER_INVESTIGATION" }), "Alert placed under investigation.", false)}>Investigate</button> : null}
+                          {!["FALSE_POSITIVE", "CLOSED"].includes(a.status) ? <button type="button" className="underline text-slate-600" onClick={() => void runAction("al-fp", api.patch(`/infection-control/surveillance-alerts/${a.id}`, { status: "FALSE_POSITIVE", dispositionNotes: "Dismissed on clinical review" }), "Marked false positive.", false)}>Dismiss</button> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  )) : <tr><td colSpan={5} className="pv-empty">No real-time surveillance alerts generated yet.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -501,6 +623,22 @@ export default function InfectionControlView() {
                   )) : <tr><td colSpan={4} className="pv-empty">No validated microbiology lab signals pending review.</td></tr>}
                 </tbody>
               </table>
+            </div>
+            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="pv-table-wrap p-2">
+                <h4 className="text-xs font-semibold mb-1">Device-Associated &amp; SSI Surveillance</h4>
+                <p className="text-xs text-slate-600">Device-associated flags: <strong>{deviceSurveillance?.totalDeviceCases ?? 0}</strong> | SSI flags: <strong>{ssiSurveillance?.totalSsiCases ?? 0}</strong> (Theatre ops: {ssiSurveillance?.recentTheatreProcedures?.length ?? 0})</p>
+                {(deviceSurveillance?.summaryByDevice || []).slice(0, 4).map((d: any) => (
+                  <div key={d.device} className="text-xs flex justify-between border-t pt-1 mt-1"><span>{d.device}</span><span>{d.cases} cases ({d.totalDeviceDays} device-days)</span></div>
+                ))}
+              </div>
+              <div className="pv-table-wrap p-2">
+                <h4 className="text-xs font-semibold mb-1">Antimicrobial Stewardship (Read-Only Consumer)</h4>
+                <p className="text-xs text-slate-600">Published Antibiograms: <strong>{stewardship?.antibiogramCount ?? antibiograms.length}</strong> | Active Antimicrobial Orders: <strong>{stewardship?.activeAntimicrobialOrdersCount ?? 0}</strong></p>
+                {(stewardship?.activeAntimicrobialOrders || []).slice(0, 4).map((o: any) => (
+                  <div key={o.prescriptionId} className="text-xs flex justify-between border-t pt-1 mt-1"><span>{o.medication} ({o.patientName})</span><span>{o.status}</span></div>
+                ))}
+              </div>
             </div>
           </section>
 
@@ -524,7 +662,17 @@ export default function InfectionControlView() {
               <InfoCard title="CSSD Validation" rows={[["Cycles", cycles.length], ["Pass rate", `${totals.sterilisationPassRate || 0}%`], ["Failed", totals.failedCycles || 0]]} />
               <InfoCard title="Stewardship" rows={[["Antibiograms", antibiograms.length], ["Latest organism", antibiograms[0]?.organism || "-"], ["CDSS", antibiograms.length ? "Published" : "-"]]} />
             </div>
-            {selectedIsolation ? <div className="infection-isolation-banner"><ShieldAlert size={18} /><strong>{selectedIsolation.precautionType} precautions</strong><span>{selectedIsolation.ppeRequired?.join?.(", ")} | {selectedIsolation.visitorRestrictions}</span><button type="button" onClick={endIsolation} disabled={saving === "end-isolation"}>Discontinue</button></div> : null}
+            {selectedIsolation ? (
+              <div className="infection-isolation-banner">
+                <ShieldAlert size={18} />
+                <strong>{selectedIsolation.precautionType} precautions</strong>
+                <span>{selectedIsolation.ppeRequired?.join?.(", ")} | {selectedIsolation.visitorRestrictions}</span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => void runAction("cont-isolation", api.patch(`/infection-control/isolations/${selectedIsolation.id}/review`, { decision: "CONTINUE" }), "Isolation clinical review documented.", false)}>Review / Continue</button>
+                  <button type="button" onClick={endIsolation} disabled={saving === "end-isolation"}>Discontinue</button>
+                </div>
+              </div>
+            ) : null}
             <div className="pv-table-wrap infection-table">
               <table className="pv-table">
                 <thead><tr><th>Area</th><th>Measure</th><th>Status</th><th>Date</th></tr></thead>
@@ -544,8 +692,9 @@ export default function InfectionControlView() {
           <section className="nursing-worklist p-3">
             <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
               <h3 className="font-semibold">Configurable Signal Rules &amp; Cluster Investigations</h3>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button type="button" className="nursing-secondary-btn" onClick={() => setModal("rule")}>+ Signal Rule</button>
+                <button type="button" className="nursing-secondary-btn" onClick={() => setModal("outbreak")}>+ Open Investigation</button>
                 <button type="button" className="nursing-action-btn" onClick={() => void runAction("eval", api.post("/infection-control/outbreak-rules/evaluate", {}), "Outbreak signal rules evaluated.", false)}>Evaluate Signals</button>
               </div>
             </div>
@@ -560,9 +709,13 @@ export default function InfectionControlView() {
                     <td><span className="pv-badge is-warning">{inv.status}</span></td>
                     <td>
                       <div className="flex flex-wrap gap-1 text-xs">
+                        <button type="button" className="underline text-slate-700" onClick={() => void inspectLineList(inv.id)}>Line List</button>
+                        <button type="button" className="underline text-indigo-700" onClick={() => { setActionForm((c) => ({ ...c, investigationId: inv.id })); setModal("outbreak-action"); }}>+ Action</button>
                         {inv.status === "SIGNAL_GENERATED" ? <button type="button" className="underline text-blue-700" onClick={() => void runAction("ob-rev", api.patch(`/infection-control/outbreak-investigations/${inv.id}/status`, { status: "UNDER_REVIEW" }), "Signal moved to Under Review.", false)}>Review</button> : null}
+                        {["SIGNAL_GENERATED", "UNDER_REVIEW", "INVESTIGATION_OPEN"].includes(inv.status) ? <button type="button" className="underline text-slate-600" onClick={() => void runAction("ob-fp", api.patch(`/infection-control/outbreak-investigations/${inv.id}/status`, { status: "FALSE_POSITIVE_DISMISSED", findings: "Dismissed after IPC cluster review" }), "Signal dismissed as false positive.", false)}>Dismiss</button> : null}
                         {["UNDER_REVIEW", "INVESTIGATION_OPEN"].includes(inv.status) ? <button type="button" className="underline text-red-700" onClick={() => void runAction("ob-dec", api.patch(`/infection-control/outbreak-investigations/${inv.id}/status`, { status: "OUTBREAK_DECLARED" }), "Outbreak formally declared by authority.", false)}>Declare</button> : null}
                         {inv.status === "OUTBREAK_DECLARED" ? <button type="button" className="underline text-emerald-700" onClick={() => void runAction("ob-res", api.patch(`/infection-control/outbreak-investigations/${inv.id}/status`, { status: "RESOLVED" }), "Investigation resolved.", false)}>Resolve</button> : null}
+                        {inv.status === "RESOLVED" ? <button type="button" className="underline text-emerald-700" onClick={() => void runAction("ob-per", api.patch(`/infection-control/outbreak-investigations/${inv.id}/status`, { status: "POST_EVENT_REVIEW", postEventNotes: "After-action review completed" }), "Post-event review closed.", false)}>Post-Event</button> : null}
                       </div>
                     </td>
                   </tr>
@@ -591,28 +744,54 @@ export default function InfectionControlView() {
       {activeTab === "audits" ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <section className="nursing-worklist p-3">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-semibold">IPC Rounds, PPE Stock &amp; Hand Hygiene Audits</h3>
-              <div className="flex gap-2">
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h3 className="font-semibold">IPC Rounds, Audit Templates &amp; PPE Stock ({auditTemplates.length} Templates)</h3>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="nursing-secondary-btn" onClick={() => setModal("template")}>+ Template</button>
                 <button type="button" className="nursing-secondary-btn" onClick={() => setModal("audit")}>+ Log IPC Audit</button>
                 <button type="button" className="nursing-secondary-btn" onClick={() => setModal("clean")}>+ Request Cleaning</button>
               </div>
             </div>
             <table className="pv-table mb-4">
-              <thead><tr><th>Audit Type</th><th>Ward</th><th>Score</th><th>Risk</th><th>Status</th></tr></thead>
+              <thead><tr><th>Audit Type</th><th>Ward</th><th>Score</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {audits.length ? audits.map((a) => (
-                  <tr key={a.id}><td>{a.auditType}</td><td>{a.wardId || "-"}</td><td>{a.scorePercent ?? "-"}%</td><td>{a.riskLevel}</td><td>{a.status}</td></tr>
+                  <tr key={a.id}>
+                    <td>{a.auditType}</td>
+                    <td>{a.wardId || "-"}</td>
+                    <td>{a.scorePercent ?? "-"}% ({a.riskLevel})</td>
+                    <td>{a.status}</td>
+                    <td>{a.status === "SUBMITTED" ? <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("aud-app", api.patch(`/infection-control/audits/${a.id}/approve`, {}), "Audit run approved.", false)}>Approve</button> : "-"}</td>
+                  </tr>
                 )) : <tr><td colSpan={5} className="pv-empty">No IPC audit runs logged yet. Templates: {auditTemplates.length}.</td></tr>}
               </tbody>
             </table>
             <h4 className="font-semibold text-sm mb-2">Live PPE Inventory Availability (Shared Inventory Ledger)</h4>
-            <table className="pv-table">
+            <table className="pv-table mb-4">
               <thead><tr><th>Supply / PPE Item</th><th>Category</th><th>Available</th><th>Status</th></tr></thead>
               <tbody>
                 {(ppeStock?.items || []).length ? ppeStock.items.slice(0, 8).map((p: any) => (
                   <tr key={p.itemId}><td>{p.name}</td><td>{p.category}</td><td>{p.quantityAvailable}</td><td><span className={`pv-badge ${p.status === "ADEQUATE" ? "is-success" : "is-danger"}`}>{p.status}</span></td></tr>
                 )) : <tr><td colSpan={4} className="pv-empty">No PPE stock items in Inventory yet.</td></tr>}
+              </tbody>
+            </table>
+            <h4 className="font-semibold text-sm mb-2">CSSD Tray Traceability ({cssdProcessing.length}) &amp; Active Recalls ({recalls.filter((r) => r.status !== "RESOLVED").length})</h4>
+            <table className="pv-table">
+              <thead><tr><th>Tray / Recall Ref</th><th>Cycle #</th><th>Stage / Reason</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {recalls.map((r) => (
+                  <tr key={r.recallId}>
+                    <td><strong>{r.recallId}</strong></td>
+                    <td>{r.cycleNumber || "-"}</td>
+                    <td>{r.reason}</td>
+                    <td><span className={`pv-badge ${r.status === "RESOLVED" ? "is-success" : "is-danger"}`}>{r.status}</span></td>
+                    <td>{r.status !== "RESOLVED" ? <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("rcl-res", api.patch(`/infection-control/recalls/${r.recallId}/resolve`, { resolutionNotes: "All affected trays retrieved & re-sterilised" }), "CSSD recall resolved.", false)}>Resolve</button> : "Cleared"}</td>
+                  </tr>
+                ))}
+                {cssdProcessing.slice(0, 6).map((t: any) => (
+                  <tr key={t.recordId}><td>{t.trayBarcode} ({t.trayName})</td><td>{t.cycleNumber || "-"}</td><td>{t.stage} ({t.department})</td><td>{t.integrityCheckPassed ? "PASS" : "FAIL"}</td><td>-</td></tr>
+                ))}
+                {recalls.length === 0 && cssdProcessing.length === 0 ? <tr><td colSpan={5} className="pv-empty">No CSSD tray movements or recalls recorded.</td></tr> : null}
               </tbody>
             </table>
           </section>
@@ -628,9 +807,17 @@ export default function InfectionControlView() {
                     <td>{c.cleaningType}</td>
                     <td>{c.status}</td>
                     <td>
-                      {!["VERIFIED", "FAILED"].includes(c.status) ? (
-                        <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("cln-ver", api.post(`/infection-control/cleaning/${c.id}/verify`, { passed: true, inspectionNotes: "Surface & disinfection verified" }), "Cleaning verified.", false)}>Verify</button>
-                      ) : "-"}
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        {["REQUESTED", "IN_PROGRESS"].includes(c.status) ? (
+                          <button type="button" className="underline text-blue-700" onClick={() => void runAction("cln-qc", api.patch(`/infection-control/cleaning/${c.id}/mark-completed`, {}), "Marked completed pending independent IPC QC.", false)}>Mark Cleaned</button>
+                        ) : null}
+                        {!["VERIFIED", "FAILED"].includes(c.status) ? (
+                          <>
+                            <button type="button" className="underline text-emerald-700" onClick={() => void runAction("cln-ver", api.post(`/infection-control/cleaning/${c.id}/verify`, { passed: true, inspectionNotes: "Surface & disinfection verified" }), "Cleaning verified.", false)}>Verify Pass</button>
+                            <button type="button" className="underline text-red-700" onClick={() => void runAction("cln-fail", api.post(`/infection-control/cleaning/${c.id}/verify`, { passed: false, inspectionNotes: "Failed ATP / visual inspection" }), "Cleaning failed inspection — CAPA triggered.", false)}>Fail</button>
+                          </>
+                        ) : "-"}
+                      </div>
                     </td>
                   </tr>
                 )) : <tr><td colSpan={4} className="pv-empty">No IPC cleaning oversight tasks yet.</td></tr>}
@@ -666,10 +853,12 @@ export default function InfectionControlView() {
                     <td>{c.priority}</td>
                     <td>{c.status}</td>
                     <td>
-                      <div className="flex gap-1 text-xs">
-                        {c.status === "OPEN" ? <button type="button" className="underline text-blue-700" onClick={() => void runAction("cp-pv", api.patch(`/infection-control/capa/${c.id}/status`, { status: "PENDING_VERIFICATION" }), "CAPA marked pending verification.", false)}>Complete</button> : null}
+                      <div className="flex flex-wrap gap-1 text-xs">
+                        {c.status === "OPEN" ? <button type="button" className="underline text-blue-700" onClick={() => void runAction("cp-ip", api.patch(`/infection-control/capa/${c.id}/status`, { status: "IN_PROGRESS" }), "CAPA marked in progress.", false)}>Start</button> : null}
+                        {["OPEN", "IN_PROGRESS", "REOPENED"].includes(c.status) ? <button type="button" className="underline text-blue-700" onClick={() => void runAction("cp-pv", api.patch(`/infection-control/capa/${c.id}/status`, { status: "PENDING_VERIFICATION" }), "CAPA marked pending verification.", false)}>Complete</button> : null}
                         {c.status === "PENDING_VERIFICATION" ? <button type="button" className="underline text-emerald-700" onClick={() => void runAction("cp-ver", api.patch(`/infection-control/capa/${c.id}/status`, { status: "VERIFIED", verificationNotes: "Verified effective" }), "CAPA verified.", false)}>Verify</button> : null}
                         {c.status === "VERIFIED" ? <button type="button" className="underline text-emerald-700" onClick={() => void runAction("cp-cls", api.patch(`/infection-control/capa/${c.id}/status`, { status: "CLOSED" }), "CAPA closed cleanly.", false)}>Close</button> : null}
+                        {c.status === "CLOSED" ? <button type="button" className="underline text-amber-700" onClick={() => void runAction("cp-reo", api.patch(`/infection-control/capa/${c.id}/status`, { status: "REOPENED" }), "CAPA reopened.", false)}>Reopen</button> : null}
                       </div>
                     </td>
                   </tr>
@@ -690,7 +879,16 @@ export default function InfectionControlView() {
                     <td>{p.title} (v{p.version})</td>
                     <td>{p.category}</td>
                     <td>{p.status}</td>
-                    <td>{p.status === "DRAFT" ? <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("pol-app", api.post(`/infection-control/policies/${p.id}/approve`, {}), "Policy approved.", false)}>Approve</button> : `Acks: ${p.acknowledgementCount || 0}`}</td>
+                    <td>
+                      {p.status === "DRAFT" ? (
+                        <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("pol-app", api.post(`/infection-control/policies/${p.id}/approve`, {}), "Policy approved.", false)}>Approve</button>
+                      ) : p.status === "APPROVED" ? (
+                        <div className="flex items-center gap-2 text-xs">
+                          <span>Acks: {p.acknowledgementCount || 0}</span>
+                          <button type="button" className="underline text-blue-700" onClick={() => void runAction("pol-ack", api.post(`/infection-control/policies/${p.id}/acknowledge`, {}), "Policy acknowledged.", false)}>Acknowledge</button>
+                        </div>
+                      ) : `Acks: ${p.acknowledgementCount || 0}`}
+                    </td>
                   </tr>
                 )) : <tr><td colSpan={5} className="pv-empty">No IPC policies drafted yet.</td></tr>}
               </tbody>
@@ -706,19 +904,31 @@ export default function InfectionControlView() {
               </div>
             </div>
             <table className="pv-table mb-4">
-              <thead><tr><th>Manifest #</th><th>Category</th><th>Weight</th><th>Compliance</th><th>Status</th></tr></thead>
+              <thead><tr><th>Manifest #</th><th>Category</th><th>Compliance</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {wastes.length ? wastes.map((w) => (
-                  <tr key={w.id}><td>{w.manifestNumber}</td><td>{w.wasteCategory}</td><td>{w.weightKg ? `${w.weightKg} kg` : "-"}</td><td>{w.segregationCompliant ? "Compliant" : "NONCOMPLIANT"}</td><td>{w.status}</td></tr>
+                  <tr key={w.id}>
+                    <td>{w.manifestNumber}</td>
+                    <td>{w.wasteCategory}{w.weightKg ? ` (${w.weightKg} kg)` : ""}</td>
+                    <td>{w.segregationCompliant ? "Compliant" : "NONCOMPLIANT"}</td>
+                    <td>{w.status}</td>
+                    <td>{w.status !== "DISPOSED" ? <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("wst-disp", api.patch(`/infection-control/waste/${w.id}/status`, { status: "DISPOSED", disposalReference: `DISP-${Date.now().toString(36).toUpperCase()}` }), "Waste manifest marked disposed.", false)}>Mark Disposed</button> : w.disposalReference || "Disposed"}</td>
+                  </tr>
                 )) : <tr><td colSpan={5} className="pv-empty">No waste manifests logged.</td></tr>}
               </tbody>
             </table>
             <h4 className="font-semibold text-sm mb-2">Water, Air, Ventilation &amp; Surface Monitoring</h4>
             <table className="pv-table">
-              <thead><tr><th>Sample Ref</th><th>Category</th><th>Location</th><th>Measured</th><th>Status</th></tr></thead>
+              <thead><tr><th>Sample Ref</th><th>Category</th><th>Location / Value</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {envLogs.length ? envLogs.map((e) => (
-                  <tr key={e.id}><td>{e.sampleReference}</td><td>{e.category}</td><td>{e.location}</td><td>{e.measuredValue || "-"}</td><td>{e.status}</td></tr>
+                  <tr key={e.id}>
+                    <td>{e.sampleReference}</td>
+                    <td>{e.category}</td>
+                    <td>{e.location} ({e.measuredValue || "-"})</td>
+                    <td>{e.status}</td>
+                    <td>{["ACTION_REQUIRED", "NONCOMPLIANT"].includes(e.status) ? <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("env-cls", api.patch(`/infection-control/environmental/${e.id}/status`, { status: "CLOSED", findings: "Remediated & verified within institutional limits" }), "Environmental exception closed.", false)}>Close Alert</button> : "-"}</td>
+                  </tr>
                 )) : <tr><td colSpan={5} className="pv-empty">No environmental monitoring logs yet.</td></tr>}
               </tbody>
             </table>
@@ -743,9 +953,12 @@ export default function InfectionControlView() {
                     <td>{o.publicSummary}{o.redacted ? " [Confidential PII Protected]" : ""}</td>
                     <td>{o.occHealthStatus}</td>
                     <td>
-                      {o.occHealthStatus !== "REFERRED" ? (
-                        <button type="button" className="underline text-blue-700 text-xs" onClick={() => void runAction("occ-ref", api.post(`/infection-control/occupational-incidents/${o.id}/refer`, {}), "Referred confidentially to Occupational Health.", false)}>Refer Occ-Health</button>
-                      ) : o.occHealthReferralRef || "Referred"}
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        <button type="button" className="underline text-slate-700" onClick={() => void inspectConfidentialIncident(o.id)}>Details / Follow-Up</button>
+                        {o.occHealthStatus !== "REFERRED" ? (
+                          <button type="button" className="underline text-blue-700" onClick={() => void runAction("occ-ref", api.post(`/infection-control/occupational-incidents/${o.id}/refer`, {}), "Referred confidentially to Occupational Health.", false)}>Refer Occ-Health</button>
+                        ) : <span>{o.occHealthReferralRef || "Referred"}</span>}
+                      </div>
                     </td>
                   </tr>
                 )) : <tr><td colSpan={5} className="pv-empty">No occupational safety incidents recorded.</td></tr>}
@@ -754,16 +967,33 @@ export default function InfectionControlView() {
           </section>
 
           <section className="nursing-worklist p-3">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-semibold">Staff IPC Competency &amp; Training ({trainingCompliance?.completed || 0}/{trainingCompliance?.total || 0})</h3>
-              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("train")}>+ Assign Training</button>
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <h3 className="font-semibold">Staff IPC Training ({trainingCompliance?.completed || 0}/{trainingCompliance?.total || 0}) &amp; OHS Clearances ({clearances.length})</h3>
+              <div className="flex gap-2">
+                <button type="button" className="nursing-secondary-btn" onClick={() => setModal("clearance")}>+ OHS Clearance</button>
+                <button type="button" className="nursing-secondary-btn" onClick={() => setModal("train")}>+ Assign Training</button>
+              </div>
             </div>
-            <table className="pv-table">
-              <thead><tr><th>Staff Member</th><th>Program</th><th>Status</th><th>Completed</th></tr></thead>
+            <table className="pv-table mb-4">
+              <thead><tr><th>Staff Member</th><th>Program</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {(trainingCompliance?.items || []).length ? trainingCompliance.items.map((t: any) => (
-                  <tr key={t.id}><td>{t.staff ? `${t.staff.firstName} ${t.staff.lastName}` : t.staffId}</td><td>{t.trainingType}</td><td>{t.status}</td><td>{t.completedDate ? formatDate(t.completedDate) : "Pending"}</td></tr>
+                  <tr key={t.id}>
+                    <td>{t.staff ? `${t.staff.firstName} ${t.staff.lastName}` : t.staffId}</td>
+                    <td>{t.trainingType}</td>
+                    <td>{t.status}</td>
+                    <td>{t.status !== "COMPLETED" ? <button type="button" className="underline text-emerald-700 text-xs" onClick={() => void runAction("trn-cmp", api.patch(`/infection-control/training/${t.id}`, { status: "COMPLETED" }), "Training marked completed.", false)}>Complete</button> : formatDate(t.completedDate)}</td>
+                  </tr>
                 )) : <tr><td colSpan={4} className="pv-empty">No IPC training records assigned.</td></tr>}
+              </tbody>
+            </table>
+            <h4 className="font-semibold text-sm mb-2">Occupational Safety &amp; Immunization Clearances</h4>
+            <table className="pv-table">
+              <thead><tr><th>Staff</th><th>Clearance</th><th>Status</th><th>Privacy</th></tr></thead>
+              <tbody>
+                {clearances.length ? clearances.map((c) => (
+                  <tr key={c.id}><td>{c.staffName}</td><td>{c.clearanceType}</td><td>{c.verificationStatus}</td><td>{c.redacted ? "Protected" : "OHS Verified"}</td></tr>
+                )) : <tr><td colSpan={4} className="pv-empty">No staff occupational clearances logged yet.</td></tr>}
               </tbody>
             </table>
           </section>
@@ -771,12 +1001,19 @@ export default function InfectionControlView() {
       ) : null}
 
       {/* Core & Governance Modals */}
-      {modal === "hai" ? <InfectionModal tone="danger" title="HAI Surveillance Flag" subtitle="Link patient, encounter, organism & implicated device." onSubmit={saveHai} onClose={() => setModal("")} saving={saving === "hai"} saveText="Save HAI"><div className="infection-form-grid">
+      {modal === "hai" ? <InfectionModal tone="danger" title="HAI Surveillance Flag" subtitle="Link patient, encounter, organism, lab signal & implicated device/procedure." onSubmit={saveHai} onClose={() => setModal("")} saving={saving === "hai"} saveText="Save HAI"><div className="infection-form-grid">
         <Field label="Patient" wide><select required value={haiForm.patientId} onChange={(e) => setHaiForm({ ...haiForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((p) => <option key={p.id} value={p.id}>{patientName(p)}</option>)}</select></Field>
-        <Field label="HAI type"><input value={haiForm.haiType} onChange={(e) => setHaiForm({ ...haiForm, haiType: e.target.value })} /></Field>
+        <Field label="Infection Category"><select value={haiForm.infectionCategory} onChange={(e) => setHaiForm({ ...haiForm, infectionCategory: e.target.value, haiType: e.target.value })}><option value="SSI">Surgical Site (SSI)</option><option value="CAUTI">Urinary Catheter (CAUTI)</option><option value="CLABSI">Central Line (CLABSI)</option><option value="VAP">Ventilator (VAP)</option><option value="CDI">C. difficile (CDI)</option><option value="MDRO_ALERT">MDRO Alert</option><option value="OTHER">Other</option></select></Field>
         <Field label="Organism"><input value={haiForm.organism} onChange={(e) => setHaiForm({ ...haiForm, organism: e.target.value })} /></Field>
         <Field label="Ward"><input value={haiForm.wardId} onChange={(e) => setHaiForm({ ...haiForm, wardId: e.target.value })} /></Field>
+        <Field label="Onset Date"><input type="date" value={haiForm.onsetDate} onChange={(e) => setHaiForm({ ...haiForm, onsetDate: e.target.value })} /></Field>
         <Field label="Diagnosis date"><input type="date" value={haiForm.diagnosisDate} onChange={(e) => setHaiForm({ ...haiForm, diagnosisDate: e.target.value })} /></Field>
+        <Field label="Implicated Device"><input placeholder="e.g. Urinary catheter, Central line" value={haiForm.implicatedDevice} onChange={(e) => setHaiForm({ ...haiForm, implicatedDevice: e.target.value })} /></Field>
+        <Field label="Device Insertion"><input type="date" value={haiForm.deviceInsertionDate} onChange={(e) => setHaiForm({ ...haiForm, deviceInsertionDate: e.target.value })} /></Field>
+        <Field label="Device Removal"><input type="date" value={haiForm.deviceRemovalDate} onChange={(e) => setHaiForm({ ...haiForm, deviceRemovalDate: e.target.value })} /></Field>
+        <Field label="Lab Result Ref"><select value={haiForm.labResultId} onChange={(e) => setHaiForm({ ...haiForm, labResultId: e.target.value })}><option value="">Optional lab signal...</option>{labSignals.map((s) => <option key={s.labResultId} value={s.labResultId}>{s.testName}: {s.resultValue}</option>)}</select></Field>
+        <Field label="Procedure Ref (SSI)"><input placeholder="OT booking/procedure ref" value={haiForm.procedureRef} onChange={(e) => setHaiForm({ ...haiForm, procedureRef: e.target.value })} /></Field>
+        <Field label="Risk Factors" wide><textarea value={haiForm.riskFactors} onChange={(e) => setHaiForm({ ...haiForm, riskFactors: e.target.value })} /></Field>
       </div></InfectionModal> : null}
 
       {modal === "classify" ? <InfectionModal tone="info" title="Classify & Investigate HAI Case" subtitle="Apply approved institutional case definition & preserve history." onSubmit={(e) => { e.preventDefault(); void runAction("cls", api.patch(`/infection-control/hai/${classifyForm.caseId}/investigate`, classifyForm), "Case classification & history saved."); }} onClose={() => setModal("")} saving={saving === "cls"} saveText="Save Classification"><div className="infection-form-grid">
@@ -786,32 +1023,56 @@ export default function InfectionControlView() {
         <Field label="Investigation Findings" wide><textarea value={classifyForm.investigationResults} onChange={(e) => setClassifyForm({ ...classifyForm, investigationResults: e.target.value })} /></Field>
       </div></InfectionModal> : null}
 
-      {modal === "isolation" ? <InfectionModal tone="warning" title="Coordinate Isolation Precautions" subtitle="Checks isolation bed compatibility & optionally creates a Patient Movement transfer." onSubmit={saveIsolation} onClose={() => setModal("")} saving={saving === "isolation"} saveText="Coordinate Isolation"><div className="infection-form-grid">
+      {modal === "case-history" ? <InfectionModal tone="info" title="HAI Investigation & Classification History" subtitle="Immutable audit trail of case definition versions and classification updates." onSubmit={(e) => { e.preventDefault(); setModal(""); }} onClose={() => setModal("")} saving={false} saveText="Done"><div className="space-y-2 text-xs max-h-72 overflow-auto">
+        {(selectedCaseHistory?.history || []).length ? selectedCaseHistory.history.map((h: any) => (
+          <div key={h.id} className="p-2 border rounded"><strong>{h.previousClass} → {h.newClass}</strong> ({h.previousStatus} → {h.newStatus})<p>{h.findings || "-"}</p><small>{formatDate(h.recordedAt)} by {h.actorId}</small></div>
+        )) : <p>No historical changes logged yet for this case.</p>}
+      </div></InfectionModal> : null}
+
+      {modal === "isolation" ? <InfectionModal tone="warning" title="Coordinate Isolation Precautions" subtitle="Checks isolation bed compatibility & optionally creates a Patient Movement transfer + handover." onSubmit={saveIsolation} onClose={() => setModal("")} saving={saving === "isolation"} saveText="Coordinate Isolation"><div className="infection-form-grid">
         <Field label="Patient" wide><select required value={isolationForm.patientId} onChange={(e) => setIsolationForm({ ...isolationForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((p) => <option key={p.id} value={p.id}>{patientName(p)}</option>)}</select></Field>
         <Field label="Precaution type"><select value={isolationForm.precautionType} onChange={(e) => setIsolationForm({ ...isolationForm, precautionType: e.target.value })}><option>STANDARD</option><option>CONTACT</option><option>DROPLET</option><option>AIRBORNE</option><option>PROTECTIVE</option></select></Field>
         <Field label="Organism"><input value={isolationForm.organism} onChange={(e) => setIsolationForm({ ...isolationForm, organism: e.target.value })} /></Field>
+        <Field label="Target Bed ID (Optional)"><input placeholder="Optional bed UUID" value={isolationForm.bedId} onChange={(e) => setIsolationForm({ ...isolationForm, bedId: e.target.value })} /></Field>
         <Field label="Reason" wide><textarea required value={isolationForm.reason} onChange={(e) => setIsolationForm({ ...isolationForm, reason: e.target.value })} /></Field>
-        <Check label="Create Patient Movement transfer request to isolation ward" checked={isolationForm.createTransferRequest} onChange={(v) => setIsolationForm({ ...isolationForm, createTransferRequest: v })} />
+        <Check label="Block incompatible non-isolation beds" checked={isolationForm.blockIncompatibleBed} onChange={(v) => setIsolationForm({ ...isolationForm, blockIncompatibleBed: v })} />
+        <Check label="Create Patient Movement transfer request & precaution handover" checked={isolationForm.createTransferRequest} onChange={(v) => setIsolationForm({ ...isolationForm, createTransferRequest: v })} />
       </div></InfectionModal> : null}
 
-      {modal === "hand" ? <InfectionModal tone="info" title="WHO Hand Hygiene Audit" subtitle="Record direct hand hygiene observations." onSubmit={saveHand} onClose={() => setModal("")} saving={saving === "hand"} saveText="Save Audit"><div className="infection-form-grid"><Field label="Ward"><input value={handForm.wardId} onChange={(e) => setHandForm({ ...handForm, wardId: e.target.value })} /></Field><Field label="Opportunities"><input type="number" value={handForm.totalOpportunities} onChange={(e) => setHandForm({ ...handForm, totalOpportunities: e.target.value })} /></Field><Field label="Taken"><input type="number" value={handForm.opportunitiesTaken} onChange={(e) => setHandForm({ ...handForm, opportunitiesTaken: e.target.value })} /></Field></div></InfectionModal> : null}
-      {modal === "cycle" ? <InfectionModal tone="purple" title="CSSD Sterilisation Cycle" subtitle="Validate physical & biological indicators." onSubmit={saveCycle} onClose={() => setModal("")} saving={saving === "cycle"} saveText="Save Cycle"><div className="infection-form-grid"><Field label="Autoclave"><input value={cycleForm.autoclaveId} onChange={(e) => setCycleForm({ ...cycleForm, autoclaveId: e.target.value })} /></Field><Field label="Temperature C"><input type="number" value={cycleForm.temperatureC} onChange={(e) => setCycleForm({ ...cycleForm, temperatureC: e.target.value })} /></Field><Field label="Pressure Bar"><input type="number" value={cycleForm.pressureBar} onChange={(e) => setCycleForm({ ...cycleForm, pressureBar: e.target.value })} /></Field><Field label="Hold Min"><input type="number" value={cycleForm.holdTimeMin} onChange={(e) => setCycleForm({ ...cycleForm, holdTimeMin: e.target.value })} /></Field><Field label="Chemical"><select value={cycleForm.chemicalIndicatorResult} onChange={(e) => setCycleForm({ ...cycleForm, chemicalIndicatorResult: e.target.value })}><option>PASS</option><option>FAIL</option></select></Field></div></InfectionModal> : null}
+      {modal === "hand" ? <InfectionModal tone="info" title="WHO Hand Hygiene Audit" subtitle="Record direct hand hygiene observations by moment and staff cadre." onSubmit={saveHand} onClose={() => setModal("")} saving={saving === "hand"} saveText="Save Audit"><div className="infection-form-grid"><Field label="Ward"><input value={handForm.wardId} onChange={(e) => setHandForm({ ...handForm, wardId: e.target.value })} /></Field><Field label="Staff Cadre"><select value={handForm.staffRole} onChange={(e) => setHandForm({ ...handForm, staffRole: e.target.value })}><option>NURSE</option><option>DOCTOR</option><option>ALLIED_HEALTH</option><option>HOUSEKEEPING</option></select></Field><Field label="WHO Moment"><select value={handForm.moment} onChange={(e) => setHandForm({ ...handForm, moment: e.target.value })}><option>BEFORE_PATIENT_CONTACT</option><option>BEFORE_ASEPTIC</option><option>AFTER_BODY_FLUID</option><option>AFTER_PATIENT_CONTACT</option><option>AFTER_SURROUNDINGS</option></select></Field><Field label="Opportunities"><input type="number" value={handForm.totalOpportunities} onChange={(e) => setHandForm({ ...handForm, totalOpportunities: e.target.value })} /></Field><Field label="Taken"><input type="number" value={handForm.opportunitiesTaken} onChange={(e) => setHandForm({ ...handForm, opportunitiesTaken: e.target.value })} /></Field><Check label="Handrub / Soap Available" checked={handForm.productAvailable} onChange={(v) => setHandForm({ ...handForm, productAvailable: v })} /><Check label="Sink Functional" checked={handForm.sinkFunctional} onChange={(v) => setHandForm({ ...handForm, sinkFunctional: v })} /></div></InfectionModal> : null}
+      {modal === "cycle" ? <InfectionModal tone="purple" title="CSSD Sterilisation Cycle" subtitle="Validate physical & biological indicators." onSubmit={saveCycle} onClose={() => setModal("")} saving={saving === "cycle"} saveText="Save Cycle"><div className="infection-form-grid"><Field label="Autoclave"><input value={cycleForm.autoclaveId} onChange={(e) => setCycleForm({ ...cycleForm, autoclaveId: e.target.value })} /></Field><Field label="Cycle #"><input value={cycleForm.cycleNumber} onChange={(e) => setCycleForm({ ...cycleForm, cycleNumber: e.target.value })} /></Field><Field label="Temperature C"><input type="number" value={cycleForm.temperatureC} onChange={(e) => setCycleForm({ ...cycleForm, temperatureC: e.target.value })} /></Field><Field label="Pressure Bar"><input type="number" value={cycleForm.pressureBar} onChange={(e) => setCycleForm({ ...cycleForm, pressureBar: e.target.value })} /></Field><Field label="Hold Min"><input type="number" value={cycleForm.holdTimeMin} onChange={(e) => setCycleForm({ ...cycleForm, holdTimeMin: e.target.value })} /></Field><Field label="Chemical"><select value={cycleForm.chemicalIndicatorResult} onChange={(e) => setCycleForm({ ...cycleForm, chemicalIndicatorResult: e.target.value })}><option>PASS</option><option>FAIL</option></select></Field><Field label="Bowie-Dick"><select value={cycleForm.bowieDickResult} onChange={(e) => setCycleForm({ ...cycleForm, bowieDickResult: e.target.value })}><option>PASS</option><option>FAIL</option></select></Field><Field label="Trays"><input placeholder="TRAY-01, TRAY-02" value={cycleForm.trays} onChange={(e) => setCycleForm({ ...cycleForm, trays: e.target.value })} /></Field></div></InfectionModal> : null}
       {modal === "antibiogram" ? <InfectionModal tone="teal" title="Antibiogram Publication" subtitle="Publish susceptibility trends." onSubmit={saveAntibiogram} onClose={() => setModal("")} saving={saving === "antibiogram"} saveText="Publish"><div className="infection-form-grid"><Field label="Organism"><input required value={antibiogramForm.organism} onChange={(e) => setAntibiogramForm({ ...antibiogramForm, organism: e.target.value })} /></Field><Field label="Isolates"><input type="number" value={antibiogramForm.isolateCount} onChange={(e) => setAntibiogramForm({ ...antibiogramForm, isolateCount: e.target.value })} /></Field></div></InfectionModal> : null}
-      {modal === "outbreak" ? <InfectionModal tone="blue" title="Open Outbreak Investigation" subtitle="Track cluster line lists." onSubmit={saveOutbreak} onClose={() => setModal("")} saving={saving === "outbreak"} saveText="Open"><div className="infection-form-grid"><Field label="Organism"><input value={outbreakForm.organism} onChange={(e) => setOutbreakForm({ ...outbreakForm, organism: e.target.value })} /></Field><Field label="Ward"><input value={outbreakForm.wardId} onChange={(e) => setOutbreakForm({ ...outbreakForm, wardId: e.target.value })} /></Field></div></InfectionModal> : null}
-      {modal === "outbreak-action" ? <InfectionModal tone="success" title="Outbreak Response Action" subtitle="Record intervention." onSubmit={saveOutbreakAction} onClose={() => setModal("")} saving={saving === "outbreak-action"} saveText="Save"><div className="infection-form-grid"><Field label="Notes" wide><textarea value={actionForm.notes} onChange={(e) => setActionForm({ ...actionForm, notes: e.target.value })} /></Field></div></InfectionModal> : null}
-      {modal === "cssd" ? <InfectionModal tone="purple" title="CSSD Tray Processing" subtitle="Log instrument stage." onSubmit={saveCssdProcessing} onClose={() => setModal("")} saving={saving === "cssd-processing"} saveText="Save"><div className="infection-form-grid"><Field label="Tray Barcode"><input required value={cssdForm.trayBarcode} onChange={(e) => setCssdForm({ ...cssdForm, trayBarcode: e.target.value })} /></Field><Field label="Stage"><select value={cssdForm.stage} onChange={(e) => setCssdForm({ ...cssdForm, stage: e.target.value })}><option>DECONTAMINATION</option><option>PACKAGING</option><option>ISSUED</option></select></Field></div></InfectionModal> : null}
-      {modal === "recall" ? <InfectionModal tone="danger" title="CSSD Recall Enforcement" subtitle="Quarantine distributed trays from failed cycle." onSubmit={saveRecall} onClose={() => setModal("")} saving={saving === "recall"} saveText="Enforce Recall"><div className="infection-form-grid"><Field label="Cycle #"><input required value={recallForm.cycleNumber} onChange={(e) => setRecallForm({ ...recallForm, cycleNumber: e.target.value })} /></Field><Field label="Reason" wide><textarea required value={recallForm.reason} onChange={(e) => setRecallForm({ ...recallForm, reason: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "outbreak" ? <InfectionModal tone="blue" title="Open Cluster Investigation" subtitle="Starts in UNDER_REVIEW / INVESTIGATION_OPEN (never auto-declares outbreak)." onSubmit={saveOutbreak} onClose={() => setModal("")} saving={saving === "outbreak"} saveText="Open Investigation"><div className="infection-form-grid"><Field label="Title" wide><input value={outbreakForm.title} onChange={(e) => setOutbreakForm({ ...outbreakForm, title: e.target.value })} /></Field><Field label="Organism"><input value={outbreakForm.organism} onChange={(e) => setOutbreakForm({ ...outbreakForm, organism: e.target.value })} /></Field><Field label="Ward"><input value={outbreakForm.wardId} onChange={(e) => setOutbreakForm({ ...outbreakForm, wardId: e.target.value })} /></Field><Field label="Findings" wide><textarea value={outbreakForm.findings} onChange={(e) => setOutbreakForm({ ...outbreakForm, findings: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "outbreak-action" ? <InfectionModal tone="success" title="Outbreak Response Intervention" subtitle="Record response action on cluster investigation." onSubmit={saveOutbreakAction} onClose={() => setModal("")} saving={saving === "outbreak-action"} saveText="Save Intervention"><div className="infection-form-grid"><Field label="Action Type"><input value={actionForm.actionType} onChange={(e) => setActionForm({ ...actionForm, actionType: e.target.value })} /></Field><Field label="Responsible"><input value={actionForm.responsiblePerson} onChange={(e) => setActionForm({ ...actionForm, responsiblePerson: e.target.value })} /></Field><Field label="Notes" wide><textarea value={actionForm.notes} onChange={(e) => setActionForm({ ...actionForm, notes: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "line-list" ? <InfectionModal tone="blue" title="Outbreak Line List & Contact Records" subtitle="Authoritative HAI surveillance cases and contact tracing records linked to this cluster." onSubmit={(e) => { e.preventDefault(); setModal(""); }} onClose={() => setModal("")} saving={false} saveText="Close"><div className="space-y-2 text-xs max-h-72 overflow-auto">
+        <p><strong>Investigation:</strong> {selectedLineList?.investigation?.investigationCode} ({selectedLineList?.investigation?.status})</p>
+        <p><strong>Linked Cases:</strong> {selectedLineList?.lineListCases?.length || 0} | <strong>Contacts Traced:</strong> {selectedLineList?.contactRecords?.length || 0}</p>
+        {(selectedLineList?.lineListCases || []).map((c: any) => <div key={c.id} className="p-2 border rounded">{c.haiType} | {c.organism || "-"} | {c.classification}</div>)}
+        {(selectedLineList?.contactRecords || []).map((r: any) => <div key={r.id} className="p-2 border rounded">Contact: {r.contactLabel} ({r.contactType}) — {r.inclusionReason}</div>)}
+      </div></InfectionModal> : null}
+      {modal === "cssd" ? <InfectionModal tone="purple" title="CSSD Tray Processing" subtitle="Issuing a tray enforces safety hard stops against failed cycles & active recalls." onSubmit={saveCssdProcessing} onClose={() => setModal("")} saving={saving === "cssd-processing"} saveText="Save"><div className="infection-form-grid"><Field label="Tray Barcode"><input required value={cssdForm.trayBarcode} onChange={(e) => setCssdForm({ ...cssdForm, trayBarcode: e.target.value })} /></Field><Field label="Tray Name"><input value={cssdForm.trayName} onChange={(e) => setCssdForm({ ...cssdForm, trayName: e.target.value })} /></Field><Field label="Cycle #"><input value={cssdForm.cycleNumber} onChange={(e) => setCssdForm({ ...cssdForm, cycleNumber: e.target.value })} /></Field><Field label="Stage"><select value={cssdForm.stage} onChange={(e) => setCssdForm({ ...cssdForm, stage: e.target.value })}><option>DECONTAMINATION</option><option>CLEANING</option><option>INSPECTION</option><option>PACKAGING</option><option>STERILE_STORAGE</option><option>ISSUED</option></select></Field></div></InfectionModal> : null}
+      {modal === "recall" ? <InfectionModal tone="danger" title="CSSD Recall Enforcement" subtitle="Quarantine distributed trays from failed cycle." onSubmit={saveRecall} onClose={() => setModal("")} saving={saving === "recall"} saveText="Enforce Recall"><div className="infection-form-grid"><Field label="Cycle #"><input required value={recallForm.cycleNumber} onChange={(e) => setRecallForm({ ...recallForm, cycleNumber: e.target.value })} /></Field><Field label="Affected Trays"><input value={recallForm.affectedTrays} onChange={(e) => setRecallForm({ ...recallForm, affectedTrays: e.target.value })} /></Field><Field label="Reason" wide><textarea required value={recallForm.reason} onChange={(e) => setRecallForm({ ...recallForm, reason: e.target.value })} /></Field></div></InfectionModal> : null}
       {modal === "exposure" ? <InfectionModal tone="warning" title="Legacy Exposure Log" subtitle="Log exposure." onSubmit={saveExposure} onClose={() => setModal("")} saving={saving === "exposure"} saveText="Save"><div className="infection-form-grid"><Field label="Staff Name"><input required value={exposureForm.staffName} onChange={(e) => setExposureForm({ ...exposureForm, staffName: e.target.value })} /></Field></div></InfectionModal> : null}
       {modal === "rule" ? <InfectionModal tone="blue" title="Configure Outbreak Signal Rule" subtitle="Signals require human IPC authority review." onSubmit={(e) => { e.preventDefault(); void runAction("rule", api.post("/infection-control/outbreak-rules", { ...ruleForm, thresholdCases: Number(ruleForm.thresholdCases || 3), windowDays: Number(ruleForm.windowDays || 14) }), "Signal rule saved."); }} onClose={() => setModal("")} saving={saving === "rule"} saveText="Save Rule"><div className="infection-form-grid"><Field label="Rule Name" wide><input required value={ruleForm.ruleName} onChange={(e) => setRuleForm({ ...ruleForm, ruleName: e.target.value })} /></Field><Field label="Organism"><input value={ruleForm.organism} onChange={(e) => setRuleForm({ ...ruleForm, organism: e.target.value })} /></Field><Field label="Ward"><input value={ruleForm.wardId} onChange={(e) => setRuleForm({ ...ruleForm, wardId: e.target.value })} /></Field><Field label="Threshold Cases"><input type="number" value={ruleForm.thresholdCases} onChange={(e) => setRuleForm({ ...ruleForm, thresholdCases: e.target.value })} /></Field><Field label="Window (Days)"><input type="number" value={ruleForm.windowDays} onChange={(e) => setRuleForm({ ...ruleForm, windowDays: e.target.value })} /></Field></div></InfectionModal> : null}
-      {modal === "contactRec" ? <InfectionModal tone="info" title="Record Exposed Contact" subtitle="Document investigation inclusion reason without presuming infection." onSubmit={(e) => { e.preventDefault(); void runAction("ctr", api.post("/infection-control/contact-records", contactRecForm), "Contact tracing record saved."); }} onClose={() => setModal("")} saving={saving === "ctr"} saveText="Save Contact"><div className="infection-form-grid"><Field label="Type"><select value={contactRecForm.contactType} onChange={(e) => setContactRecForm({ ...contactRecForm, contactType: e.target.value })}><option>PATIENT</option><option>STAFF</option><option>VISITOR</option></select></Field><Field label="Contact Label"><input required value={contactRecForm.contactLabel} onChange={(e) => setContactRecForm({ ...contactRecForm, contactLabel: e.target.value })} /></Field><Field label="Ward"><input value={contactRecForm.wardId} onChange={(e) => setContactRecForm({ ...contactRecForm, wardId: e.target.value })} /></Field><Field label="Inclusion Reason" wide><textarea required value={contactRecForm.inclusionReason} onChange={(e) => setContactRecForm({ ...contactRecForm, inclusionReason: e.target.value })} /></Field></div></InfectionModal> : null}
-      {modal === "audit" ? <InfectionModal tone="info" title="Submit IPC Inspection Audit" subtitle="Record PPE, hand hygiene, ward or environmental inspection." onSubmit={(e) => { e.preventDefault(); void runAction("aud", api.post("/infection-control/audits", { ...auditRunForm, scorePercent: Number(auditRunForm.scorePercent || 0) }), "IPC audit saved."); }} onClose={() => setModal("")} saving={saving === "aud"} saveText="Submit Audit"><div className="infection-form-grid"><Field label="Category"><select value={auditRunForm.auditType} onChange={(e) => setAuditRunForm({ ...auditRunForm, auditType: e.target.value })}><option>WARD_IPC</option><option>HAND_HYGIENE</option><option>PPE</option><option>ISOLATION</option><option>CLEANING</option><option>WASTE</option><option>STERILIZATION</option></select></Field><Field label="Ward / Dept"><input value={auditRunForm.wardId} onChange={(e) => setAuditRunForm({ ...auditRunForm, wardId: e.target.value })} /></Field><Field label="Score %"><input type="number" value={auditRunForm.scorePercent} onChange={(e) => setAuditRunForm({ ...auditRunForm, scorePercent: e.target.value })} /></Field><Field label="Findings" wide><textarea value={auditRunForm.findingsSummary} onChange={(e) => setAuditRunForm({ ...auditRunForm, findingsSummary: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "contactRec" ? <InfectionModal tone="info" title="Record Exposed Contact" subtitle="Document investigation inclusion reason without presuming infection." onSubmit={(e) => { e.preventDefault(); void runAction("ctr", api.post("/infection-control/contact-records", contactRecForm), "Contact tracing record saved."); }} onClose={() => setModal("")} saving={saving === "ctr"} saveText="Save Contact"><div className="infection-form-grid"><Field label="Investigation"><select value={contactRecForm.outbreakId} onChange={(e) => setContactRecForm({ ...contactRecForm, outbreakId: e.target.value })}><option value="">Optional investigation...</option>{investigations.map((i) => <option key={i.id} value={i.id}>{i.investigationCode}</option>)}</select></Field><Field label="Type"><select value={contactRecForm.contactType} onChange={(e) => setContactRecForm({ ...contactRecForm, contactType: e.target.value })}><option>PATIENT</option><option>STAFF</option><option>VISITOR</option></select></Field><Field label="Contact Label"><input required value={contactRecForm.contactLabel} onChange={(e) => setContactRecForm({ ...contactRecForm, contactLabel: e.target.value })} /></Field><Field label="Ward"><input value={contactRecForm.wardId} onChange={(e) => setContactRecForm({ ...contactRecForm, wardId: e.target.value })} /></Field><Field label="Inclusion Reason" wide><textarea required value={contactRecForm.inclusionReason} onChange={(e) => setContactRecForm({ ...contactRecForm, inclusionReason: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "template" ? <InfectionModal tone="info" title="Create IPC Audit Template" subtitle="Define reusable checklists for wards, PPE, cleaning & CSSD." onSubmit={(e) => { e.preventDefault(); void runAction("tmpl", api.post("/infection-control/audit-templates", { ...templateForm, sections: [{ title: "Core IPC Compliance", items: ["PPE availability", "Hand hygiene points", "Segregated waste bins"] }] }), "Audit template created."); }} onClose={() => setModal("")} saving={saving === "tmpl"} saveText="Create Template"><div className="infection-form-grid"><Field label="Title" wide><input required value={templateForm.title} onChange={(e) => setTemplateForm({ ...templateForm, title: e.target.value })} /></Field><Field label="Category"><select value={templateForm.category} onChange={(e) => setTemplateForm({ ...templateForm, category: e.target.value })}><option>WARD_IPC</option><option>HAND_HYGIENE</option><option>PPE</option><option>ISOLATION</option><option>CLEANING</option><option>WASTE</option><option>STERILIZATION</option></select></Field><Field label="Frequency"><select value={templateForm.frequency} onChange={(e) => setTemplateForm({ ...templateForm, frequency: e.target.value })}><option>DAILY</option><option>WEEKLY</option><option>MONTHLY</option><option>QUARTERLY</option></select></Field></div></InfectionModal> : null}
+      {modal === "audit" ? <InfectionModal tone="info" title="Submit IPC Inspection Audit" subtitle="Record PPE, hand hygiene, ward or environmental inspection." onSubmit={(e) => { e.preventDefault(); void runAction("aud", api.post("/infection-control/audits", { ...auditRunForm, scorePercent: Number(auditRunForm.scorePercent || 0) }), "IPC audit saved."); }} onClose={() => setModal("")} saving={saving === "aud"} saveText="Submit Audit"><div className="infection-form-grid"><Field label="Template"><select value={auditRunForm.templateId} onChange={(e) => setAuditRunForm({ ...auditRunForm, templateId: e.target.value })}><option value="">Ad-hoc / No template</option>{auditTemplates.map((t) => <option key={t.id} value={t.id}>{t.title} (v{t.version})</option>)}</select></Field><Field label="Category"><select value={auditRunForm.auditType} onChange={(e) => setAuditRunForm({ ...auditRunForm, auditType: e.target.value })}><option>WARD_IPC</option><option>HAND_HYGIENE</option><option>PPE</option><option>ISOLATION</option><option>CLEANING</option><option>WASTE</option><option>STERILIZATION</option></select></Field><Field label="Ward / Dept"><input value={auditRunForm.wardId} onChange={(e) => setAuditRunForm({ ...auditRunForm, wardId: e.target.value })} /></Field><Field label="Score %"><input type="number" value={auditRunForm.scorePercent} onChange={(e) => setAuditRunForm({ ...auditRunForm, scorePercent: e.target.value })} /></Field><Field label="Findings" wide><textarea value={auditRunForm.findingsSummary} onChange={(e) => setAuditRunForm({ ...auditRunForm, findingsSummary: e.target.value })} /></Field></div></InfectionModal> : null}
       {modal === "clean" ? <InfectionModal tone="teal" title="Request IPC Terminal / Isolation Disinfection" subtitle="Dispatches to Housekeeping / Beds cleaning workflow." onSubmit={(e) => { e.preventDefault(); void runAction("cln", api.post("/infection-control/cleaning", cleanForm), "Cleaning oversight request logged."); }} onClose={() => setModal("")} saving={saving === "cln"} saveText="Request Cleaning"><div className="infection-form-grid"><Field label="Ward"><input value={cleanForm.wardId} onChange={(e) => setCleanForm({ ...cleanForm, wardId: e.target.value })} /></Field><Field label="Room / Bay"><input value={cleanForm.roomLocation} onChange={(e) => setCleanForm({ ...cleanForm, roomLocation: e.target.value })} /></Field><Field label="Cleaning Type"><select value={cleanForm.cleaningType} onChange={(e) => setCleanForm({ ...cleanForm, cleaningType: e.target.value })}><option>ROUTINE</option><option>TERMINAL</option><option>ISOLATION_DISINFECTION</option><option>SPILL_RESPONSE</option></select></Field></div></InfectionModal> : null}
-      {modal === "capa" ? <InfectionModal tone="warning" title="Create CAPA Action" subtitle="Closure requires independent verification." onSubmit={(e) => { e.preventDefault(); void runAction("cp", api.post("/infection-control/capa", capaForm), "CAPA action created."); }} onClose={() => setModal("")} saving={saving === "cp"} saveText="Create CAPA"><div className="infection-form-grid"><Field label="Finding" wide><input required value={capaForm.findingSummary} onChange={(e) => setCapaForm({ ...capaForm, findingSummary: e.target.value })} /></Field><Field label="Corrective Action" wide><textarea required value={capaForm.correctiveAction} onChange={(e) => setCapaForm({ ...capaForm, correctiveAction: e.target.value })} /></Field><Field label="Root Cause" wide><textarea value={capaForm.rootCause} onChange={(e) => setCapaForm({ ...capaForm, rootCause: e.target.value })} /></Field><Field label="Priority"><select value={capaForm.priority} onChange={(e) => setCapaForm({ ...capaForm, priority: e.target.value })}><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></Field></div></InfectionModal> : null}
-      {modal === "policy" ? <InfectionModal tone="blue" title="Draft Versioned IPC Policy / Protocol" subtitle="Approve to activate and supersede prior version." onSubmit={(e) => { e.preventDefault(); void runAction("pol", api.post("/infection-control/policies", policyForm), "IPC policy drafted."); }} onClose={() => setModal("")} saving={saving === "pol"} saveText="Save Draft Policy"><div className="infection-form-grid"><Field label="Title" wide><input required value={policyForm.title} onChange={(e) => setPolicyForm({ ...policyForm, title: e.target.value })} /></Field><Field label="Code"><input value={policyForm.policyCode} onChange={(e) => setPolicyForm({ ...policyForm, policyCode: e.target.value })} /></Field><Field label="Category"><select value={policyForm.category} onChange={(e) => setPolicyForm({ ...policyForm, category: e.target.value })}><option>IPC</option><option>ISOLATION</option><option>PPE</option><option>CLEANING</option><option>WASTE</option><option>OHS</option></select></Field><Field label="Description" wide><textarea required value={policyForm.description} onChange={(e) => setPolicyForm({ ...policyForm, description: e.target.value })} /></Field></div></InfectionModal> : null}
-      {modal === "waste" ? <InfectionModal tone="warning" title="Healthcare Waste Manifest" subtitle="Track segregated waste collection & contractor disposal." onSubmit={(e) => { e.preventDefault(); void runAction("wst", api.post("/infection-control/waste", { ...wasteForm, containerCount: Number(wasteForm.containerCount || 1), weightKg: wasteForm.weightKg ? Number(wasteForm.weightKg) : undefined }), "Waste manifest recorded."); }} onClose={() => setModal("")} saving={saving === "wst"} saveText="Save Manifest"><div className="infection-form-grid"><Field label="Category"><select value={wasteForm.wasteCategory} onChange={(e) => setWasteForm({ ...wasteForm, wasteCategory: e.target.value })}><option>GENERAL</option><option>INFECTIOUS</option><option>SHARPS</option><option>PHARMACEUTICAL</option><option>CHEMICAL</option><option>PATHOLOGICAL</option></select></Field><Field label="Department"><input value={wasteForm.departmentId} onChange={(e) => setWasteForm({ ...wasteForm, departmentId: e.target.value })} /></Field><Field label="Weight (kg)"><input type="number" value={wasteForm.weightKg} onChange={(e) => setWasteForm({ ...wasteForm, weightKg: e.target.value })} /></Field><Field label="Contractor"><input value={wasteForm.contractorName} onChange={(e) => setWasteForm({ ...wasteForm, contractorName: e.target.value })} /></Field><Check label="Segregation compliant" checked={wasteForm.segregationCompliant} onChange={(v) => setWasteForm({ ...wasteForm, segregationCompliant: v })} /></div></InfectionModal> : null}
-      {modal === "env" ? <InfectionModal tone="teal" title="Environmental Health Sample" subtitle="Water, air, ventilation & surface monitoring." onSubmit={(e) => { e.preventDefault(); void runAction("env", api.post("/infection-control/environmental", envForm), "Environmental sample recorded."); }} onClose={() => setModal("")} saving={saving === "env"} saveText="Save Sample"><div className="infection-form-grid"><Field label="Category"><select value={envForm.category} onChange={(e) => setEnvForm({ ...envForm, category: e.target.value })}><option>WATER_QUALITY</option><option>AIR_QUALITY</option><option>VENTILATION</option><option>TEMPERATURE</option><option>SURFACE_SAMPLING</option></select></Field><Field label="Location"><input required value={envForm.location} onChange={(e) => setEnvForm({ ...envForm, location: e.target.value })} /></Field><Field label="Measured Value"><input value={envForm.measuredValue} onChange={(e) => setEnvForm({ ...envForm, measuredValue: e.target.value })} /></Field><Field label="Status"><select value={envForm.status} onChange={(e) => setEnvForm({ ...envForm, status: e.target.value })}><option>WITHIN_LIMITS</option><option>ACTION_REQUIRED</option><option>NONCOMPLIANT</option></select></Field></div></InfectionModal> : null}
-      {modal === "occ" ? <InfectionModal tone="danger" title="Report Confidential Occupational Incident" subtitle="Confidential staff medical details are segregated by RBAC." onSubmit={(e) => { e.preventDefault(); void runAction("occ", api.post("/infection-control/occupational-incidents", occForm), "Occupational safety incident reported confidentially."); }} onClose={() => setModal("")} saving={saving === "occ"} saveText="Submit Report"><div className="infection-form-grid"><Field label="Category"><select value={occForm.category} onChange={(e) => setOccForm({ ...occForm, category: e.target.value })}><option>NEEDLESTICK_INJURY</option><option>SHARPS_INJURY</option><option>BLOOD_EXPOSURE</option><option>BODY_FLUID_SPLASH</option><option>RESPIRATORY_EXPOSURE</option><option>CHEMICAL_EXPOSURE</option><option>NEAR_MISS</option></select></Field><Field label="Department"><input value={occForm.departmentId} onChange={(e) => setOccForm({ ...occForm, departmentId: e.target.value })} /></Field><Field label="Non-Identifying Public Summary" wide><input required value={occForm.publicSummary} onChange={(e) => setOccForm({ ...occForm, publicSummary: e.target.value })} /></Field><Field label="Confidential Staff Member"><select value={occForm.affectedStaffId} onChange={(e) => setOccForm({ ...occForm, affectedStaffId: e.target.value, staffName: staff.find((s) => s.id === e.target.value)?.firstName || "" })}><option value="">Select staff...</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></Field><Check label="PEP initiated" checked={occForm.pepInitiated} onChange={(v) => setOccForm({ ...occForm, pepInitiated: v })} /></div></InfectionModal> : null}
+      {modal === "capa" ? <InfectionModal tone="warning" title="Create CAPA Action" subtitle="Closure requires independent verification." onSubmit={(e) => { e.preventDefault(); void runAction("cp", api.post("/infection-control/capa", capaForm), "CAPA action created."); }} onClose={() => setModal("")} saving={saving === "cp"} saveText="Create CAPA"><div className="infection-form-grid"><Field label="Finding" wide><input required value={capaForm.findingSummary} onChange={(e) => setCapaForm({ ...capaForm, findingSummary: e.target.value })} /></Field><Field label="Corrective Action" wide><textarea required value={capaForm.correctiveAction} onChange={(e) => setCapaForm({ ...capaForm, correctiveAction: e.target.value })} /></Field><Field label="Preventive Action" wide><textarea value={capaForm.preventiveAction} onChange={(e) => setCapaForm({ ...capaForm, preventiveAction: e.target.value })} /></Field><Field label="Root Cause" wide><textarea value={capaForm.rootCause} onChange={(e) => setCapaForm({ ...capaForm, rootCause: e.target.value })} /></Field><Field label="Priority"><select value={capaForm.priority} onChange={(e) => setCapaForm({ ...capaForm, priority: e.target.value })}><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></Field><Field label="Due Date"><input type="date" value={capaForm.dueDate} onChange={(e) => setCapaForm({ ...capaForm, dueDate: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "policy" ? <InfectionModal tone="blue" title="Draft Versioned IPC Policy / Protocol" subtitle="Approve to activate and supersede prior version." onSubmit={(e) => { e.preventDefault(); void runAction("pol", api.post("/infection-control/policies", policyForm), "IPC policy drafted."); }} onClose={() => setModal("")} saving={saving === "pol"} saveText="Save Draft Policy"><div className="infection-form-grid"><Field label="Title" wide><input required value={policyForm.title} onChange={(e) => setPolicyForm({ ...policyForm, title: e.target.value })} /></Field><Field label="Code"><input value={policyForm.policyCode} onChange={(e) => setPolicyForm({ ...policyForm, policyCode: e.target.value })} /></Field><Field label="Category"><select value={policyForm.category} onChange={(e) => setPolicyForm({ ...policyForm, category: e.target.value })}><option>IPC</option><option>ISOLATION</option><option>PPE</option><option>CLEANING</option><option>WASTE</option><option>OHS</option></select></Field><Field label="Linked Document"><select value={policyForm.documentId} onChange={(e) => setPolicyForm({ ...policyForm, documentId: e.target.value })}><option value="">Optional Document Management link...</option>{documents.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select></Field><div className="wide text-xs border rounded p-2"><strong className="block mb-1">Applicable Departments (Multi-Select):</strong><div className="flex flex-wrap gap-2">{["ICU", "THEATRE", "EMERGENCY", "MEDICAL_WARD", "MATERNITY", "LAB", "CSSD"].map((d) => <label key={d} className="inline-flex items-center gap-1"><input type="checkbox" checked={policyForm.applicableDepartments.includes(d)} onChange={() => setPolicyForm({ ...policyForm, applicableDepartments: toggleMultiId(policyForm.applicableDepartments, d) })} />{d}</label>)}</div></div><Field label="Description" wide><textarea required value={policyForm.description} onChange={(e) => setPolicyForm({ ...policyForm, description: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "waste" ? <InfectionModal tone="warning" title="Healthcare Waste Manifest" subtitle="Track segregated waste collection & contractor disposal." onSubmit={(e) => { e.preventDefault(); void runAction("wst", api.post("/infection-control/waste", { ...wasteForm, containerCount: Number(wasteForm.containerCount || 1), weightKg: wasteForm.weightKg ? Number(wasteForm.weightKg) : undefined }), "Waste manifest recorded."); }} onClose={() => setModal("")} saving={saving === "wst"} saveText="Save Manifest"><div className="infection-form-grid"><Field label="Category"><select value={wasteForm.wasteCategory} onChange={(e) => setWasteForm({ ...wasteForm, wasteCategory: e.target.value })}><option>GENERAL</option><option>INFECTIOUS</option><option>SHARPS</option><option>PHARMACEUTICAL</option><option>CHEMICAL</option><option>PATHOLOGICAL</option></select></Field><Field label="Department"><input value={wasteForm.departmentId} onChange={(e) => setWasteForm({ ...wasteForm, departmentId: e.target.value })} /></Field><Field label="Generation Point"><input value={wasteForm.generationLocation} onChange={(e) => setWasteForm({ ...wasteForm, generationLocation: e.target.value })} /></Field><Field label="Weight (kg)"><input type="number" value={wasteForm.weightKg} onChange={(e) => setWasteForm({ ...wasteForm, weightKg: e.target.value })} /></Field><Field label="Contractor"><input value={wasteForm.contractorName} onChange={(e) => setWasteForm({ ...wasteForm, contractorName: e.target.value })} /></Field><Field label="Disposal Method"><input value={wasteForm.disposalMethod} onChange={(e) => setWasteForm({ ...wasteForm, disposalMethod: e.target.value })} /></Field><Check label="Segregation compliant" checked={wasteForm.segregationCompliant} onChange={(v) => setWasteForm({ ...wasteForm, segregationCompliant: v })} /></div></InfectionModal> : null}
+      {modal === "env" ? <InfectionModal tone="teal" title="Environmental Health Sample" subtitle="Water, air, ventilation & surface monitoring." onSubmit={(e) => { e.preventDefault(); void runAction("env", api.post("/infection-control/environmental", envForm), "Environmental sample recorded."); }} onClose={() => setModal("")} saving={saving === "env"} saveText="Save Sample"><div className="infection-form-grid"><Field label="Category"><select value={envForm.category} onChange={(e) => setEnvForm({ ...envForm, category: e.target.value })}><option>WATER_QUALITY</option><option>AIR_QUALITY</option><option>VENTILATION</option><option>TEMPERATURE</option><option>SURFACE_SAMPLING</option></select></Field><Field label="Location"><input required value={envForm.location} onChange={(e) => setEnvForm({ ...envForm, location: e.target.value })} /></Field><Field label="Method"><input value={envForm.monitoringMethod} onChange={(e) => setEnvForm({ ...envForm, monitoringMethod: e.target.value })} /></Field><Field label="Measured Value"><input value={envForm.measuredValue} onChange={(e) => setEnvForm({ ...envForm, measuredValue: e.target.value })} /></Field><Field label="Status"><select value={envForm.status} onChange={(e) => setEnvForm({ ...envForm, status: e.target.value })}><option>WITHIN_LIMITS</option><option>ACTION_REQUIRED</option><option>NONCOMPLIANT</option></select></Field><Field label="Findings" wide><textarea value={envForm.findings} onChange={(e) => setEnvForm({ ...envForm, findings: e.target.value })} /></Field></div></InfectionModal> : null}
+      {modal === "occ" ? <InfectionModal tone="danger" title="Report Confidential Occupational Incident" subtitle="Confidential staff medical details are segregated by RBAC." onSubmit={(e) => { e.preventDefault(); void runAction("occ", api.post("/infection-control/occupational-incidents", occForm), "Occupational safety incident reported confidentially."); }} onClose={() => setModal("")} saving={saving === "occ"} saveText="Submit Report"><div className="infection-form-grid"><Field label="Category"><select value={occForm.category} onChange={(e) => setOccForm({ ...occForm, category: e.target.value })}><option>NEEDLESTICK_INJURY</option><option>SHARPS_INJURY</option><option>BLOOD_EXPOSURE</option><option>BODY_FLUID_SPLASH</option><option>RESPIRATORY_EXPOSURE</option><option>CHEMICAL_EXPOSURE</option><option>NEAR_MISS</option></select></Field><Field label="Department"><input value={occForm.departmentId} onChange={(e) => setOccForm({ ...occForm, departmentId: e.target.value })} /></Field><Field label="Non-Identifying Public Summary" wide><input required value={occForm.publicSummary} onChange={(e) => setOccForm({ ...occForm, publicSummary: e.target.value })} /></Field><Field label="Confidential Staff Member"><select value={occForm.affectedStaffId} onChange={(e) => setOccForm({ ...occForm, affectedStaffId: e.target.value, staffName: staff.find((s) => s.id === e.target.value)?.firstName || "" })}><option value="">Select staff...</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></Field>{staff.length ? <div className="wide text-xs border rounded p-2"><strong className="block mb-1">Witness Staff (Multi-Select):</strong><div className="flex flex-wrap gap-2 max-h-20 overflow-auto">{staff.map((s) => <label key={s.id} className="inline-flex items-center gap-1"><input type="checkbox" checked={occForm.witnessStaffIds.includes(s.id)} onChange={() => setOccForm({ ...occForm, witnessStaffIds: toggleMultiId(occForm.witnessStaffIds, s.id) })} />{s.firstName} {s.lastName}</label>)}</div></div> : null}<Check label="PEP initiated" checked={occForm.pepInitiated} onChange={(v) => setOccForm({ ...occForm, pepInitiated: v })} /></div></InfectionModal> : null}
+      {modal === "occ-detail" ? <InfectionModal tone="danger" title="Confidential Occupational Health Follow-Up" subtitle="Restricted OHS clinical record & follow-up updates." onSubmit={(e) => { e.preventDefault(); void runAction("occ-upd", api.patch(`/infection-control/occupational-incidents/${occUpdateForm.incidentId}`, occUpdateForm), "Confidential OHS follow-up updated."); }} onClose={() => setModal("")} saving={saving === "occ-upd"} saveText="Update OHS Follow-Up"><div className="infection-form-grid">
+        <Field label="Incident #"><input readOnly value={selectedConfidentialOcc?.incidentNumber || ""} /></Field>
+        <Field label="Staff Ref"><input readOnly value={selectedConfidentialOcc?.affectedStaffId || "-"} /></Field>
+        <Field label="Investigation Status"><select value={occUpdateForm.investigationStatus} onChange={(e) => setOccUpdateForm({ ...occUpdateForm, investigationStatus: e.target.value })}><option>REPORTED</option><option>UNDER_INVESTIGATION</option><option>REFERRED_OCC_HEALTH</option><option>FOLLOWUP</option><option>CLOSED</option></select></Field>
+        <Field label="Occ-Health Outcome"><select value={occUpdateForm.occHealthStatus} onChange={(e) => setOccUpdateForm({ ...occUpdateForm, occHealthStatus: e.target.value })}><option>REFERRED</option><option>ATTENDED</option><option>CLEARED</option></select></Field>
+        <Field label="Follow-Up Date"><input type="date" value={occUpdateForm.followUpDate} onChange={(e) => setOccUpdateForm({ ...occUpdateForm, followUpDate: e.target.value })} /></Field>
+        <Field label="Confidential Clinical Notes" wide><textarea value={occUpdateForm.confidentialNotes} onChange={(e) => setOccUpdateForm({ ...occUpdateForm, confidentialNotes: e.target.value })} /></Field>
+      </div></InfectionModal> : null}
       {modal === "train" ? <InfectionModal tone="info" title="Assign IPC Training Record" subtitle="Updates institutional TrainingRecord." onSubmit={(e) => { e.preventDefault(); void runAction("trn", api.post("/infection-control/training", trainForm), "IPC training record saved."); }} onClose={() => setModal("")} saving={saving === "trn"} saveText="Save Training"><div className="infection-form-grid"><Field label="Staff" wide><select required value={trainForm.staffId} onChange={(e) => setTrainForm({ ...trainForm, staffId: e.target.value })}><option value="">Select staff...</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></Field><Field label="Program"><select value={trainForm.trainingType} onChange={(e) => setTrainForm({ ...trainForm, trainingType: e.target.value })}><option>IPC_HAND_HYGIENE</option><option>IPC_PPE_DONNING</option><option>IPC_ISOLATION_PRECAUTIONS</option><option>IPC_WASTE_SEGREGATION</option><option>IPC_EXPOSURE_RESPONSE</option></select></Field><Field label="Status"><select value={trainForm.status} onChange={(e) => setTrainForm({ ...trainForm, status: e.target.value })}><option>COMPLETED</option><option>PENDING</option></select></Field></div></InfectionModal> : null}
+      {modal === "clearance" ? <InfectionModal tone="info" title="Record Occupational Safety Clearance" subtitle="Tracks Hepatitis B, TB screening & N95 fit-test clearances via StaffCredential." onSubmit={(e) => { e.preventDefault(); void runAction("clr", api.post("/infection-control/clearances", clearanceForm), "Occupational safety clearance recorded."); }} onClose={() => setModal("")} saving={saving === "clr"} saveText="Save Clearance"><div className="infection-form-grid"><Field label="Staff" wide><select required value={clearanceForm.staffId} onChange={(e) => setClearanceForm({ ...clearanceForm, staffId: e.target.value })}><option value="">Select staff...</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></Field><Field label="Clearance Type"><select value={clearanceForm.clearanceType} onChange={(e) => setClearanceForm({ ...clearanceForm, clearanceType: e.target.value })}><option>HEPATITIS_B</option><option>TB_SCREENING</option><option>N95_FIT_TEST</option><option>INFLUENZA</option></select></Field><Field label="Status"><select value={clearanceForm.verificationStatus} onChange={(e) => setClearanceForm({ ...clearanceForm, verificationStatus: e.target.value })}><option>VERIFIED</option><option>PENDING_VERIFICATION</option><option>EXPIRED</option></select></Field><Field label="Confidential Notes" wide><textarea value={clearanceForm.notes} onChange={(e) => setClearanceForm({ ...clearanceForm, notes: e.target.value })} /></Field></div></InfectionModal> : null}
       {modal === "contactTracing" ? <InfectionModal tone="info" title="Ward Contact Tracing Line List" subtitle="Inspect exposed roommates or unit contacts." onSubmit={(e) => { e.preventDefault(); void runContactTracing(); }} onClose={() => setModal("")} saving={false} saveText="Generate Line List"><div className="infection-form-grid"><Field label="Ward"><input value={contactQuery.ward} onChange={(e) => setContactQuery({ ...contactQuery, ward: e.target.value })} /></Field><Field label="Organism"><input value={contactQuery.organism} onChange={(e) => setContactQuery({ ...contactQuery, organism: e.target.value })} /></Field>{contactResults ? <div className="wide text-xs p-2 border rounded"><strong>Mapped Contacts:</strong> {contactResults.exposedContactsCount}</div> : null}</div></InfectionModal> : null}
     </div>
   );

@@ -10,6 +10,7 @@ import {
 import { PatientDetailShell } from "../SharedPatientDetail/PatientDetailShell";
 import { PatientRegistrationForm } from "../patients/PatientRegistrationForm";
 import { MoveToTrashModal } from "./MoveToTrashModal";
+import { hmisAlert } from "../workspace/ConfirmDialogProvider";
 import { trashService } from "../../lib/trashService";
 
 export type RecordField = {
@@ -42,9 +43,10 @@ export type SelectedRecordData = {
 type RecordDetailModalProps = {
   record: SelectedRecordData | null;
   onClose: () => void;
+  inline?: boolean;
 };
 
-export function RecordDetailModal({ record, onClose }: RecordDetailModalProps) {
+export function RecordDetailModal({ record, onClose, inline = false }: RecordDetailModalProps) {
   const [copied, setCopied] = useState(false);
   const [detailedPatient, setDetailedPatient] = useState<any | null>(null);
   const [authoritativeContext, setAuthoritativeContext] = useState<any | null>(null);
@@ -506,7 +508,7 @@ export function RecordDetailModal({ record, onClose }: RecordDetailModalProps) {
       removePatient(idToDelete);
       onClose();
     } catch (err: any) {
-      alert(`Could not delete patient: ${err?.message || "Operation failed"}`);
+      void hmisAlert(`Could not delete patient: ${err?.message || "Operation failed"}`, "Delete Failed");
     } finally {
       setLoadingPatient(false);
     }
@@ -517,6 +519,7 @@ export function RecordDetailModal({ record, onClose }: RecordDetailModalProps) {
     return (
       <>
         <PatientDetailShell
+          inline={inline}
           patient={unifiedPatient}
           moduleName={record.moduleName}
           tableFields={record.fields}
@@ -682,21 +685,21 @@ export function RecordDetailModal({ record, onClose }: RecordDetailModalProps) {
   }
 
   // Non-patient record (e.g. Asset, Vendor, Settings, Staff) -> Render Generic Module View Screen
-  return (
-    <div
-      className="hmis-record-modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="hmis-record-modal-title"
-    >
-      <div className="hmis-record-modal">
+  const recordCard = (
+      <div className={`hmis-record-modal ${inline ? "is-inline" : ""}`.trim()}>
         {/* Header */}
         <div className="hmis-record-modal-header">
           <div className="hmis-record-modal-title-group">
             <div className="hmis-record-modal-badge-row">
+              {inline ? (
+                <button
+                  type="button"
+                  className="ml-btn ml-btn-secondary ml-btn-sm"
+                  onClick={onClose}
+                >
+                  ← Back to Worklist
+                </button>
+              ) : null}
               <span className="hmis-module-pill">{record.moduleName}</span>
               {record.tableName && (
                 <span className="hmis-table-pill">{record.tableName}</span>
@@ -783,6 +786,27 @@ export function RecordDetailModal({ record, onClose }: RecordDetailModalProps) {
           </div>
         </div>
       </div>
+  );
+
+  if (inline) {
+    return (
+      <section className="ml-inspector-wrap" aria-label={`${record.primaryTitle} workspace details`}>
+        {recordCard}
+      </section>
+    );
+  }
+
+  return (
+    <div
+      className="hmis-record-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hmis-record-modal-title"
+    >
+      {recordCard}
     </div>
   );
 }

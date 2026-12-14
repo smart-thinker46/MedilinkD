@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { hmisConfirm, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 import {
   Activity,
@@ -531,7 +532,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
     setSavingNote(true);
     try {
       if (amendingNote) {
-        const reason = window.prompt("Reason for this formal amendment:")?.trim();
+        const reason = (await hmisPrompt("Reason for this formal amendment:", "", { title: "Formal Clinical Amendment" }))?.trim();
         if (!reason) {
           setNotice("An amendment reason is required; the original signed note was not changed.");
           return;
@@ -615,7 +616,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
 
   const finalizeEncounter = async () => {
     if (!currentVisitId) return setNotice("Open an EMR encounter before finalizing.");
-    if (!window.confirm("Finalize this encounter? It will become read-only and require a formal amendment for corrections.")) return;
+    if (!(await hmisConfirm("Finalize this encounter? It will become read-only and require a formal amendment for corrections.", { title: "Finalize Encounter", danger: true, confirmLabel: "Finalize" }))) return;
     setFinalizingVisit(true);
     try {
       await api.post(`/medical-records/finalize/${currentVisitId}`, { reason: "Clinician reviewed and finalized EMR encounter" });
@@ -664,9 +665,9 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
   };
 
   const amendStructuredDoc = async (doc: any) => {
-    const reason = window.prompt("Amendment reason (required):")?.trim();
+    const reason = (await hmisPrompt("Amendment reason (required):", "", { title: "Amend Clinical Document" }))?.trim();
     if (!reason) return;
-    const addition = window.prompt("Addendum / corrected content:", doc.content || "")?.trim();
+    const addition = (await hmisPrompt("Addendum / corrected content:", doc.content || "", { title: "Document Addendum" }))?.trim();
     if (!addition) return;
     try {
       await api.post(`/medical-records/clinical-documents/${doc.docId}/amend`, { reason, content: addition });

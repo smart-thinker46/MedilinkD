@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Beaker, Save, AlertCircle, CheckCircle } from "lucide-react";
 import { api } from "../../lib/api";
+import { hmisAlert } from "../workspace/ConfirmDialogProvider";
 
 interface LabResultFormProps {
   requestId: string;
@@ -42,7 +43,7 @@ export function LabResultForm({
       if (onSuccess) onSuccess();
     } catch (err) {
       console.error("Failed to save lab result", err);
-      alert("Failed to save result.");
+      await hmisAlert("Failed to save result.", "Save Failed");
     } finally {
       setLoading(false);
     }

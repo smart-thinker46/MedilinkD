@@ -678,13 +678,17 @@ dependencies = [
 name = "desktop"
 version = "1.0.1"
 dependencies = [
+ "base64 0.22.1",
+ "ring",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "zeroize",
 ]
 
 [[package]]

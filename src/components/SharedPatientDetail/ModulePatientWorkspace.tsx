@@ -11,6 +11,7 @@ import { trashService } from "../../lib/trashService";
 import { UnifiedOrderEntryModal } from "../orders/UnifiedOrderEntryModal";
 import { OrderTimelineDrawer } from "../orders/OrderTimelineDrawer";
 import { fetchTenantPatientDuplicateCheck } from "../../lib/apiClient";
+import { hmisConfirm, hmisPrompt } from "../workspace/ConfirmDialogProvider";
 import {
   Home,
   User,
@@ -204,19 +205,24 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
       if (onDeletePatient) {
         onDeletePatient(patient);
       } else {
-        const confirmed = window.confirm(`Move patient "${patient.name}" (${patient.mrn || patient.id}) to Trash?\n\nRecords will be safely held for 30 days before permanent automatic purge.`);
-        if (confirmed) {
-          trashService.moveToTrash({
-            originalId: patient.id,
-            itemType: "patient",
-            moduleOrigin: moduleName,
-            title: patient.name,
-            subtitle: `MRN: ${patient.mrn || "—"} · Phone: ${patient.phone || "—"}`,
-            data: patient,
-          });
-          setActionNotice(`Patient ${patient.name} moved to Trash (held for 30 days).`);
-          if (onClose) setTimeout(onClose, 1000);
-        }
+        void (async () => {
+          const confirmed = await hmisConfirm(
+            `Move patient "${patient.name}" (${patient.mrn || patient.id}) to Trash?\n\nRecords will be safely held for 30 days before permanent automatic purge.`,
+            { title: "Move Patient to Trash", danger: true, confirmLabel: "Move to Trash" },
+          );
+          if (confirmed) {
+            trashService.moveToTrash({
+              originalId: patient.id,
+              itemType: "patient",
+              moduleOrigin: moduleName,
+              title: patient.name,
+              subtitle: `MRN: ${patient.mrn || "—"} · Phone: ${patient.phone || "—"}`,
+              data: patient,
+            });
+            setActionNotice(`Patient ${patient.name} moved to Trash (held for 30 days).`);
+            if (onClose) setTimeout(onClose, 1000);
+          }
+        })();
       }
     } else {
       setActionNotice(`Executed "${actLabel}". Record synchronized with authoritative engine: ${activeTabConfig?.authoritativeOwner || moduleName}.`);
@@ -720,8 +726,12 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
               <button
                 type="button"
                 className="text-xs bg-teal-600 hover:bg-teal-700 text-white font-medium px-3 py-1 flex items-center gap-1"
-                onClick={() => {
-                  const docName = prompt("Enter new document title (e.g. Referral Letter, Lab Slip, Consent Scan):");
+                onClick={async () => {
+                  const docName = (await hmisPrompt(
+                    "Enter new document title (e.g. Referral Letter, Lab Slip, Consent Scan):",
+                    "",
+                    "Attach Document",
+                  ))?.trim();
                   if (docName) {
                     setCustomDocs((prev) => [
                       ...prev,
@@ -919,8 +929,8 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
                         <button
                           type="button"
                           className="px-3 py-1 bg-teal-700 text-white font-medium text-xs hover:bg-teal-800"
-                          onClick={() => {
-                            if (window.confirm(`Initiate authoritative record merge for ${cand.name} into ${patient.name}?`)) {
+                          onClick={async () => {
+                            if (await hmisConfirm(`Initiate authoritative record merge for ${cand.name} into ${patient.name}?`, { title: "Confirm Patient Merge", danger: true, confirmLabel: "Merge Records" })) {
                               setActionNotice(`Merge request logged for ${cand.mrn} → ${patient.mrn}. Records unified.`);
                             }
                           }}

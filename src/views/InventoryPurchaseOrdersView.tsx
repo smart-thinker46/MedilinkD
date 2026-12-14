@@ -2,8 +2,9 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "../lib/navigation";
 import { ArrowLeft, CheckCircle2, ClipboardList, FileCheck, PackageCheck, RefreshCw, ShoppingCart, Truck, X } from "lucide-react";
 import { api } from "../lib/api";
+import { decSum, formatMoneyExact } from "../lib/decimalMoney";
 
-const money = (v: unknown) => `KES ${Number(v || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
+const money = (v: unknown) => formatMoneyExact(v, { prefix: "KES ", precision: 2 });
 const unwrap = (val: any): any[] => {
   const d = val?.data ?? val;
   if (Array.isArray(d)) return d;
@@ -218,10 +219,10 @@ export default function InventoryPurchaseOrdersView() {
                       {g.apInvoiceId ? (
                         <div className="inventory-row-actions">
                           <span>AP Linked</span>
-                          <button type="button" onClick={() => { const total = (g.items || []).reduce((s: number, i: any) => s + Number(i.totalCost || 0), 0); setSettleForm({ amount: String(total || ""), method: "BANK_TRANSFER", transactionRef: "" }); setSettleModal(g); }}>Settle AP</button>
+                          <button type="button" onClick={() => { const total = decSum((g.items || []).map((i: any) => i.totalCost || 0)); setSettleForm({ amount: String(total || ""), method: "BANK_TRANSFER", transactionRef: "" }); setSettleModal(g); }}>Settle AP</button>
                         </div>
                       ) : (
-                        <button type="button" onClick={() => { const total = (g.items || []).reduce((s: number, i: any) => s + Number(i.totalCost || 0), 0); setMatchForm({ supplierInvoiceNumber: "", supplierInvoiceAmount: String(total || ""), overrideVariance: false, notes: "" }); setMatchModal(g); }}>Match Invoice</button>
+                        <button type="button" onClick={() => { const total = decSum((g.items || []).map((i: any) => i.totalCost || 0)); setMatchForm({ supplierInvoiceNumber: "", supplierInvoiceAmount: String(total || ""), overrideVariance: false, notes: "" }); setMatchModal(g); }}>Match Invoice</button>
                       )}
                     </td>
                   </tr>

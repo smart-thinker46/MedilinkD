@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import "./ReceiptPrinter.css";
+import { decMul, formatMoneyExact } from "../lib/decimalMoney";
 
 export type ReceiptTemplateKey = "classic" | "thermal" | "clinical";
 
@@ -57,10 +58,8 @@ export const RECEIPT_TEMPLATES: ReceiptTemplateDef[] = [
 ];
 
 /* Helper utilities */
-export const formatKes = (value: unknown): string => {
-  const amount = Number(value || 0);
-  return `Ksh ${amount.toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
-};
+export const formatKes = (value: unknown): string =>
+  formatMoneyExact(value, { prefix: "Ksh ", precision: 2 });
 
 export const asNumber = (value: unknown): number => {
   const next = Number(value || 0);
@@ -85,7 +84,7 @@ export const patientName = (invoice: any): string =>
   "Walk-in Patient";
 
 export const invoiceLineTotal = (item: any): number =>
-  asNumber(item?.total ?? item?.lineTotal ?? asNumber(item?.quantity) * asNumber(item?.unitPrice));
+  asNumber(item?.total ?? item?.lineTotal ?? decMul(item?.quantity, item?.unitPrice, 2));
 
 export const invoicePayments = (invoice: any): any[] => {
   if (Array.isArray(invoice?.payments)) return invoice.payments;

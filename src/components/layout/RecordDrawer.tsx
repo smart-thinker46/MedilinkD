@@ -2,6 +2,7 @@ type RecordDrawerProps = {
   record: any;
   title?: string;
   onClose: () => void;
+  inline?: boolean;
 };
 
 const labelize = (value: string) =>
@@ -34,16 +35,16 @@ export function RecordDrawer({
   record,
   title = "Record details",
   onClose,
+  inline = false,
 }: RecordDrawerProps) {
   if (!record) return null;
   const entries = primitiveEntries(record)
     .filter(([key]) => !["id", "patientId"].includes(key))
     .slice(0, 60);
 
-  return (
-    <div className="module-patient-drawer-backdrop" onClick={onClose}>
+  const asideCard = (
       <aside
-        className="module-patient-drawer record-drawer"
+        className={`module-patient-drawer record-drawer ${inline ? "is-inline" : ""}`.trim()}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="module-patient-drawer-header">
@@ -57,7 +58,7 @@ export function RecordDrawer({
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close record details">
-            ×
+            {inline ? "← Back" : "×"}
           </button>
         </div>
         <div className="module-patient-drawer-body">
@@ -74,6 +75,19 @@ export function RecordDrawer({
           ) : null}
         </div>
       </aside>
+  );
+
+  if (inline) {
+    return (
+      <section className="ml-inspector-wrap" aria-label={`${title} details`}>
+        {asideCard}
+      </section>
+    );
+  }
+
+  return (
+    <div className="module-patient-drawer-backdrop" onClick={onClose}>
+      {asideCard}
     </div>
   );
 }

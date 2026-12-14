@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
 const rowsFromResponse = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -242,7 +243,7 @@ export default function CdssView() {
     if (!selectedAlert?.id) return;
     let overrideReason = "";
     if (action === "OVERRIDDEN") {
-      overrideReason = window.prompt("Document the clinical reason for overriding this alert:")?.trim() || "";
+      overrideReason = (await hmisPrompt("Document the clinical reason for overriding this alert:", "", { title: "CDSS Override Justification" }))?.trim() || "";
       if (!overrideReason) {
         notify("An override reason is required before proceeding.", "warning");
         return;

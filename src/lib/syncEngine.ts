@@ -117,12 +117,20 @@ class SyncEngine {
     body?: string,
     headers?: Record<string, string>
   ): QueuedMutation {
+    const sanitizedHeaders = headers
+      ? Object.fromEntries(
+          Object.entries(headers).filter(([key]) => {
+            const lower = key.toLowerCase();
+            return lower !== "authorization" && lower !== "cookie" && lower !== "x-csrf-token";
+          })
+        )
+      : undefined;
     const mutation: QueuedMutation = {
       id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
       path,
       method: method.toUpperCase(),
       body,
-      headers,
+      headers: sanitizedHeaders,
       timestamp: Date.now(),
       retryCount: 0,
     };

@@ -20,6 +20,7 @@ import {
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { ModuleReferenceForms } from "../components/ModuleReferenceForms";
+import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
 
 type LabModal = "collect" | "result" | "verify" | "reject" | "qc" | "barcode" | "catalog" | null;
 type LabWorkflow = "monitor" | "waiting" | "queue" | null;
@@ -439,8 +440,16 @@ export default function LaboratoryView() {
     });
   };
 
-  const removeCatalogItem = (item: any) => {
-    if (!window.confirm(`Remove ${item?.testName || item?.testCode} from the catalogue?`)) return;
+  const removeCatalogItem = async (item: any) => {
+    if (
+      !(await hmisConfirm(`Remove ${item?.testName || item?.testCode} from the catalogue?`, {
+        title: "Remove Catalogue Item",
+        danger: true,
+        confirmLabel: "Remove",
+      }))
+    ) {
+      return;
+    }
     void runAction("catalog-delete", async () => {
       await api.delete(`/laboratory/catalog/${encodeURIComponent(item.testCode)}`);
       setToast("Catalogue item removed.");
@@ -506,6 +515,21 @@ export default function LaboratoryView() {
     }
   };
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onSection = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
+      if (detail?.moduleId !== 8) return;
+      if (detail.itemId === "overview") {
+        setModal(null);
+        setWorkflow(null);
+        setShowOrdersWorklist(false);
+      }
+    };
+    window.addEventListener("hmis:workspace-section-select", onSection);
+    return () => window.removeEventListener("hmis:workspace-section-select", onSection);
+  }, []);
+
   return (
     <div className="nursing-view lab-view">
       <div className="pv-header">
@@ -514,10 +538,10 @@ export default function LaboratoryView() {
           <p className="pv-subtitle">Priority worklist, barcode custody, analyser verification, QC, and specimen rejection.</p>
         </div>
         <div className="nursing-header-actions">
-          <button type="button" className="nursing-secondary-btn" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="lab-action-btn is-qc" style={{ background: '#059669', color: 'white', borderColor: '#059669' }} onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
-          <button type="button" className="lab-action-btn is-qc" onClick={() => openModal("qc")}><ShieldCheck size={15} /> Quality Control</button>
-          <button type="button" className="lab-action-btn is-catalog" onClick={() => setModal("catalog")}><ClipboardCheck size={15} /> Test Catalogue</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => { setModal(null); setWorkflow(null); setShowOrdersWorklist(true); }}><Layers size={15} /> Orders Worklist</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("qc"); }}><ShieldCheck size={15} /> Quality Control</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); setModal("catalog"); }}><ClipboardCheck size={15} /> Test Catalogue</button>
           <ModuleReferenceForms moduleKey="lab" moduleTitle="Lab Services Terminal" onSaved={load} />
         </div>
       </div>
@@ -530,22 +554,28 @@ export default function LaboratoryView() {
       ) : null}
 
       {workflow ? (
-        <div className="module-form-overlay" onClick={() => setWorkflow(null)}>
-          <section className="module-form-panel modal-panel lab-workflow-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ClipboardCheck size={20} /></div><div><div className="module-form-kicker">Laboratory workflow</div><h2 className="module-form-title">{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setWorkflow(null)}>×</button></div>
-            <div className="module-form-body">
-              {workflow === "waiting" ? <label className="workflow-waiting-date">Check-in date<input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label> : null}
-              {workflow === "monitor" ? <div className="lab-workflow-list">{visibleRequests.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.testName || "Lab test"} · {statusLabel(row)}</span></button>)}{!visibleRequests.length ? <p className="pv-empty">No laboratory patients are currently active.</p> : null}</div> : null}
-              {workflow === "waiting" ? <div className="lab-workflow-list">
-                {requests.filter((row) => ["ORDERED", "ORDER_RECEIVED", "ORDER_ACCEPTED", "COLLECTION_PENDING"].includes(statusLabel(row))).slice(0, 100).map((row) => <button type="button" key={`request-${row.id}`} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.testName || "Lab test"} · {priorityLabel(row)} · {statusLabel(row)}</span></button>)}
-                {queueTokens.filter((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))).slice(0, 100).map((row) => <div className="lab-workflow-list-item" key={`queue-${row.tokenId || row.tokenNumber}`}><button type="button" onClick={() => { setSelected({ ...row, id: `queue-${row.tokenId || row.tokenNumber}`, isQueueToken: true, testName: "Laboratory queue intake" }); }}><strong>{row.patientName || row.patientCode || "Queued patient"}</strong><span>{row.tokenNumber || "Queue token"} · Queued from {row.source || "OPD"} · {statusLabel(row)}</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : statusLabel(row) === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}
-                {!requests.some((row) => ["ORDERED", "ORDER_RECEIVED", "ORDER_ACCEPTED", "COLLECTION_PENDING"].includes(statusLabel(row))) && !queueTokens.some((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for the laboratory.</p> : null}
-              </div> : null}
-              {workflow === "queue" ? <form onSubmit={queueLabRequest} className="lab-workflow-form"><label className="form-label">Laboratory request<select className="module-form-input" value={queueRequestId} onChange={(event) => setQueueRequestId(event.target.value)} required><option value="">Select a patient request</option>{requests.filter((row) => statusLabel(row) === "ORDERED").map((row) => <option key={row.id} value={row.id}>{patientName(row)} · {row.testName || "Lab test"}</option>)}</select></label><div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setWorkflow(null)}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}>Queue Patient</button></div></form> : null}
+        <section className="ml-inline-panel" aria-label="Laboratory workflow">
+          <div className="ml-inline-panel-head">
+            <div>
+              <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Laboratory workflow</div>
+              <h2>{workflow === "monitor" ? "Monitor Patient" : workflow === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2>
             </div>
-          </section>
-        </div>
+            <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setWorkflow(null)}>← Back to Worklist</button>
+          </div>
+          <div className="ml-inline-panel-body">
+            {workflow === "waiting" ? <label className="workflow-waiting-date">Check-in date<input type="date" className="module-form-input" style={{ width: "auto", marginLeft: 8 }} value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label> : null}
+            {workflow === "monitor" ? <div className="lab-workflow-list">{visibleRequests.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.testName || "Lab test"} · {statusLabel(row)}</span></button>)}{!visibleRequests.length ? <p className="pv-empty">No laboratory patients are currently active.</p> : null}</div> : null}
+            {workflow === "waiting" ? <div className="lab-workflow-list">
+              {requests.filter((row) => ["ORDERED", "ORDER_RECEIVED", "ORDER_ACCEPTED", "COLLECTION_PENDING"].includes(statusLabel(row))).slice(0, 100).map((row) => <button type="button" key={`request-${row.id}`} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.testName || "Lab test"} · {priorityLabel(row)} · {statusLabel(row)}</span></button>)}
+              {queueTokens.filter((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))).slice(0, 100).map((row) => <div className="lab-workflow-list-item" key={`queue-${row.tokenId || row.tokenNumber}`}><button type="button" onClick={() => { setSelected({ ...row, id: `queue-${row.tokenId || row.tokenNumber}`, isQueueToken: true, testName: "Laboratory queue intake" }); }}><strong>{row.patientName || row.patientCode || "Queued patient"}</strong><span>{row.tokenNumber || "Queue token"} · Queued from {row.source || "OPD"} · {statusLabel(row)}</span></button><button type="button" className="patient-search-checkin workflow-waiting-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : statusLabel(row) === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}
+              {!requests.some((row) => ["ORDERED", "ORDER_RECEIVED", "ORDER_ACCEPTED", "COLLECTION_PENDING"].includes(statusLabel(row))) && !queueTokens.some((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for the laboratory.</p> : null}
+            </div> : null}
+            {workflow === "queue" ? <form onSubmit={queueLabRequest} className="lab-workflow-form"><label className="form-label">Laboratory request<select className="module-form-input" value={queueRequestId} onChange={(event) => setQueueRequestId(event.target.value)} required><option value="">Select a patient request</option>{requests.filter((row) => statusLabel(row) === "ORDERED").map((row) => <option key={row.id} value={row.id}>{patientName(row)} · {row.testName || "Lab test"}</option>)}</select></label><div className="ml-inline-panel-foot"><button type="button" className="ml-btn ml-btn-secondary" onClick={() => setWorkflow(null)}>Cancel</button><button type="submit" className="ml-btn ml-btn-primary" disabled={Boolean(saving)}>Queue Patient</button></div></form> : null}
+          </div>
+        </section>
       ) : null}
+
+      <div style={modal || workflow || showOrdersWorklist ? { display: "none" } : undefined}>
 
       <div className="pv-stats nursing-stats-grid">
         {stats.map((stat) => (
@@ -677,12 +707,13 @@ export default function LaboratoryView() {
 
       <section className="nursing-clinical-card lab-catalog-panel">
         <div className="lab-catalog-heading"><div><h3 className="form-title"><ClipboardCheck size={18} /> Test Catalogue</h3><p>Authoritative tests, specimen requirements, reference ranges, and turnaround targets.</p></div><span className="pv-badge">{catalog.length} tests</span></div>
-        <div className="overflow-x-auto"><table className="pv-table"><thead><tr><th>Code</th><th>Test</th><th>Category</th><th>Specimen</th><th>Reference</th><th>TAT</th><th /></tr></thead><tbody>{catalog.slice(0, 100).map((item) => <tr key={item.testCode}><td>{item.testCode}</td><td><strong>{item.testName}</strong></td><td>{item.category || "-"}</td><td>{item.sampleType || "-"}</td><td>{item.referenceRange || "-"} {item.unit || ""}</td><td>{item.turnaroundHours ? `${item.turnaroundHours}h` : "-"}</td><td>{item.source === "CUSTOM" ? <button type="button" className="lab-inline-danger" onClick={() => removeCatalogItem(item)}>Remove</button> : null}</td></tr>)}{!catalog.length ? <tr><td colSpan={7} className="pv-empty">No laboratory catalogue items available.</td></tr> : null}</tbody></table></div>
+        <div className="overflow-x-auto"><table className="pv-table"><thead><tr><th>Code</th><th>Test</th><th>Category</th><th>Specimen</th><th>Reference</th><th>TAT</th><th /></tr></thead><tbody>{catalog.slice(0, 100).map((item) => <tr key={item.testCode}><td>{item.testCode}</td><td><strong>{item.testName}</strong></td><td>{item.category || "-"}</td><td>{item.sampleType || "-"}</td><td>{item.referenceRange || "-"} {item.unit || ""}</td><td>{item.turnaroundHours ? `${item.turnaroundHours}h` : "-"}</td><td>{item.source === "CUSTOM" ? <button type="button" className="lab-inline-danger" onClick={() => void removeCatalogItem(item)}>Remove</button> : null}</td></tr>)}{!catalog.length ? <tr><td colSpan={7} className="pv-empty">No laboratory catalogue items available.</td></tr> : null}</tbody></table></div>
       </section>
+      </div>
 
       {modal ? (
-        <div className="module-form-overlay" onClick={() => setModal(null)}>
-          <form className="module-form-panel modal-panel module-form-panel-lab lab-modal" onSubmit={
+        <section className="ml-inline-panel" aria-label="Laboratory Form">
+          <form onSubmit={
             modal === "collect" ? collectSample :
             modal === "result" ? saveResult :
             modal === "verify" ? verifyOrRelease :
@@ -690,15 +721,15 @@ export default function LaboratoryView() {
             modal === "barcode" ? scanBarcode :
             modal === "catalog" ? saveCatalogItem :
             recordQc
-          } onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><FlaskConical size={20} /></div>
-                <div><div className="module-form-kicker">Laboratory</div><h2 className="module-form-title">{modal === "qc" ? "Quality Control" : modal === "catalog" ? "Test Catalogue" : modal === "reject" ? "Specimen Rejection" : modal === "verify" ? "Verify / Release Result" : modal === "barcode" ? "Barcode Scan" : modal === "collect" ? "Specimen Collection" : "Result Entry"}</h2></div>
+          }>
+            <div className="ml-inline-panel-head">
+              <div>
+                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Laboratory</div>
+                <h2>{modal === "qc" ? "Quality Control" : modal === "catalog" ? "Test Catalogue" : modal === "reject" ? "Specimen Rejection" : modal === "verify" ? "Verify / Release Result" : modal === "barcode" ? "Barcode Scan" : modal === "collect" ? "Specimen Collection" : "Result Entry"}</h2>
               </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)}>×</button>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal(null)}>← Back to Worklist</button>
             </div>
-            <div className="module-form-body">
+            <div className="ml-inline-panel-body">
               <div className="module-form-grid">
                 {modal === "collect" ? <>
                   <Field label="Sample type"><input className="module-form-input" value={collectForm.sampleType} onChange={(e) => setCollectForm({ ...collectForm, sampleType: e.target.value })} /></Field>
@@ -751,16 +782,17 @@ export default function LaboratoryView() {
                   <Field label="Action taken" wide><textarea className="module-form-input" value={qcForm.actionTaken} onChange={(e) => setQcForm({ ...qcForm, actionTaken: e.target.value })} /></Field>
                 </> : null}
               </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>Cancel</button>
-                <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button>
-              </div>
+            </div>
+            <div className="ml-inline-panel-foot">
+              <button type="button" className="ml-btn ml-btn-secondary" onClick={() => setModal(null)}>Cancel</button>
+              <button type="submit" className="ml-btn ml-btn-primary" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button>
             </div>
           </form>
-        </div>
+        </section>
       ) : null}
       {showOrdersWorklist && (
         <OrderInbox
+          inline
           destinationModule="LAB"
           onClose={() => {
             setShowOrdersWorklist(false);

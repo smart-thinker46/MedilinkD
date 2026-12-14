@@ -122,6 +122,7 @@ describe("Medilink Desktop — Quality Assurance, Patient Safety & Clinical Risk
     assert.match(html, /Clinical Risk Register/);
     assert.match(html, /CAPA &amp; Clinical Audits/);
     assert.match(html, /Governance, QIP &amp; Feedback/);
+    assert.match(html, /Medication Safety &amp; M&amp;M/);
     assert.match(html, /Indicators, KQMH &amp; Taxonomy/);
   });
 
@@ -145,6 +146,16 @@ describe("Medilink Desktop — Quality Assurance, Patient Safety & Clinical Risk
     await api.post("/quality-assurance/incidents/inc-1/external-report", { authorityName: "MoH", externalReportRef: "MOH-01" });
     await api.get("/quality-assurance/reports/export");
     await api.post("/quality-assurance/feedback-links", { feedbackId: "fb-1", recordKind: "COMPLAINT" });
+    await api.patch("/quality-assurance/incidents/inc-1/amend", { reason: "Correction", description: "Updated text" });
+    await api.get("/quality-assurance/risks-heatmap");
+    await api.get("/quality-assurance/risks/risk-1/history");
+    await api.get("/quality-assurance/clinical-audits/re-audits");
+    await api.post("/quality-assurance/qip/qip-1/pdsa", { plan: "Pilot checklist", doAction: "Run on Ward A" });
+    await api.get("/quality-assurance/medication-safety");
+    await api.get("/quality-assurance/mortality-reviews");
+    await api.post("/quality-assurance/escalations/check-overdue", {});
+    await api.get("/quality-assurance/cross-module-signals");
+    await api.patch("/quality-assurance/feedback-links/fb-1/status", { status: "RESOLVED" });
 
     assert.ok(fetchCalls.some((c) => c.url.includes("/quality-assurance/enterprise-dashboard") && c.method === "GET"));
     assert.ok(fetchCalls.some((c) => c.url.includes("/quality-assurance/incidents/inc-1/classify") && c.method === "PATCH"));

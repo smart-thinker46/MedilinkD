@@ -23,6 +23,7 @@ import {
 const useRouter = () => ({ push: (path: string) => window.dispatchEvent(new CustomEvent("hmis:navigate", { detail: { path } })) });
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
 
 type TeleModal = "create" | "room" | "consent" | "recording" | "connection" | "complete" | "async" | "file" | "participant" | "follow-up" | "emergency" | "chat" | "";
 
@@ -581,7 +582,7 @@ export default function TelemedicineView() {
 
   const escalateEmergency = async () => {
     if (!selectedSession) return showNotice("Select a session first.");
-    if (!window.confirm("Escalate this patient to emergency care?")) return;
+    if (!(await hmisConfirm("Escalate this patient to emergency care?", { title: "Emergency Escalation", danger: true, confirmLabel: "Escalate Now" }))) return;
     setSaving("emergency");
     try {
       await api.post(`/telemedicine/session/${selectedSession.id}/emergency`, { disposition: "EMERGENCY_DEPARTMENT", assessment: "Emergency identified during telemedicine consultation." });
@@ -1036,7 +1037,6 @@ export default function TelemedicineView() {
       </div>
 
       {modal === "create" ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 px-4 py-6 backdrop-blur-sm" onClick={() => setModal("")}>
           <ModalShell
             modal="create"
             title="New Telemedicine Session"
@@ -1163,11 +1163,9 @@ export default function TelemedicineView() {
               </Field>
             </div>
           </ModalShell>
-        </div>
       ) : null}
 
       {modal === "room" ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 px-4 py-6 backdrop-blur-sm" onClick={() => setModal("")}>
           <ModalShell
             modal="room"
             title="Provision Secure Video Room"
@@ -1240,11 +1238,9 @@ export default function TelemedicineView() {
               </label>
             </div>
           </ModalShell>
-        </div>
       ) : null}
 
       {modal === "consent" ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 px-4 py-6 backdrop-blur-sm" onClick={() => setModal("")}>
           <ModalShell
             modal="consent"
             title="Capture Consent"
@@ -1290,11 +1286,9 @@ export default function TelemedicineView() {
               </Field>
             </div>
           </ModalShell>
-        </div>
       ) : null}
 
       {modal === "recording" ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 px-4 py-6 backdrop-blur-sm" onClick={() => setModal("")}>
           <ModalShell
             modal="recording"
             title="Attach Recording"
@@ -1341,11 +1335,9 @@ export default function TelemedicineView() {
               </label>
             </div>
           </ModalShell>
-        </div>
       ) : null}
 
       {modal === "connection" ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 px-4 py-6 backdrop-blur-sm" onClick={() => setModal("")}>
           <ModalShell
             modal="connection"
             title="Log Connection Quality"
@@ -1410,11 +1402,9 @@ export default function TelemedicineView() {
               </Field>
             </div>
           </ModalShell>
-        </div>
       ) : null}
 
       {modal === "complete" ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 px-4 py-6 backdrop-blur-sm" onClick={() => setModal("")}>
           <ModalShell
             modal="complete"
             title="Complete Consultation"
@@ -1626,7 +1616,6 @@ export default function TelemedicineView() {
               </div>
             </div>
           </ModalShell>
-        </div>
       ) : null}
       {modal === "async" ? <ModalShell modal="async" title="Asynchronous Consultation" subtitle="Submit a secure store-and-forward request for clinical triage and signed response." icon={<FileSignature size={20} />} onClose={() => setModal("")} onSubmit={saveAsyncRequest} saving={saving === "async"} saveText="Submit Request">
         <Field label="Patient"><select required value={asyncForm.patientId} onChange={(event) => setAsyncForm((current) => ({ ...current, patientId: event.target.value }))}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{formatPatient(patient)}</option>)}</select></Field>
