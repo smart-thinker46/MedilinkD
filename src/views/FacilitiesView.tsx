@@ -10,6 +10,7 @@ const useRouter = () => ({
 });
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const unwrapRows = (value: any): any[] => {
@@ -38,6 +39,14 @@ const emptyDeptForm = {
 export default function FacilitiesDashboard({ initialTab = "assets" }: { initialTab?: "org" | "assets" } = {}) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"org" | "assets">(initialTab);
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"org" | "assets">({
+    moduleId: 18,
+    validTabs: ["assets", "org"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("assets"),
+  });
   const [assetSubTab, setAssetSubTab] = useState<"register" | "transfers" | "governance">("register");
   const [dashboard, setDashboard] = useState<any>(null);
   const [assets, setAssets] = useState<any[]>([]);
@@ -541,21 +550,25 @@ export default function FacilitiesDashboard({ initialTab = "assets" }: { initial
 
   return (
     <main className="hr-page">
+      {!inWorkspace || notice ? (
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2">
-          <button type="button" className={`hr-btn ${activeTab === "assets" ? "blue" : "ghost"}`} onClick={() => setActiveTab("assets")}>
-            Equipment &amp; Asset Lifecycle
-          </button>
-          <button type="button" className={`hr-btn ${activeTab === "org" ? "blue" : "ghost"}`} onClick={() => setActiveTab("org")}>
-            Organization &amp; Departments
-          </button>
-        </div>
+        {!inWorkspace ? (
+          <div className="flex items-center gap-2">
+            <button type="button" className={`hr-btn ${activeTab === "assets" ? "blue" : "ghost"}`} onClick={() => setActiveTab("assets")}>
+              Equipment &amp; Asset Lifecycle
+            </button>
+            <button type="button" className={`hr-btn ${activeTab === "org" ? "blue" : "ghost"}`} onClick={() => setActiveTab("org")}>
+              Organization &amp; Departments
+            </button>
+          </div>
+        ) : <span />}
         {notice ? (
           <div className={`px-3 py-1.5 rounded text-sm font-medium ${notice.tone === "error" ? "bg-red-100 text-red-800" : "bg-emerald-100 text-emerald-800"}`}>
             {notice.text}
           </div>
         ) : null}
       </div>
+      ) : null}
 
       {activeTab === "assets" ? (
         <>

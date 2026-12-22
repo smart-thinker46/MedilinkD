@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { WorkspaceErrorBanner, WorkspacePagination } from "../components/workspace/WorkspaceUi";
 
 type PharmacyModal = "prescription" | "dispense" | "formulary" | "return" | "reconcile" | "antibiogram" | "workflow" | null;
 type PharmacyWorkflow = "monitor" | "waiting" | "queue" | null;
@@ -158,6 +160,10 @@ export default function PharmacyView() {
   const [statusFilter, setStatusFilter] = useState("ACTIVE");
   const [stockFilter, setStockFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
   const [workflow, setWorkflow] = useState<PharmacyWorkflow>(null);
@@ -178,6 +184,8 @@ export default function PharmacyView() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError("");
+    setLoadDenied(false);
     try {
       const safeGet = (label: string, request: Promise<any>, fallback: any) => request.catch((error) => ({
         data: fallback,
@@ -200,7 +208,10 @@ export default function PharmacyView() {
       const failed = [pRes, dRes, cRes, iRes, sRes, regRes, abgRes, patientRes, queueRes].filter((response: any) => response?.__failed);
       if (failed.length) {
         const details = failed.map((response: any) => `${response.__label}${response.__status ? ` (${response.__status})` : ""}`).join(", ");
-        setToast(`${failed.length} Pharmacy data source${failed.length === 1 ? "" : "s"} could not be loaded: ${details}.`);
+        const summary = `${failed.length} Pharmacy data source${failed.length === 1 ? "" : "s"} could not be loaded: ${details}.`;
+        setLoadDenied(failed.every((f: any) => Number(f.__status) === 403));
+        setLoadError(summary);
+        setToast(summary);
       }
       const rows = unwrapRows(pRes.data);
       setPrescriptions(rows);
@@ -293,17 +304,29 @@ export default function PharmacyView() {
     return Array.from(byId.values());
   }, [dashboard]);
 
+  const pagedVisible = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * pageSize;
+    return visible.slice(start, start + pageSize);
+  }, [visible, page, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, stockFilter]);
+
   const stats = useMemo(() => {
     const totals = dashboard?.totals || {};
+    const unavailableText = loadError && !prescriptions.length ? (loadDenied ? "Restricted" : "Load failed") : null;
     return [
-      { label: "Pending", value: totals.pendingPrescriptions ?? prescriptions.filter((row) => ["PRESCRIBED", "PENDING"].includes(statusLabel(row))).length, color: "#dc2626" },
-      { label: "Dispensed Today", value: totals.dispensedToday ?? 0, color: "#16a34a" },
-      { label: "Low Stock", value: totals.lowStock ?? 0, color: "#d97706" },
-      { label: "Critical Stock", value: totals.criticalStock ?? 0, color: "#dc2626" },
-      { label: "Controlled Today", value: totals.controlledDispensesToday ?? 0, color: "#7c3aed" },
-      { label: "Formulary", value: totals.formularyItems ?? catalog.length, color: "#2563eb" },
+      { label: "Pending", value: unavailableText ?? (totals.pendingPrescriptions ?? prescriptions.filter((row) => ["PRESCRIBED", "PENDING"].includes(statusLabel(row))).length), color: "#dc2626" },
+      { label: "Dispensed Today", value: unavailableText ?? (totals.dispensedToday ?? 0), color: "#16a34a" },
+      { label: "Low Stock", value: unavailableText ?? (totals.lowStock ?? 0), color: "#d97706" },
+      { label: "Critical Stock", value: unavailableText ?? (totals.criticalStock ?? 0), color: "#dc2626" },
+      { label: "Controlled Today", value: unavailableText ?? (totals.controlledDispensesToday ?? 0), color: "#7c3aed" },
+      { label: "Formulary", value: unavailableText ?? (totals.formularyItems ?? catalog.length), color: "#2563eb" },
     ];
-  }, [catalog.length, dashboard, prescriptions]);
+  }, [catalog.length, dashboard, prescriptions, loadError, loadDenied]);
 
   const openModal = (type: PharmacyModal, row?: any) => {
     if (row) setSelected(row);
@@ -549,7 +572,16 @@ export default function PharmacyView() {
         </section>
       ) : null}
 
-      <div style={modal || workflow || showOrdersWorklist ? { display: "none" } : undefined}>
+      <div style={workflow || showOrdersWorklist ? { display: "none" } : undefined}>
+
+      {loadError ? (
+        <WorkspaceErrorBanner
+          title={loadDenied ? "Pharmacy Access Restricted" : "Pharmacy Data Issue"}
+          message={loadError}
+          denied={loadDenied}
+          onRetry={loadDenied ? undefined : () => void load()}
+        />
+      ) : null}
 
       <div className="pv-stats nursing-stats-grid">
         {stats.map((stat) => (
@@ -580,7 +612,7 @@ export default function PharmacyView() {
             <table className="pv-table pharmacy-table">
               <thead><tr><th>Patient</th><th>Drug</th><th>Qty</th><th>Safety</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={6} className="pv-empty">Loading prescriptions...</td></tr> : visible.length === 0 ? <tr><td colSpan={6} className="pv-empty">No prescriptions found.</td></tr> : visible.map((row) => {
+                {loading ? <tr><td colSpan={6} className="pv-empty">Loading prescriptions...</td></tr> : pagedVisible.length === 0 ? <tr><td colSpan={6} className="pv-empty">{loadError ? "Unable to load prescriptions." : "No prescriptions found."}</td></tr> : pagedVisible.map((row) => {
                   const alerts = Number(row.safety?.allergyFlag ? 1 : 0) + Number((row.safety?.interactionPairs || []).length > 0);
                   return (
                     <tr key={row.id} className={selected?.id === row.id ? "nursing-selected-row" : ""} onClick={() => setSelected(row)}>
@@ -596,6 +628,17 @@ export default function PharmacyView() {
               </tbody>
             </table>
           </div>
+          <WorkspacePagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={visible.length}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            itemLabel="prescriptions"
+          />
         </section>
 
         <section className="nursing-care-panel">
@@ -660,31 +703,26 @@ export default function PharmacyView() {
       </div>
       </div>
 
-      {modal ? (
-        <section className="ml-inline-panel" aria-label={modalTitle(modal)}>
-          <form onSubmit={formSubmit}>
-            <div className="ml-inline-panel-head">
-              <div>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Pharmacy</div>
-                <h2>{modalTitle(modal)}</h2>
-              </div>
-              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal(null)}>← Back to Desk</button>
-            </div>
-            <div className="ml-inline-panel-body">
-              <div className="module-form-grid">
-                {modal === "prescription" ? <PrescriptionFields form={prescriptionForm} setForm={setPrescriptionForm} patients={patients} staff={staff} /> : null}
-                {modal === "dispense" ? <DispenseFields form={dispenseForm} setForm={setDispenseForm} batches={selectedBatches} staff={staff} controlled={Boolean(selected?.controlledStatus || safety?.controlledStatus)} safety={safety} /> : null}
-                {modal === "formulary" ? <FormularyFields form={formularyForm} setForm={setFormularyForm} /> : null}
-                {modal === "return" ? <ReturnFields form={returnForm} setForm={setReturnForm} inventory={inventory} staff={staff} /> : null}
-                {modal === "reconcile" ? <ReconcileFields form={reconcileForm} setForm={setReconcileForm} /> : null}
-                {modal === "antibiogram" ? <AntibiogramFields form={antibiogramForm} setForm={setAntibiogramForm} rules={antibiogram} /> : null}
-                {modal === "workflow" ? <WorkflowFields form={workflowForm} setForm={setWorkflowForm} /> : null}
-              </div>
-            </div>
-            <div className="ml-inline-panel-foot"><button type="button" className="ml-btn ml-btn-secondary" onClick={() => setModal(null)}>Cancel</button><button type="submit" className="ml-btn ml-btn-primary" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button></div>
-          </form>
-        </section>
-      ) : null}
+      <FormDialog
+        open={Boolean(modal)}
+        onClose={() => setModal(null)}
+        title={modal ? modalTitle(modal) : "Pharmacy Form"}
+        kicker="Pharmacy"
+        size="lg"
+        saving={Boolean(saving)}
+        onSubmit={formSubmit}
+        submitLabel="Save"
+      >
+        <div className="module-form-grid">
+          {modal === "prescription" ? <PrescriptionFields form={prescriptionForm} setForm={setPrescriptionForm} patients={patients} staff={staff} /> : null}
+          {modal === "dispense" ? <DispenseFields form={dispenseForm} setForm={setDispenseForm} batches={selectedBatches} staff={staff} controlled={Boolean(selected?.controlledStatus || safety?.controlledStatus)} safety={safety} /> : null}
+          {modal === "formulary" ? <FormularyFields form={formularyForm} setForm={setFormularyForm} /> : null}
+          {modal === "return" ? <ReturnFields form={returnForm} setForm={setReturnForm} inventory={inventory} staff={staff} /> : null}
+          {modal === "reconcile" ? <ReconcileFields form={reconcileForm} setForm={setReconcileForm} /> : null}
+          {modal === "antibiogram" ? <AntibiogramFields form={antibiogramForm} setForm={setAntibiogramForm} rules={antibiogram} /> : null}
+          {modal === "workflow" ? <WorkflowFields form={workflowForm} setForm={setWorkflowForm} /> : null}
+        </div>
+      </FormDialog>
 
       {showOrdersWorklist && (
         <OrderInbox

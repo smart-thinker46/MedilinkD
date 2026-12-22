@@ -6,6 +6,7 @@ import { OrderInbox } from "../components/layout/OrderInbox";
 import { Layers } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type BedStatus =
   | "AVAILABLE"
@@ -207,6 +208,14 @@ const isRealId = (id?: string) => Boolean(id && !id.startsWith("demo-"));
 
 export default function WardView() {
   const [activeTab, setActiveTab] = useState<"map" | "requests" | "housekeeping" | "maintenance" | "dashboard">("map");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"map" | "requests" | "housekeeping" | "maintenance" | "dashboard">({
+    moduleId: 5,
+    validTabs: ["map", "requests", "housekeeping", "maintenance", "dashboard"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("dashboard"),
+  });
   const [wards, setWards] = useState<WardRecord[]>([]);
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
   const [transferHistory, setTransferHistory] = useState<TransferRow[]>([]);
@@ -734,7 +743,7 @@ export default function WardView() {
         </div>
       </div>
 
-      {/* Tab Switcher */}
+      {!inWorkspace ? (
       <div className="flex gap-2 border-b border-border pb-2 mb-4">
         {[
           ["map", "hotel", "Real-Time Bed Map"],
@@ -755,6 +764,7 @@ export default function WardView() {
           </button>
         ))}
       </div>
+      ) : null}
 
       {/* Tab 1: Real-Time Bed Map */}
       {activeTab === "map" && (
@@ -1846,7 +1856,7 @@ export default function WardView() {
 
       {showOrdersWorklist && (
         <OrderInbox
-          destinationModule="WARD"
+          destinationModule="INPATIENT"
           onClose={() => setShowOrdersWorklist(false)}
         />
       )}

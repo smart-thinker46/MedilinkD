@@ -1,31 +1,38 @@
 import { useEffect } from "react";
 
 const DESCRIPTION_RULES: Array<[RegExp, string]> = [
-  [/patient|client|person/i, "Select the patient this record applies to."],
-  [/name/i, "Enter the person's official name."],
-  [/date|dob|birth|expiry|due/i, "Choose the applicable date."],
-  [/time|duration|length/i, "Enter the relevant time or duration."],
-  [/status|state|outcome/i, "Choose the current status or outcome."],
-  [/type|category|class|source/i, "Choose the option that best describes this record."],
-  [/department|ward|unit|location/i, "Select the responsible department or location."],
-  [/phone|mobile|cell|contact|outbound.*number|caller.*id|telephone/i, "Enter a reachable telephone or contact number."],
-  [/(?:health|care|service)?\s*(?:doctor|clinician|prescriber|nurse|staff|practitioner)\b/i, "Select the responsible staff member."],
-  [/email/i, "Enter a valid email address."],
-  [/address|county|village|residence/i, "Enter the relevant location details."],
-  [/amount|cost|price|salary|revenue|budget|limit|value/i, "Enter the amount in the configured currency."],
-  [/quantity|qty|dose|volume|count/i, "Enter the applicable quantity."],
-  [/priority|severity|risk/i, "Choose the appropriate priority or risk level."],
-  [/reason|indication|diagnosis|symptom/i, "Explain the reason or clinical indication."],
-  [/note|comment|instruction|detail|description|history|finding|assessment/i, "Add the relevant notes and supporting details."],
-  [/password|pin/i, "Enter the secure credential for this account."],
-  [/username|user|login/i, "Enter the account identifier."],
-  [/code|number|mrn|id|reference|token/i, "Enter the corresponding identifier."],
-  [/file|upload|attachment|image|photo|document/i, "Attach supporting evidence if available."],
-  [/consent|approval|authori[sz]/i, "Record the required approval or consent."],
+  [/\b(?:patient|client)\b/i, "Select the patient this record applies to."],
+  [/\b(?:full\s*name|first\s*name|last\s*name|middle\s*name|surname|given\s*name|mother.*name|father.*name|guardian.*name|contact\s*name|witness\s*name|clinician\s*name|doctor\s*name|nurse\s*name|staff\s*name)\b/i, "Enter the person's official name."],
+  [/\b(?:date|dob|birth|expiry|due\s*date)\b/i, "Choose the applicable date."],
+  [/\b(?:time|duration|length\s*of\s*stay|minutes|hours)\b/i, "Enter the relevant time or duration."],
+  [/\b(?:status|state|outcome|decision)\b/i, "Choose the current status or outcome."],
+  [/\b(?:type|category|class|classification|source)\b/i, "Choose the option that best describes this record."],
+  [/\b(?:department|ward|unit|location|bay|room)\b(?!.*\b(?:cost|price|stock|purchase|blood)\b)/i, "Select the responsible department or location."],
+  [/\b(?:phone|mobile|cell|outbound.*number|caller.*id|telephone)\b/i, "Enter a reachable telephone or contact number."],
+  [/\b(?:doctor|clinician|prescriber|nurse|practitioner|assigned\s*staff|staff\s*member)\b(?!.*\bnumber\b)/i, "Select the responsible staff member."],
+  [/\b(?:email)\b/i, "Enter a valid email address."],
+  [/\b(?:address|county|village|residence)\b/i, "Enter the relevant location details."],
+  [/\b(?:amount|cost|price|salary|revenue|budget|limit|fee|charge|discount)\b/i, "Enter the amount in the configured currency."],
+  [/\b(?:quantity|qty|dose|dosage|volume)\b/i, "Enter the applicable quantity."],
+  [/\b(?:priority|severity|risk\s*level)\b/i, "Choose the appropriate priority or risk level."],
+  [/\b(?:reason|indication|diagnosis|symptom|complaint)\b/i, "Explain the reason or clinical indication."],
+  [/\b(?:note|comment|instruction|detail|description|history|finding|assessment|plan)\b/i, "Add the relevant notes and supporting details."],
+  [/\b(?:password|passcode)\b|\bpin\b/i, "Enter the secure credential for this account."],
+  [/\b(?:username|login)\b/i, "Enter the account identifier."],
+  [/\b(?:code|mrn|reference|token)\b|\bid\b/i, "Enter the corresponding identifier."],
+  [/\b(?:file|upload|attachment|image|photo|document)\b/i, "Attach supporting evidence if available."],
+  [/\b(?:consent|approval|authori[sz]ation)\b/i, "Record the required approval or consent."],
 ];
 
-function descriptionFor(label: string): string | null {
-  const normalized = label.replace(/\*/g, "").replace(/\s+/g, " ").trim();
+function extractLabelHeadingText(label: HTMLLabelElement): string {
+  const clone = label.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll("input, select, textarea, small, .form-helper, .ml-form-hint, [data-field-description]").forEach((el) => el.remove());
+  return (clone.textContent || "").replace(/\*/g, "").replace(/\s+/g, " ").trim();
+}
+
+function descriptionFor(labelText: string): string | null {
+  const normalized = labelText.replace(/\*/g, "").replace(/\s+/g, " ").trim();
+  if (!normalized) return null;
   // Only return a description when a specific rule matches.
   // Never fall back to the generic "Provide the information required…" text.
   return DESCRIPTION_RULES.find(([pattern]) => pattern.test(normalized))?.[1] ?? null;
@@ -84,7 +91,7 @@ function addDescriptions(root: ParentNode) {
     if (isExcludedLabel(label)) return;
     const control = label.querySelector("input, select, textarea");
     if (!control || !label.isConnected || !label.contains(control)) return;
-    const text = descriptionFor(label.textContent || "");
+    const text = descriptionFor(extractLabelHeadingText(label));
     // Skip if no specific description matched — never show the generic fallback.
     if (!text) {
       label.dataset.descriptionAdded = "true"; // mark so we don't re-process

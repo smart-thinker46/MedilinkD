@@ -55,6 +55,7 @@ export function AppointmentForm({
   const [departments, setDepartments] = useState<any[]>([]);
   const [configuredSlots, setConfiguredSlots] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState("");
   const [searchPatient, setSearchPatient] = useState("");
   const [showPatientResults, setShowPatientResults] = useState(false);
   const [checkedInPatient, setCheckedInPatient] = useState<any>(null);
@@ -418,10 +419,13 @@ export function AppointmentForm({
     setLoading(true);
     try {
       if (!formData.patientId || !formData.doctorId || !formData.department || !formData.date || !formData.time) {
-        onError?.("Patient, provider, department, appointment date, and appointment time are required.");
+        const msg = "Patient, provider, department, appointment date, and appointment time are required.";
+        setFormError(msg);
+        onError?.(msg);
         setLoading(false);
         return;
       }
+      setFormError("");
       const composedDate = new Date(`${formData.date}T${formData.time}:00`);
       const scheduledDate = new Date(`${formData.date}T00:00:00`);
       const scheduledTime = new Date(`${formData.date}T${formData.time}:00`);
@@ -477,7 +481,9 @@ export function AppointmentForm({
       onClose();
     } catch (error) {
       console.error("Failed to save appointment", error);
-      onError?.((error as any)?.response?.data?.message || "Appointment could not be booked. Check the patient, provider, and selected slot.");
+      const msg = (error as any)?.response?.data?.message || "Appointment could not be booked. Check the patient, provider, and selected slot.";
+      setFormError(msg);
+      onError?.(msg);
     } finally {
       setLoading(false);
     }
@@ -635,9 +641,18 @@ export function AppointmentForm({
           </header>
 
           <div className="module-form-body-scroll">
+            {formError ? (
+              <div className="ml-form-error" role="alert" style={{ margin: "12px 22px 0" }}>
+                <span>{formError}</span>
+              </div>
+            ) : null}
             {mode === "booking" ? (
           <form onSubmit={handleBookingSubmit} className="appointment-form-body">
-            <div className="space-y-1.5">
+            <div className="appointment-form-section-heading appointment-field-full">
+              <strong>Patient and visit</strong>
+              <span>Identify the patient and define the consultation being scheduled.</span>
+            </div>
+            <div className="appointment-field appointment-field-full">
               <label className="form-label flex items-center gap-2">
                 <User className="w-4 h-4" /> Patient Search *
               </label>
@@ -686,8 +701,12 @@ export function AppointmentForm({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+            <div className="appointment-form-section-heading appointment-field-full">
+              <strong>Appointment details</strong>
+              <span>Choose the clinic, provider, date, and available time slot.</span>
+            </div>
+            <div className="appointment-grid-2 appointment-field-full">
+              <div className="appointment-field">
                 <label className="form-label">Appointment Type *</label>
                 <select
                   required
@@ -732,7 +751,7 @@ export function AppointmentForm({
                   ))}
                 </select>
               </div>
-              <div className="space-y-1.5">
+              <div className="appointment-field">
                 <label className="form-label">Department *</label>
                 <select
                   required
@@ -752,7 +771,7 @@ export function AppointmentForm({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="appointment-field appointment-field-full">
               <label className="form-label flex items-center gap-2">
                 <UserPlus className="w-4 h-4" /> Provider / Doctor *
               </label>
@@ -773,8 +792,12 @@ export function AppointmentForm({
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+            <div className="appointment-form-section-heading appointment-field-full">
+              <strong>Visit context</strong>
+              <span>Capture the booking source and information the care team should know.</span>
+            </div>
+            <div className="appointment-grid-2 appointment-field-full">
+              <div className="appointment-field">
                 <label className="form-label flex items-center gap-2">
                   <CalendarIcon className="w-4 h-4" /> Appointment Date
                 </label>
@@ -788,7 +811,7 @@ export function AppointmentForm({
                   }
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="appointment-field">
                 <label className="form-label flex items-center gap-2">
                   <Clock className="w-4 h-4" /> Appointment Time
                 </label>
@@ -833,8 +856,8 @@ export function AppointmentForm({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+            <div className="appointment-grid-2 appointment-field-full">
+              <div className="appointment-field">
                 <label className="form-label">Booking Source *</label>
                 <select
                   required
@@ -851,7 +874,7 @@ export function AppointmentForm({
                   ))}
                 </select>
               </div>
-              <div className="space-y-1.5">
+              <div className="appointment-field">
                 <label className="form-label">Insurance to Use</label>
                 <input
                   className={INPUT_CLS}
@@ -864,7 +887,7 @@ export function AppointmentForm({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="appointment-field appointment-field-full">
               <label className="form-label">Chief Complaint</label>
               <input
                 className={INPUT_CLS}
@@ -876,7 +899,7 @@ export function AppointmentForm({
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="appointment-field appointment-field-full">
               <label className="form-label">Notes</label>
               <textarea
                 className={INPUT_CLS}
@@ -889,8 +912,8 @@ export function AppointmentForm({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+            <div className="appointment-grid-2 appointment-field-full">
+              <div className="appointment-field">
                 <label className="form-label">Slot Duration (minutes) *</label>
                 <input
                   type="number"
@@ -907,7 +930,7 @@ export function AppointmentForm({
                   }
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm text-slate-700 pt-7">
+              <label className="appointment-check-row">
                 <input
                   type="checkbox"
                   checked={formData.sendReminder}
@@ -919,7 +942,7 @@ export function AppointmentForm({
               </label>
             </div>
 
-            <div className="appointment-feature-panel">
+            <div className="appointment-feature-panel appointment-field-full">
               <div className="appointment-feature-title">
                 <Settings className="w-4 h-4" /> Advanced appointment controls
               </div>
@@ -1035,7 +1058,7 @@ export function AppointmentForm({
             </div>
 
             {initialData && (
-              <div className="space-y-1.5">
+              <div className="appointment-field appointment-field-full">
                 <label className="form-label">Status</label>
                 <select
                   className={INPUT_CLS}
@@ -1071,8 +1094,12 @@ export function AppointmentForm({
           </form>
         ) : mode === "slots" ? (
           <form onSubmit={handleSlotSubmit} className="appointment-form-body">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
+            <div className="appointment-form-section-heading appointment-field-full">
+              <strong>Provider availability</strong>
+              <span>Choose who is available and where the appointment session will take place.</span>
+            </div>
+            <div className="appointment-grid-2 appointment-field-full">
+              <div className="appointment-field">
                 <label className="form-label">Doctor *</label>
                 <select
                   required
@@ -1090,7 +1117,7 @@ export function AppointmentForm({
                   ))}
                 </select>
               </div>
-              <div>
+              <div className="appointment-field">
                 <label className="form-label">Department *</label>
                 <select
                   required
@@ -1110,8 +1137,12 @@ export function AppointmentForm({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4">
-              <div>
+            <div className="appointment-form-section-heading appointment-field-full">
+              <strong>Slot rules</strong>
+              <span>Set the session timing, appointment type, and booking capacity.</span>
+            </div>
+            <div className="appointment-grid-3 appointment-field-full">
+              <div className="appointment-field">
                 <label className="form-label">Date *</label>
                 <input
                   required
@@ -1123,7 +1154,7 @@ export function AppointmentForm({
                   }
                 />
               </div>
-              <div>
+              <div className="appointment-field">
                 <label className="form-label">Start Time *</label>
                 <input
                   required
@@ -1135,7 +1166,7 @@ export function AppointmentForm({
                   }
                 />
               </div>
-              <div>
+              <div className="appointment-field">
                 <label className="form-label">End Time *</label>
                 <input
                   required
@@ -1149,8 +1180,8 @@ export function AppointmentForm({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4">
-              <div>
+            <div className="appointment-grid-3 appointment-field-full">
+              <div className="appointment-field">
                 <label className="form-label">Slot Duration (minutes) *</label>
                 <input
                   required
@@ -1167,7 +1198,7 @@ export function AppointmentForm({
                   }
                 />
               </div>
-              <div>
+              <div className="appointment-field">
                 <label className="form-label">Slot Type *</label>
                 <select
                   required
@@ -1182,7 +1213,7 @@ export function AppointmentForm({
                   <option value="Procedure">Procedure</option>
                 </select>
               </div>
-              <div>
+              <div className="appointment-field">
                 <label className="form-label">Maximum Patients *</label>
                 <input
                   required
@@ -1216,7 +1247,11 @@ export function AppointmentForm({
           </form>
         ) : (
           <form onSubmit={handleCancelSubmit} className="appointment-form-body">
-            <div>
+            <div className="appointment-form-section-heading appointment-field-full">
+              <strong>Cancellation details</strong>
+              <span>Select the appointment, record why it is being cancelled, and choose the follow-up action.</span>
+            </div>
+            <div className="appointment-field appointment-field-full">
               <label className="form-label">Select Appointment *</label>
               <select
                 required
@@ -1235,7 +1270,7 @@ export function AppointmentForm({
                 ))}
               </select>
             </div>
-            <div>
+            <div className="appointment-field appointment-field-full">
               <label className="form-label">Cancellation Reason *</label>
               <select
                 required
@@ -1252,7 +1287,7 @@ export function AppointmentForm({
                 <option value="Other">Other</option>
               </select>
             </div>
-            <div>
+            <div className="appointment-field appointment-field-full">
               <label className="form-label">Additional Notes</label>
               <textarea
                 className={INPUT_CLS}
@@ -1264,8 +1299,8 @@ export function AppointmentForm({
                 rows={2}
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+            <div className="appointment-grid-2 appointment-field-full">
+              <label className="appointment-check-row">
                 <input
                   type="checkbox"
                   checked={cancelData.notifyPatient}
@@ -1278,7 +1313,7 @@ export function AppointmentForm({
                 />
                 Notify patient
               </label>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <label className="appointment-check-row">
                 <input
                   type="checkbox"
                   checked={cancelData.reschedule}

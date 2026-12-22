@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
 
 const unwrapRows = (value: any) => {
   const data = value?.data ?? value;
@@ -205,6 +207,7 @@ export default function MaternityView() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [waitingListOpen, setWaitingListOpen] = useState(false);
+  const [queueDialogOpen, setQueueDialogOpen] = useState(false);
   const [waitingListLoading, setWaitingListLoading] = useState(false);
   const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
   
@@ -307,6 +310,50 @@ export default function MaternityView() {
   }, [riskFilter, statusFilter]);
 
   useLiveRefresh(loadData, { intervalMs: 45000 });
+
+  useEffect(() => {
+    const handleWaitingList = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {};
+      if (detail?.departmentId && detail.departmentId !== "MATERNITY" && detail?.moduleKey !== "maternity") return;
+      setWaitingListOpen(true);
+      void loadWaitingList();
+    };
+    const handleSidebarAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action === "queue-patient") setQueueDialogOpen(true);
+      if (action === "monitor-patient") setWaitingListOpen(true);
+    };
+    window.addEventListener("hmis:open-module-waiting-list", handleWaitingList);
+    window.addEventListener("hmis:maternity-sidebar-action", handleSidebarAction);
+    return () => {
+      window.removeEventListener("hmis:open-module-waiting-list", handleWaitingList);
+      window.removeEventListener("hmis:maternity-sidebar-action", handleSidebarAction);
+    };
+  }, []);
+
+  useWorkspaceSectionSync({
+    moduleId: 37,
+    onOverview: () => {
+      setModal("");
+      setWaitingListOpen(false);
+    },
+    onAction: (action) => {
+      if (action === "worklists") {
+        setModal("worklists");
+        return;
+      }
+      if (action === "anc" || action === "labor" || action === "delivery" || action === "postnatal") {
+        const targetPregId = selectedPregnancyId || pregnancies[0]?.pregnancyId;
+        if (!targetPregId) {
+          setModal("enroll");
+          setToast("Select or enrol a pregnancy to open clinical tabs.");
+          return;
+        }
+        if (!selectedPregnancyId) setSelectedPregnancyId(targetPregId);
+        setDetailTab(action as any);
+      }
+    },
+  });
 
   // Load detailed pregnancy workspace data when selectedPregnancyId changes
   const loadPregnancyWorkspace = async (id: string) => {
@@ -921,7 +968,7 @@ export default function MaternityView() {
         </div>
 
         {notice ? (
-          <div className={`module-notice-toast is-${/failed|required|missed|alert|risk/i.test(notice) ? "warning" : "success"}`} role="status">
+          <div className={`module-notice-toast is-${/failed|required|missed|alert|risk|not permitted|not licensed|restricted|unavailable|denied|unauthorized|403|401|error/i.test(notice) ? "warning" : "success"}`} role="status">
             <div><strong>Maternity</strong><span>{notice}</span></div>
             <button type="button" className="module-notice-close" onClick={() => setNotice("")}>×</button>
           </div>
@@ -2230,7 +2277,7 @@ export default function MaternityView() {
       </div>
 
       {notice ? (
-        <div className={`module-notice-toast is-${/failed|required|missed|alert|risk/i.test(notice) ? "warning" : "success"}`} role="status" aria-live="polite">
+        <div className={`module-notice-toast is-${/failed|required|missed|alert|risk|not permitted|not licensed|restricted|unavailable|denied|unauthorized|403|401|error/i.test(notice) ? "warning" : "success"}`} role="status" aria-live="polite">
           <div><strong>Maternity</strong><span>{notice}</span></div>
           <button type="button" className="module-notice-close" onClick={() => setNotice("")} aria-label="Dismiss notification">×</button>
         </div>
@@ -2535,6 +2582,32 @@ export default function MaternityView() {
           </section>
         </div>
       )}
+      <PatientQueueDialog
+        open={queueDialogOpen}
+        onClose={() => setQueueDialogOpen(false)}
+        sourceModule="maternity"
+        sourceLabel="Maternity"
+        defaultDestination="MATERNITY"
+        lockedPatient={
+          pregnancyDetail?.patientId
+            ? {
+                id: String(pregnancyDetail.patientId),
+                name: String(pregnancyDetail.motherName || "Maternity Patient"),
+                mrn: pregnancyDetail.patientCode || "",
+              }
+            : null
+        }
+        patients={patients.map((p: any) => ({
+          id: String(p.id || ""),
+          name: [p.firstName, p.middleName, p.lastName].filter(Boolean).join(" ").trim() || p.name || "Patient",
+          mrn: p.patientCode || p.mrn || "",
+          phone: p.phonePrimary || p.phone || "",
+        }))}
+        onQueued={({ patient, destination }) => {
+          setToast(`${patient.name} queued to ${destination.label}.`);
+          void loadWaitingList();
+        }}
+      />
     </div>
   );
 }

@@ -21,6 +21,8 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { ModuleReferenceForms } from "../components/ModuleReferenceForms";
 import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { parseApiFailure, WorkspaceErrorBanner, WorkspacePagination } from "../components/workspace/WorkspaceUi";
 
 type LabModal = "collect" | "result" | "verify" | "reject" | "qc" | "barcode" | "catalog" | null;
 type LabWorkflow = "monitor" | "waiting" | "queue" | null;
@@ -165,6 +167,10 @@ export default function LaboratoryView() {
   const [verifyNotes, setVerifyNotes] = useState("");
   const [releaseNow, setReleaseNow] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
   const [workflow, setWorkflow] = useState<LabWorkflow>(null);
@@ -173,24 +179,45 @@ export default function LaboratoryView() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError("");
+    setLoadDenied(false);
     try {
-      const [requestsRes, dashboardRes, qcRes, catalogRes, queueRes] = await Promise.all([
-        api.get("/laboratory/requests").catch(() => ({ data: [] })),
-        api.get("/laboratory/dashboard").catch(() => ({ data: {} })),
-        api.get("/laboratory/quality-control").catch(() => ({ data: [] })),
-        api.get("/laboratory/catalog").catch(() => ({ data: [] })),
-        api.get("/opd/queue/board", { params: { departmentId: "LABORATORY" } }).catch(() => ({ data: {} })),
+      const [requestsResult, dashboardResult, qcResult, catalogResult, queueResult] = await Promise.allSettled([
+        api.get("/laboratory/requests"),
+        api.get("/laboratory/dashboard"),
+        api.get("/laboratory/quality-control"),
+        api.get("/laboratory/catalog"),
+        api.get("/opd/queue/board", { params: { departmentId: "LABORATORY" } }),
       ]);
-      const rows = unwrapRows(requestsRes.data);
+      const rows = requestsResult.status === "fulfilled" ? unwrapRows(requestsResult.value.data) : [];
       setRequests(rows);
-      setDashboard(dashboardRes.data || {});
-      setQcRows(unwrapRows(qcRes.data));
-      setCatalog(unwrapRows(catalogRes.data));
-      const queuePayload = queueRes.data?.data || queueRes.data || {};
+      setDashboard(dashboardResult.status === "fulfilled" ? dashboardResult.value.data || {} : {});
+      setQcRows(qcResult.status === "fulfilled" ? unwrapRows(qcResult.value.data) : []);
+      setCatalog(catalogResult.status === "fulfilled" ? unwrapRows(catalogResult.value.data) : []);
+      const queuePayload =
+        queueResult.status === "fulfilled" ? queueResult.value.data?.data || queueResult.value.data || {} : {};
       setQueueTokens(Array.isArray(queuePayload?.tokens) ? queuePayload.tokens : []);
-      setSelected((current: any) => (current && rows.some((row: any) => row.id === current.id) ? rows.find((row: any) => row.id === current.id) : rows[0] || null));
+      setSelected((current: any) =>
+        current && rows.some((row: any) => row.id === current.id)
+          ? rows.find((row: any) => row.id === current.id)
+          : rows[0] || null,
+      );
+      const criticalErr =
+        requestsResult.status === "rejected"
+          ? requestsResult.reason
+          : dashboardResult.status === "rejected"
+            ? dashboardResult.reason
+            : null;
+      if (criticalErr) {
+        const info = parseApiFailure(criticalErr, "Laboratory data could not be loaded.");
+        setLoadDenied(info.denied);
+        setLoadError(info.message);
+      }
     } catch (error: any) {
-      setNotice(error?.response?.data?.message || "Laboratory data could not be loaded.");
+      const info = parseApiFailure(error, "Laboratory data could not be loaded.");
+      setLoadDenied(info.denied);
+      setLoadError(info.message);
+      setNotice(info.message);
     } finally {
       setLoading(false);
     }
@@ -260,16 +287,28 @@ export default function LaboratoryView() {
       });
   }, [priorityFilter, queueTokens, requests, search, statusFilter]);
 
+  const pagedRequests = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(visibleRequests.length / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * pageSize;
+    return visibleRequests.slice(start, start + pageSize);
+  }, [visibleRequests, page, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, priorityFilter]);
+
   const stats = useMemo(() => {
     const totals = dashboard?.totals || {};
+    const unavailableText = loadError ? (loadDenied ? "Restricted" : "Load failed") : null;
     return [
-      { label: "Pending Orders", value: totals.ordered ?? requests.filter((row) => statusLabel(row) === "ORDERED").length, color: "#1e3a8a" },
-      { label: "Collected", value: totals.sampleCollected ?? requests.filter((row) => statusLabel(row) === "SAMPLE_COLLECTED").length, color: "#0d9488" },
-      { label: "Verification", value: totals.resultEntered ?? requests.filter((row) => statusLabel(row) === "RESULT_ENTERED").length, color: "#f59e0b" },
-      { label: "Critical", value: totals.criticalResults ?? requests.filter((row) => row?.criticalResult).length, color: "#dc2626" },
+      { label: "Pending Orders", value: unavailableText ?? (totals.ordered ?? requests.filter((row) => statusLabel(row) === "ORDERED").length), color: "#1e3a8a" },
+      { label: "Collected", value: unavailableText ?? (totals.sampleCollected ?? requests.filter((row) => statusLabel(row) === "SAMPLE_COLLECTED").length), color: "#0d9488" },
+      { label: "Verification", value: unavailableText ?? (totals.resultEntered ?? requests.filter((row) => statusLabel(row) === "RESULT_ENTERED").length), color: "#f59e0b" },
+      { label: "Critical", value: unavailableText ?? (totals.criticalResults ?? requests.filter((row) => row?.criticalResult).length), color: "#dc2626" },
       { label: "QC Status", value: qcFailed ? "FAIL" : "PASS", color: qcFailed ? "#dc2626" : "#16a34a" },
     ];
-  }, [dashboard, qcFailed, requests]);
+  }, [dashboard, qcFailed, requests, loadError, loadDenied]);
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -575,7 +614,16 @@ export default function LaboratoryView() {
         </section>
       ) : null}
 
-      <div style={modal || workflow || showOrdersWorklist ? { display: "none" } : undefined}>
+      <div style={workflow || showOrdersWorklist ? { display: "none" } : undefined}>
+
+      {loadError ? (
+        <WorkspaceErrorBanner
+          title={loadDenied ? "Laboratory Access Restricted" : "Laboratory Worklist Load Error"}
+          message={loadError}
+          denied={loadDenied}
+          onRetry={loadDenied ? undefined : () => void load()}
+        />
+      ) : null}
 
       <div className="pv-stats nursing-stats-grid">
         {stats.map((stat) => (
@@ -617,9 +665,9 @@ export default function LaboratoryView() {
               <tbody>
                 {loading ? (
                   <tr><td colSpan={5} className="pv-empty">Loading lab worklist...</td></tr>
-                ) : visibleRequests.length === 0 ? (
-                  <tr><td colSpan={5} className="pv-empty">No lab orders found.</td></tr>
-                ) : visibleRequests.map((row) => (
+                ) : pagedRequests.length === 0 ? (
+                  <tr><td colSpan={5} className="pv-empty">{loadError ? "Unable to load lab orders." : "No lab orders found."}</td></tr>
+                ) : pagedRequests.map((row) => (
                   <tr key={row.id} className={selected?.id === row.id ? "nursing-selected-row" : ""} onClick={() => setSelected(row)}>
                     <td><span className={`lab-priority is-${priorityLabel(row).toLowerCase()}`}>{priorityLabel(row)}</span></td>
                     <td><strong>{patientName(row)}</strong><br /><small>{patientCode(row)}</small></td>
@@ -631,6 +679,17 @@ export default function LaboratoryView() {
               </tbody>
             </table>
           </div>
+          <WorkspacePagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={visibleRequests.length}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            itemLabel="lab orders"
+          />
         </section>
 
         <section className="nursing-care-panel">
@@ -711,89 +770,101 @@ export default function LaboratoryView() {
       </section>
       </div>
 
-      {modal ? (
-        <section className="ml-inline-panel" aria-label="Laboratory Form">
-          <form onSubmit={
-            modal === "collect" ? collectSample :
-            modal === "result" ? saveResult :
-            modal === "verify" ? verifyOrRelease :
-            modal === "reject" ? rejectSpecimen :
-            modal === "barcode" ? scanBarcode :
-            modal === "catalog" ? saveCatalogItem :
-            recordQc
-          }>
-            <div className="ml-inline-panel-head">
-              <div>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Laboratory</div>
-                <h2>{modal === "qc" ? "Quality Control" : modal === "catalog" ? "Test Catalogue" : modal === "reject" ? "Specimen Rejection" : modal === "verify" ? "Verify / Release Result" : modal === "barcode" ? "Barcode Scan" : modal === "collect" ? "Specimen Collection" : "Result Entry"}</h2>
-              </div>
-              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal(null)}>← Back to Worklist</button>
-            </div>
-            <div className="ml-inline-panel-body">
-              <div className="module-form-grid">
-                {modal === "collect" ? <>
-                  <Field label="Sample type"><input className="module-form-input" value={collectForm.sampleType} onChange={(e) => setCollectForm({ ...collectForm, sampleType: e.target.value })} /></Field>
-                  <Field label="Condition"><select className="module-form-input" value={collectForm.sampleCondition} onChange={(e) => setCollectForm({ ...collectForm, sampleCondition: e.target.value })}><option>ACCEPTABLE</option><option>CLOTTED</option><option>HAEMOLYSED</option><option>INSUFFICIENT_VOLUME</option><option>WRONG_TUBE</option></select></Field>
-                  <Field label="Collection time"><input type="datetime-local" className="module-form-input" value={collectForm.collectionTime} onChange={(e) => setCollectForm({ ...collectForm, collectionTime: e.target.value })} /></Field>
-                  <Field label="Storage location"><input className="module-form-input" value={collectForm.storageLocation} onChange={(e) => setCollectForm({ ...collectForm, storageLocation: e.target.value })} /></Field>
-                  <Field label="Notes" wide><textarea className="module-form-input" value={collectForm.notes} onChange={(e) => setCollectForm({ ...collectForm, notes: e.target.value })} /></Field>
-                </> : null}
-                {modal === "barcode" ? <>
-                  <Field label="Barcode"><input className="module-form-input" value={barcodeForm.barcode} onChange={(e) => setBarcodeForm({ ...barcodeForm, barcode: e.target.value })} required /></Field>
-                  <Field label="Stage"><select className="module-form-input" value={barcodeForm.stage} onChange={(e) => setBarcodeForm({ ...barcodeForm, stage: e.target.value })}><option>COLLECTION</option><option>RECEIPT</option><option>ANALYSER_LOADING</option><option>RESULT_ENTRY</option></select></Field>
-                  <Field label="Notes" wide><textarea className="module-form-input" value={barcodeForm.notes} onChange={(e) => setBarcodeForm({ ...barcodeForm, notes: e.target.value })} /></Field>
-                </> : null}
-                {modal === "result" ? <>
-                  <Field label="Measured value"><input className="module-form-input" value={resultForm.measuredValue} onChange={(e) => setResultForm({ ...resultForm, measuredValue: e.target.value, resultFlag: autoFlag(e.target.value, resultForm.referenceRange) })} required /></Field>
-                  <Field label="Unit"><input className="module-form-input" value={resultForm.unit} onChange={(e) => setResultForm({ ...resultForm, unit: e.target.value })} /></Field>
-                  <Field label="Reference range"><input className="module-form-input" value={resultForm.referenceRange} onChange={(e) => setResultForm({ ...resultForm, referenceRange: e.target.value, resultFlag: autoFlag(resultForm.measuredValue, e.target.value) })} /></Field>
-                  <Field label="Flag"><select className="module-form-input" value={resultForm.resultFlag} onChange={(e) => setResultForm({ ...resultForm, resultFlag: e.target.value })}><option>NORMAL</option><option>ABNORMAL</option><option>CRITICAL</option></select></Field>
-                  <Field label="Critical result"><label className="lab-check"><input type="checkbox" checked={resultForm.criticalResult} onChange={(e) => setResultForm({ ...resultForm, criticalResult: e.target.checked, resultFlag: e.target.checked ? "CRITICAL" : resultForm.resultFlag })} /> Requires doctor notification</label></Field>
-                  <Field label="Doctor notification"><input className="module-form-input" value={resultForm.doctorNotified} onChange={(e) => setResultForm({ ...resultForm, doctorNotified: e.target.value })} placeholder="Dr notified, time, method" /></Field>
-                  <Field label="Notes" wide><textarea className="module-form-input" value={resultForm.interpretationNotes} onChange={(e) => setResultForm({ ...resultForm, interpretationNotes: e.target.value })} /></Field>
-                </> : null}
-                {modal === "verify" ? <>
-                  <Field label="Release now"><label className="lab-check"><input type="checkbox" checked={releaseNow} onChange={(e) => setReleaseNow(e.target.checked)} /> Release to EMR after verification</label></Field>
-                  <Field label="Verification notes" wide><textarea className="module-form-input" value={verifyNotes} onChange={(e) => setVerifyNotes(e.target.value)} /></Field>
-                </> : null}
-                {modal === "reject" ? <>
-                  <Field label="Reason"><select className="module-form-input" value={rejectForm.reason} onChange={(e) => setRejectForm({ ...rejectForm, reason: e.target.value })}>{["Wrong patient", "Wrong specimen", "Wrong container", "Wrong anticoagulant", "Clotted sample", "Haemolysed specimen", "Lipaemic", "Icteric", "Insufficient quantity", "Leaking container", "Broken container", "Expired transport time", "Inappropriate temperature", "Contaminated", "Unlabelled", "Mislabeled", "Duplicate specimen", "Delayed transport", "Specimen unsuitable for requested test", "Compromised specimen integrity", "Barcode mismatch"].map((reason) => <option key={reason}>{reason}</option>)}</select></Field>
-                  <Field label="Barcode"><input className="module-form-input" value={rejectForm.barcode} onChange={(e) => setRejectForm({ ...rejectForm, barcode: e.target.value })} /></Field>
-                  <Field label="Notes" wide><textarea className="module-form-input" value={rejectForm.notes} onChange={(e) => setRejectForm({ ...rejectForm, notes: e.target.value })} /></Field>
-                </> : null}
-                {modal === "catalog" ? <>
-                  <Field label="Test code"><input className="module-form-input" value={catalogForm.testCode} onChange={(e) => setCatalogForm({ ...catalogForm, testCode: e.target.value.toUpperCase() })} placeholder="CBC" /></Field>
-                  <Field label="Test name"><input className="module-form-input" value={catalogForm.testName} onChange={(e) => setCatalogForm({ ...catalogForm, testName: e.target.value })} required /></Field>
-                  <Field label="Category"><select className="module-form-input" value={catalogForm.category} onChange={(e) => setCatalogForm({ ...catalogForm, category: e.target.value })}>{["Haematology", "Chemistry", "Microbiology", "Serology / Immunology", "Parasitology", "Urinalysis", "Coagulation", "Blood Gas", "Histopathology", "Cytology"].map((item) => <option key={item}>{item}</option>)}</select></Field>
-                  <Field label="Specimen type"><input className="module-form-input" value={catalogForm.sampleType} onChange={(e) => setCatalogForm({ ...catalogForm, sampleType: e.target.value })} placeholder="EDTA blood, serum..." /></Field>
-                  <Field label="Reference range"><input className="module-form-input" value={catalogForm.referenceRange} onChange={(e) => setCatalogForm({ ...catalogForm, referenceRange: e.target.value })} placeholder="4.0 - 11.0" /></Field>
-                  <Field label="Unit"><input className="module-form-input" value={catalogForm.unit} onChange={(e) => setCatalogForm({ ...catalogForm, unit: e.target.value })} placeholder="x10^9/L" /></Field>
-                  <Field label="Turnaround (hours)"><input type="number" min="0" className="module-form-input" value={catalogForm.turnaroundHours} onChange={(e) => setCatalogForm({ ...catalogForm, turnaroundHours: e.target.value })} /></Field>
-                  <Field label="Price"><input type="number" min="0" className="module-form-input" value={catalogForm.price} onChange={(e) => setCatalogForm({ ...catalogForm, price: e.target.value })} /></Field>
-                </> : null}
-                {modal === "qc" ? <>
-                  <Field label="Analyser"><input className="module-form-input" value={qcForm.analyserName} onChange={(e) => setQcForm({ ...qcForm, analyserName: e.target.value })} /></Field>
-                  <Field label="Test"><input className="module-form-input" value={qcForm.testName} onChange={(e) => setQcForm({ ...qcForm, testName: e.target.value })} /></Field>
-                  <Field label="QC level"><select className="module-form-input" value={qcForm.qcLevel} onChange={(e) => setQcForm({ ...qcForm, qcLevel: e.target.value })}><option>LOW</option><option>NORMAL</option><option>HIGH</option></select></Field>
-                  <Field label="Expected value"><input type="number" className="module-form-input" value={qcForm.expectedValue} onChange={(e) => setQcForm({ ...qcForm, expectedValue: e.target.value })} /></Field>
-                  <Field label="Measured value"><input type="number" className="module-form-input" value={qcForm.measuredValue} onChange={(e) => setQcForm({ ...qcForm, measuredValue: e.target.value })} /></Field>
-                  <Field label="SD deviation"><input type="number" className="module-form-input" value={qcForm.sdDeviation} onChange={(e) => setQcForm({ ...qcForm, sdDeviation: e.target.value })} /></Field>
-                  <Field label="Westgard rule"><select className="module-form-input" value={qcForm.westgardRuleViolated} onChange={(e) => setQcForm({ ...qcForm, westgardRuleViolated: e.target.value })}><option value="">None - pass</option><option>1-3S</option><option>2-2S</option><option>R-4S</option></select></Field>
-                  <Field label="Action taken" wide><textarea className="module-form-input" value={qcForm.actionTaken} onChange={(e) => setQcForm({ ...qcForm, actionTaken: e.target.value })} /></Field>
-                </> : null}
-              </div>
-            </div>
-            <div className="ml-inline-panel-foot">
-              <button type="button" className="ml-btn ml-btn-secondary" onClick={() => setModal(null)}>Cancel</button>
-              <button type="submit" className="ml-btn ml-btn-primary" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button>
-            </div>
-          </form>
-        </section>
-      ) : null}
+      <FormDialog
+        open={Boolean(modal)}
+        onClose={() => setModal(null)}
+        title={
+          modal === "qc"
+            ? "Quality Control"
+            : modal === "catalog"
+            ? "Test Catalogue"
+            : modal === "reject"
+            ? "Specimen Rejection"
+            : modal === "verify"
+            ? "Verify / Release Result"
+            : modal === "barcode"
+            ? "Barcode Scan"
+            : modal === "collect"
+            ? "Specimen Collection"
+            : "Result Entry"
+        }
+        kicker="Laboratory"
+        size="lg"
+        saving={Boolean(saving)}
+        onSubmit={
+          modal === "collect"
+            ? collectSample
+            : modal === "result"
+            ? saveResult
+            : modal === "verify"
+            ? verifyOrRelease
+            : modal === "reject"
+            ? rejectSpecimen
+            : modal === "barcode"
+            ? scanBarcode
+            : modal === "catalog"
+            ? saveCatalogItem
+            : recordQc
+        }
+        submitLabel="Save"
+      >
+        <div className="module-form-grid">
+          {modal === "collect" ? <>
+            <Field label="Sample type"><input className="module-form-input" value={collectForm.sampleType} onChange={(e) => setCollectForm({ ...collectForm, sampleType: e.target.value })} /></Field>
+            <Field label="Condition"><select className="module-form-input" value={collectForm.sampleCondition} onChange={(e) => setCollectForm({ ...collectForm, sampleCondition: e.target.value })}><option>ACCEPTABLE</option><option>CLOTTED</option><option>HAEMOLYSED</option><option>INSUFFICIENT_VOLUME</option><option>WRONG_TUBE</option></select></Field>
+            <Field label="Collection time"><input type="datetime-local" className="module-form-input" value={collectForm.collectionTime} onChange={(e) => setCollectForm({ ...collectForm, collectionTime: e.target.value })} /></Field>
+            <Field label="Storage location"><input className="module-form-input" value={collectForm.storageLocation} onChange={(e) => setCollectForm({ ...collectForm, storageLocation: e.target.value })} /></Field>
+            <Field label="Notes" wide><textarea className="module-form-input" value={collectForm.notes} onChange={(e) => setCollectForm({ ...collectForm, notes: e.target.value })} /></Field>
+          </> : null}
+          {modal === "barcode" ? <>
+            <Field label="Barcode"><input className="module-form-input" value={barcodeForm.barcode} onChange={(e) => setBarcodeForm({ ...barcodeForm, barcode: e.target.value })} required /></Field>
+            <Field label="Stage"><select className="module-form-input" value={barcodeForm.stage} onChange={(e) => setBarcodeForm({ ...barcodeForm, stage: e.target.value })}><option>COLLECTION</option><option>RECEIPT</option><option>ANALYSER_LOADING</option><option>RESULT_ENTRY</option></select></Field>
+            <Field label="Notes" wide><textarea className="module-form-input" value={barcodeForm.notes} onChange={(e) => setBarcodeForm({ ...barcodeForm, notes: e.target.value })} /></Field>
+          </> : null}
+          {modal === "result" ? <>
+            <Field label="Measured value"><input className="module-form-input" value={resultForm.measuredValue} onChange={(e) => setResultForm({ ...resultForm, measuredValue: e.target.value, resultFlag: autoFlag(e.target.value, resultForm.referenceRange) })} required /></Field>
+            <Field label="Unit"><input className="module-form-input" value={resultForm.unit} onChange={(e) => setResultForm({ ...resultForm, unit: e.target.value })} /></Field>
+            <Field label="Reference range"><input className="module-form-input" value={resultForm.referenceRange} onChange={(e) => setResultForm({ ...resultForm, referenceRange: e.target.value, resultFlag: autoFlag(resultForm.measuredValue, e.target.value) })} /></Field>
+            <Field label="Flag"><select className="module-form-input" value={resultForm.resultFlag} onChange={(e) => setResultForm({ ...resultForm, resultFlag: e.target.value })}><option>NORMAL</option><option>ABNORMAL</option><option>CRITICAL</option></select></Field>
+            <Field label="Critical result"><label className="lab-check"><input type="checkbox" checked={resultForm.criticalResult} onChange={(e) => setResultForm({ ...resultForm, criticalResult: e.target.checked, resultFlag: e.target.checked ? "CRITICAL" : resultForm.resultFlag })} /> Requires doctor notification</label></Field>
+            <Field label="Doctor notification"><input className="module-form-input" value={resultForm.doctorNotified} onChange={(e) => setResultForm({ ...resultForm, doctorNotified: e.target.value })} placeholder="Dr notified, time, method" /></Field>
+            <Field label="Notes" wide><textarea className="module-form-input" value={resultForm.interpretationNotes} onChange={(e) => setResultForm({ ...resultForm, interpretationNotes: e.target.value })} /></Field>
+          </> : null}
+          {modal === "verify" ? <>
+            <Field label="Release now"><label className="lab-check"><input type="checkbox" checked={releaseNow} onChange={(e) => setReleaseNow(e.target.checked)} /> Release to EMR after verification</label></Field>
+            <Field label="Verification notes" wide><textarea className="module-form-input" value={verifyNotes} onChange={(e) => setVerifyNotes(e.target.value)} /></Field>
+          </> : null}
+          {modal === "reject" ? <>
+            <Field label="Reason"><select className="module-form-input" value={rejectForm.reason} onChange={(e) => setRejectForm({ ...rejectForm, reason: e.target.value })}>{["Wrong patient", "Wrong specimen", "Wrong container", "Wrong anticoagulant", "Clotted sample", "Haemolysed specimen", "Lipaemic", "Icteric", "Insufficient quantity", "Leaking container", "Broken container", "Expired transport time", "Inappropriate temperature", "Contaminated", "Unlabelled", "Mislabeled", "Duplicate specimen", "Delayed transport", "Specimen unsuitable for requested test", "Compromised specimen integrity", "Barcode mismatch"].map((reason) => <option key={reason}>{reason}</option>)}</select></Field>
+            <Field label="Barcode"><input className="module-form-input" value={rejectForm.barcode} onChange={(e) => setRejectForm({ ...rejectForm, barcode: e.target.value })} /></Field>
+            <Field label="Notes" wide><textarea className="module-form-input" value={rejectForm.notes} onChange={(e) => setRejectForm({ ...rejectForm, notes: e.target.value })} /></Field>
+          </> : null}
+          {modal === "catalog" ? <>
+            <Field label="Test code"><input className="module-form-input" value={catalogForm.testCode} onChange={(e) => setCatalogForm({ ...catalogForm, testCode: e.target.value.toUpperCase() })} placeholder="CBC" /></Field>
+            <Field label="Test name"><input className="module-form-input" value={catalogForm.testName} onChange={(e) => setCatalogForm({ ...catalogForm, testName: e.target.value })} required /></Field>
+            <Field label="Category"><select className="module-form-input" value={catalogForm.category} onChange={(e) => setCatalogForm({ ...catalogForm, category: e.target.value })}>{["Haematology", "Chemistry", "Microbiology", "Serology / Immunology", "Parasitology", "Urinalysis", "Coagulation", "Blood Gas", "Histopathology", "Cytology"].map((item) => <option key={item}>{item}</option>)}</select></Field>
+            <Field label="Specimen type"><input className="module-form-input" value={catalogForm.sampleType} onChange={(e) => setCatalogForm({ ...catalogForm, sampleType: e.target.value })} placeholder="EDTA blood, serum..." /></Field>
+            <Field label="Reference range"><input className="module-form-input" value={catalogForm.referenceRange} onChange={(e) => setCatalogForm({ ...catalogForm, referenceRange: e.target.value })} placeholder="4.0 - 11.0" /></Field>
+            <Field label="Unit"><input className="module-form-input" value={catalogForm.unit} onChange={(e) => setCatalogForm({ ...catalogForm, unit: e.target.value })} placeholder="x10^9/L" /></Field>
+            <Field label="Turnaround (hours)"><input type="number" min="0" className="module-form-input" value={catalogForm.turnaroundHours} onChange={(e) => setCatalogForm({ ...catalogForm, turnaroundHours: e.target.value })} /></Field>
+            <Field label="Price"><input type="number" min="0" className="module-form-input" value={catalogForm.price} onChange={(e) => setCatalogForm({ ...catalogForm, price: e.target.value })} /></Field>
+          </> : null}
+          {modal === "qc" ? <>
+            <Field label="Analyser"><input className="module-form-input" value={qcForm.analyserName} onChange={(e) => setQcForm({ ...qcForm, analyserName: e.target.value })} /></Field>
+            <Field label="Test"><input className="module-form-input" value={qcForm.testName} onChange={(e) => setQcForm({ ...qcForm, testName: e.target.value })} /></Field>
+            <Field label="QC level"><select className="module-form-input" value={qcForm.qcLevel} onChange={(e) => setQcForm({ ...qcForm, qcLevel: e.target.value })}><option>LOW</option><option>NORMAL</option><option>HIGH</option></select></Field>
+            <Field label="Expected value"><input type="number" className="module-form-input" value={qcForm.expectedValue} onChange={(e) => setQcForm({ ...qcForm, expectedValue: e.target.value })} /></Field>
+            <Field label="Measured value"><input type="number" className="module-form-input" value={qcForm.measuredValue} onChange={(e) => setQcForm({ ...qcForm, measuredValue: e.target.value })} /></Field>
+            <Field label="SD deviation"><input type="number" className="module-form-input" value={qcForm.sdDeviation} onChange={(e) => setQcForm({ ...qcForm, sdDeviation: e.target.value })} /></Field>
+            <Field label="Westgard rule"><select className="module-form-input" value={qcForm.westgardRuleViolated} onChange={(e) => setQcForm({ ...qcForm, westgardRuleViolated: e.target.value })}><option value="">None - pass</option><option>1-3S</option><option>2-2S</option><option>R-4S</option></select></Field>
+            <Field label="Action taken" wide><textarea className="module-form-input" value={qcForm.actionTaken} onChange={(e) => setQcForm({ ...qcForm, actionTaken: e.target.value })} /></Field>
+          </> : null}
+        </div>
+      </FormDialog>
       {showOrdersWorklist && (
         <OrderInbox
           inline
-          destinationModule="LAB"
+          destinationModule="LABORATORY"
           onClose={() => {
             setShowOrdersWorklist(false);
             void load();

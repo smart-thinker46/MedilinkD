@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 import CallCenterFormModal, { type CallCenterDialogType } from "../components/call-center/CallCenterFormModal";
 
 type Tab =
@@ -82,6 +83,14 @@ const CALL_FIELDS = ["Recipient", "Direction", "Status", "Started", "Duration", 
 
 export default function CallCenterView() {
   const [tab, setTab] = useState<Tab>("overview");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<Tab>({
+    moduleId: 71,
+    validTabs: ["overview", "workspace", "queues", "follow-ups", "patients", "analytics", "settings"],
+    onTab: (next) => { setTab(next); setQuery(""); },
+    onOverview: () => { setTab("overview"); setQuery(""); },
+  });
   const [dashboard, setDashboard] = useState<Row>({});
   const [rows, setRows] = useState<Row[]>([]);
   const [agent, setAgent] = useState<Row>({});
@@ -361,7 +370,8 @@ export default function CallCenterView() {
 
       {notice ? <div className="call-center-notice" role="status"><CheckCircle2 size={17} />{notice}</div> : null}
 
-      <div className="call-center-layout">
+      <div className={`call-center-layout ${inWorkspace ? "is-single-pane" : ""}`}>
+        {!inWorkspace ? (
         <aside className="call-center-nav">
           <div className="call-center-nav-head"><Radio size={19} /><div><strong>Telephony console</strong><small>Permission-aware workspace</small></div></div>
           {TABS.map((item) => {
@@ -371,6 +381,7 @@ export default function CallCenterView() {
             </button>;
           })}
         </aside>
+        ) : null}
 
         <section className="call-center-content">
           {error ? <div className="call-center-error"><strong>Service unavailable</strong><p>{error}</p>

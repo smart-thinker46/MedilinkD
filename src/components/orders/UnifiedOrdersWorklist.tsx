@@ -1,372 +1,1010 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Search,
-  Filter,
-  RefreshCw,
-  Plus,
-  Clock,
-  CheckCircle2,
+  Activity,
   AlertTriangle,
-  FileText,
-  Eye,
-  ChevronRight,
-  Layers,
-  ArrowUpDown,
+  ArrowRight,
+  Clock,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldAlert,
 } from "lucide-react";
-import { fetchClinicalOrders } from "../../lib/apiClient";
-import { OrderTimelineDrawer } from "./OrderTimelineDrawer";
-import { UnifiedOrderEntryModal } from "./UnifiedOrderEntryModal";
+import {
+  fetchClinicalOrders,
+  fetchDepartmentClinicalOrders,
+  resolveOrderModuleAliases,
+  transitionClinicalOrderStatus,
+} from "../../lib/apiClient";
+import {
+  StatusBadge,
+  WorkspaceErrorBanner,
+  WorkspacePagination,
+  WorkspaceStatCard,
+} from "../workspace/WorkspaceUi";
+import {
+  getAllowedOrderTransitions,
+  getOrderStatusTone,
+  OrderTimelineDrawer,
+} from "./OrderTimelineDrawer";
 
 interface UnifiedOrdersWorklistProps {
   destinationModule?: string;
   sourceModule?: string;
   patientId?: string;
   encounterId?: string;
-  orderType?: string;
   title?: string;
-  subtitle?: string;
-  allowCreateOrder?: boolean;
-  canPerformFulfilment?: boolean;
+  compact?: boolean;
+  onOrderSelected?: (order: any) => void;
 }
 
-const TABS = [
-  { id: "ALL", label: "All Orders" },
-  { id: "PENDING", label: "Pending Receipt", statuses: "ORDERED,SUBMITTED,ROUTED" },
-  { id: "PROCESSING", label: "In Progress", statuses: "RECEIVED,ACKNOWLEDGED,ACCEPTED,SCHEDULED,READY,IN_PROGRESS" },
-  { id: "RESULTS", label: "Results Available", statuses: "RESULT_AVAILABLE,OUTCOME_AVAILABLE,RESULT_REVIEW_REQUIRED" },
-  { id: "COMPLETED", label: "Completed & Closed", statuses: "RESULT_REVIEWED,CLOSED" },
-  { id: "REJECTED", label: "Rejected / Cancelled", statuses: "REJECTED,CANCELLED,FAILED" },
-];
+type StatusBucket =
+  | "ACTIVE"
+  | "ALL"
+  | "NEW_ACK"
+  | "IN_PROGRESS"
+  | "ON_HOLD"
+  | "RESULTS"
+  | "COMPLETED"
+  | "REJECTED_CANCELLED";
+
+type DateWindow = "ALL" | "TODAY" | "7D" | "30D";
+type SortMode = "NEWEST" | "PRIORITY" | "STATUS";
+type ScopeMode = "INCOMING" | "OUTGOING" | "ALL";
+
+const NEW_ACK_SET = new Set(["ORDERED", "SUBMITTED", "VALIDATING", "ROUTED", "RECEIVED"]);
+const IN_PROGRESS_SET = new Set([
+  "ACKNOWLEDGED",
+  "ACCEPTED",
+  "SCHEDULED",
+  "READY",
+  "IN_PROGRESS",
+  "PARTIALLY_COMPLETED",
+]);
+const HOLD_SET = new Set(["ON_HOLD", "DEFERRED", "REQUIRES_CLARIFICATION", "CONSENT_REQUIRED", "AMENDED"]);
+const RESULTS_SET = new Set(["RESULT_AVAILABLE", "OUTCOME_AVAILABLE", "RESULT_REVIEW_REQUIRED"]);
+const COMPLETED_SET = new Set(["COMPLETED", "RESULT_REVIEWED", "CLOSED"]);
+const REJECTED_CANCELLED_SET = new Set([
+  "CANCELLED",
+  "REJECTED",
+  "FAILED",
+  "UNABLE_TO_PERFORM",
+  "EXPIRED",
+  "PATIENT_REFUSED",
+  "PATIENT_NO_SHOW",
+]);
+
+const PRIORITY_WEIGHT: Record<string, number> = {
+  STAT: 5,
+  URGENT: 4,
+  ASAP: 3,
+  ROUTINE: 2,
+  SCHEDULED: 1,
+};
+
+function matchesBucket(statusRaw: string, bucket: StatusBucket): boolean {
+  const s = String(statusRaw || "").toUpperCase();
+  if (bucket === "ALL") return true;
+  if (bucket === "ACTIVE") return !COMPLETED_SET.has(s) && !REJECTED_CANCELLED_SET.has(s);
+  if (bucket === "NEW_ACK") return NEW_ACK_SET.has(s);
+  if (bucket === "IN_PROGRESS") return IN_PROGRESS_SET.has(s);
+  if (bucket === "ON_HOLD") return HOLD_SET.has(s);
+  if (bucket === "RESULTS") return RESULTS_SET.has(s);
+  if (bucket === "COMPLETED") return COMPLETED_SET.has(s);
+  if (bucket === "REJECTED_CANCELLED") return REJECTED_CANCELLED_SET.has(s);
+  return true;
+}
+
+function classifyOrderLoadError(message?: string | null, status?: number, denied?: boolean) {
+  const msg = String(message || "");
+  const lower = msg.toLowerCase();
+  if (lower.includes("not licensed for the selected facility")) {
+    return {
+      kind: "facility_unlicensed" as const,
+      title: "Facility Not Covered by Current License",
+      description:
+        "This HMIS installation is not licensed for the selected facility. Switch to a licensed facility or activate a license covering this facility code to view live orders.",
+      badge: "License Mismatch",
+      isError: false,
+      retryable: true,
+    };
+  }
+  if (lower.includes("offline verification grace period") || lower.includes("offline_grace_expired")) {
+    return {
+      kind: "license_offline_grace" as const,
+      title: "Offline License Grace Period Expired",
+      description:
+        msg || "Reconnect to the licensing server to refresh and verify this facility license.",
+      badge: "Re-verification Required",
+      isError: false,
+      retryable: true,
+    };
+  }
+  if (lower.includes("clock rollback") || lower.includes("clock_tampered")) {
+    return {
+      kind: "license_clock_tampered" as const,
+      title: "System Clock Verification Required",
+      description:
+        msg || "A system clock rollback was detected. Correct the server date/time and reconnect to verify the license.",
+      badge: "Clock Check Required",
+      isError: true,
+      retryable: true,
+    };
+  }
+  if (
+    lower.includes("signature") ||
+    lower.includes("unknown_signing_key") ||
+    lower.includes("signature_invalid") ||
+    lower.includes("signing key")
+  ) {
+    return {
+      kind: "license_signature_invalid" as const,
+      title: "License Verification Key or Signature Issue",
+      description:
+        msg || "The facility license signature could not be verified. Contact MediLink support to refresh the license or public verification keys.",
+      badge: "Signature Verification",
+      isError: true,
+      retryable: true,
+    };
+  }
+  if (lower.includes("module is not enabled for your license")) {
+    return {
+      kind: "module_unlicensed" as const,
+      title: "Orders Module Not Enabled in License",
+      description:
+        "Your current license plan does not enable this clinical orders module. Contact your system administrator to review module entitlements.",
+      badge: "Module Entitlement",
+      isError: false,
+      retryable: false,
+    };
+  }
+  if (lower.includes("license") && (lower.includes("expired") || lower.includes("inactive") || lower.includes("revoked"))) {
+    return {
+      kind: "license_expired" as const,
+      title: "Facility License Inactive or Expired",
+      description:
+        msg || "Renew or reactivate your facility license to resume clinical order processing.",
+      badge: "License Expired",
+      isError: false,
+      retryable: true,
+    };
+  }
+  if (status === 401 || lower.includes("session expired")) {
+    return {
+      kind: "auth_expired" as const,
+      title: "Session Verification Required",
+      description: "Your HMIS session has expired. Sign in again to access clinical orders.",
+      badge: "HTTP 401",
+      isError: true,
+      retryable: true,
+    };
+  }
+  if (denied || status === 403) {
+    return {
+      kind: "permission_denied" as const,
+      title: "Orders Access Restricted by Role",
+      description:
+        msg || "Your assigned role does not have permission to view orders for this department.",
+      badge: "Permission Required",
+      isError: false,
+      retryable: false,
+    };
+  }
+  return {
+    kind: "server_error" as const,
+    title: "Orders Could Not Be Loaded",
+    description: msg || "A server or connectivity error occurred while loading clinical orders.",
+    badge: status ? `HTTP ${status}` : "Connection Issue",
+    isError: true,
+    retryable: true,
+  };
+}
 
 export function UnifiedOrdersWorklist({
   destinationModule,
   sourceModule,
   patientId,
   encounterId,
-  orderType,
-  title = "Departmental Orders Worklist",
-  subtitle = "Authoritative unified orders tracking and service fulfilment",
-  allowCreateOrder = true,
-  canPerformFulfilment = true,
+  title = "Departmental Order Inbox",
+  compact = false,
+  onOrderSelected,
 }: UnifiedOrdersWorklistProps) {
-  const [activeTab, setActiveTab] = useState("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [priorityFilter, setPriorityFilter] = useState("");
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
-  const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadStatus, setLoadStatus] = useState<number | undefined>(undefined);
+  const [loadDenied, setLoadDenied] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  const [scopeMode, setScopeMode] = useState<ScopeMode>("INCOMING");
+  const [statusBucket, setStatusBucket] = useState<StatusBucket>("ACTIVE");
+  const [orderTypeFilter, setOrderTypeFilter] = useState("ALL");
+  const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const [dateWindow, setDateWindow] = useState<DateWindow>("ALL");
+  const [sortMode, setSortMode] = useState<SortMode>("PRIORITY");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+
+  const departmentAliases = useMemo(
+    () => (destinationModule ? resolveOrderModuleAliases(destinationModule) : []),
+    [destinationModule],
+  );
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
+    setLoadStatus(undefined);
+    setLoadDenied(false);
     try {
-      const tabObj = TABS.find((t) => t.id === activeTab);
-      const res = await fetchClinicalOrders({
-        destinationModule,
-        sourceModule,
-        patientId,
-        encounterId,
-        orderType,
-        status: tabObj?.statuses || undefined,
-        priority: priorityFilter || undefined,
-        limit: 100,
+      let result;
+      if (patientId || encounterId) {
+        result = await fetchClinicalOrders({
+          patientId,
+          encounterId,
+          sourceModule,
+          destinationModule,
+          limit: 200,
+        });
+      } else if (scopeMode === "INCOMING" && destinationModule) {
+        result = await fetchDepartmentClinicalOrders({
+          destinationModule,
+          sourceModule,
+          limit: 200,
+        });
+      } else if (scopeMode === "OUTGOING" && (sourceModule || destinationModule)) {
+        result = await fetchClinicalOrders({
+          sourceModule: sourceModule || departmentAliases[0] || destinationModule,
+          limit: 200,
+        });
+      } else {
+        result = await fetchClinicalOrders({
+          limit: 200,
+        });
+      }
+
+      if (result.error) {
+        setOrders([]);
+        setLoadStatus(result.status);
+        setLoadDenied(Boolean(result.denied));
+        setLoadError(result.error);
+        return;
+      }
+
+      setOrders(result.data);
+      setSelectedOrder((current: any) => {
+        if (!current) return null;
+        return result.data.find((o: any) => o.id === current.id) || current;
       });
-      setOrders(res.data);
-    } catch {
+    } catch (err: any) {
       setOrders([]);
+      setLoadError(String(err?.message || "Failed to load clinical orders."));
     } finally {
       setLoading(false);
     }
-  }, [activeTab, destinationModule, sourceModule, patientId, encounterId, orderType, priorityFilter]);
+  }, [patientId, encounterId, scopeMode, destinationModule, sourceModule, departmentAliases]);
 
   useEffect(() => {
     void loadOrders();
-  }, [loadOrders]);
-
-  useEffect(() => {
-    const handleRefresh = () => {
+    const handleOrderEvent = () => {
       void loadOrders();
     };
-    window.addEventListener("hmis:clinical-order-updated", handleRefresh);
-    return () => window.removeEventListener("hmis:clinical-order-updated", handleRefresh);
+    if (typeof window !== "undefined") {
+      window.addEventListener("hmis:clinical-order-created", handleOrderEvent);
+      window.addEventListener("hmis:clinical-order-updated", handleOrderEvent);
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("hmis:clinical-order-created", handleOrderEvent);
+        window.removeEventListener("hmis:clinical-order-updated", handleOrderEvent);
+      }
+    };
   }, [loadOrders]);
 
-  const filteredOrders = orders.filter((o) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const orderNo = String(o.orderNumber || "").toLowerCase();
-    const pName = `${o.patient?.firstName || ""} ${o.patient?.lastName || ""}`.toLowerCase();
-    const mrn = String(o.patient?.mrn || "").toLowerCase();
-    const ind = String(o.clinicalIndication || "").toLowerCase();
-    const itemStr = Array.isArray(o.metadata?.items)
-      ? o.metadata.items.map((i: any) => i.name).join(" ").toLowerCase()
-      : "";
-    return (
-      orderNo.includes(q) ||
-      pName.includes(q) ||
-      mrn.includes(q) ||
-      ind.includes(q) ||
-      itemStr.includes(q)
-    );
-  });
+  // Non-double-counted mutually-exclusive lifecycle counters + STAT/critical overlay count
+  const stats = useMemo(() => {
+    let awaitingAck = 0;
+    let inProgress = 0;
+    let onHold = 0;
+    let resultsReady = 0;
+    let completed = 0;
+    let rejectedCancelled = 0;
+    let statOrCritical = 0;
 
-  const getPriorityBadge = (priority: string) => {
-    switch (priority) {
-      case "STAT":
-        return "bg-red-600 text-white font-black";
-      case "URGENT":
-        return "bg-amber-500 text-white font-bold";
-      default:
-        return "bg-slate-200 text-slate-700 font-medium";
+    for (const o of orders) {
+      const s = String(o?.status || "").toUpperCase();
+      if (NEW_ACK_SET.has(s)) awaitingAck += 1;
+      else if (IN_PROGRESS_SET.has(s)) inProgress += 1;
+      else if (HOLD_SET.has(s)) onHold += 1;
+      else if (RESULTS_SET.has(s)) resultsReady += 1;
+      else if (COMPLETED_SET.has(s)) completed += 1;
+      else if (REJECTED_CANCELLED_SET.has(s)) rejectedCancelled += 1;
+
+      const isActive = !COMPLETED_SET.has(s) && !REJECTED_CANCELLED_SET.has(s);
+      if (isActive && (String(o?.priority || "").toUpperCase() === "STAT" || Boolean(o?.isCritical))) {
+        statOrCritical += 1;
+      }
+    }
+
+    return {
+      total: orders.length,
+      awaitingAck,
+      inProgress,
+      onHold,
+      resultsReady,
+      completed,
+      rejectedCancelled,
+      statOrCritical,
+    };
+  }, [orders]);
+
+  const orderTypeOptions = useMemo(() => {
+    const types = new Set<string>();
+    for (const o of orders) {
+      if (o?.orderType) types.add(String(o.orderType).toUpperCase());
+    }
+    return Array.from(types).sort();
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    const now = Date.now();
+
+    const list = orders.filter((order) => {
+      if (!matchesBucket(order.status, statusBucket)) return false;
+
+      if (orderTypeFilter !== "ALL" && String(order.orderType || "").toUpperCase() !== orderTypeFilter) {
+        return false;
+      }
+
+      if (priorityFilter === "CRITICAL_STAT") {
+        const isCrit =
+          String(order.priority || "").toUpperCase() === "STAT" || Boolean(order.isCritical);
+        if (!isCrit) return false;
+      } else if (priorityFilter !== "ALL" && String(order.priority || "").toUpperCase() !== priorityFilter) {
+        return false;
+      }
+
+      if (dateWindow !== "ALL" && order.createdAt) {
+        const createdMs = new Date(order.createdAt).getTime();
+        if (dateWindow === "TODAY") {
+          const todayStart = new Date();
+          todayStart.setHours(0, 0, 0, 0);
+          if (createdMs < todayStart.getTime()) return false;
+        } else if (dateWindow === "7D" && now - createdMs > 7 * 86400_000) {
+          return false;
+        } else if (dateWindow === "30D" && now - createdMs > 30 * 86400_000) {
+          return false;
+        }
+      }
+
+      if (!term) return true;
+      const patientName = order.patient
+        ? `${order.patient.firstName || ""} ${order.patient.lastName || ""}`.trim().toLowerCase()
+        : String(order.patientName || "").toLowerCase();
+      const mrn = String(order.patient?.mrn || order.patient?.patientCode || "").toLowerCase();
+      const orderNum = String(order.orderNumber || order.id || "").toLowerCase();
+      const itemNames = Array.isArray(order.items)
+        ? order.items.map((i: any) => i.name || i.testName || "").join(" ").toLowerCase()
+        : "";
+      const indication = String(order.clinicalIndication || "").toLowerCase();
+      const src = String(order.sourceModule || "").toLowerCase();
+      const dst = String(order.destinationModule || "").toLowerCase();
+
+      return (
+        patientName.includes(term) ||
+        mrn.includes(term) ||
+        orderNum.includes(term) ||
+        itemNames.includes(term) ||
+        indication.includes(term) ||
+        src.includes(term) ||
+        dst.includes(term)
+      );
+    });
+
+    list.sort((a, b) => {
+      if (sortMode === "PRIORITY") {
+        const ca = a.isCritical ? 10 : 0;
+        const cb = b.isCritical ? 10 : 0;
+        const pa = PRIORITY_WEIGHT[String(a.priority || "").toUpperCase()] || 0;
+        const pb = PRIORITY_WEIGHT[String(b.priority || "").toUpperCase()] || 0;
+        if (cb + pb !== ca + pa) return cb + pb - (ca + pa);
+      } else if (sortMode === "STATUS") {
+        const cmp = String(a.status || "").localeCompare(String(b.status || ""));
+        if (cmp !== 0) return cmp;
+      }
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta;
+    });
+
+    return list;
+  }, [orders, statusBucket, orderTypeFilter, priorityFilter, dateWindow, searchTerm, sortMode]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusBucket, orderTypeFilter, priorityFilter, dateWindow, searchTerm, scopeMode]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedOrders = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredOrders.slice(start, start + pageSize);
+  }, [filteredOrders, safePage, pageSize]);
+
+  const handleQuickTransition = async (order: any, nextStatus: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setBusyOrderId(order.id);
+    setActionError(null);
+    try {
+      const updated = await transitionClinicalOrderStatus(order.id, nextStatus);
+      setOrders((prev) => prev.map((row) => (row.id === order.id ? updated : row)));
+      if (selectedOrder?.id === order.id) setSelectedOrder(updated);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("hmis:clinical-order-updated", { detail: updated }));
+      }
+    } catch (err: any) {
+      setActionError(err?.message || `Could not transition order to ${nextStatus}`);
+    } finally {
+      setBusyOrderId(null);
     }
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "CLOSED":
-      case "RESULT_REVIEWED":
-        return "bg-emerald-100 text-emerald-800 border-emerald-300";
-      case "RESULT_AVAILABLE":
-      case "COMPLETED":
-        return "bg-blue-100 text-blue-800 border-blue-300";
-      case "IN_PROGRESS":
-      case "ACCEPTED":
-      case "RECEIVED":
-        return "bg-amber-100 text-amber-800 border-amber-300";
-      case "REJECTED":
-      case "CANCELLED":
-        return "bg-red-100 text-red-800 border-red-300";
-      default:
-        return "bg-slate-100 text-slate-700 border-slate-300";
-    }
+  const handleSelectRow = (order: any) => {
+    setSelectedOrder(order);
+    onOrderSelected?.(order);
+  };
+
+  const errorMeta = useMemo(
+    () => (loadError ? classifyOrderLoadError(loadError, loadStatus, loadDenied) : null),
+    [loadError, loadStatus, loadDenied],
+  );
+  const isAccessBlocked = Boolean(
+    errorMeta &&
+      ["facility_unlicensed", "module_unlicensed", "license_expired", "permission_denied", "auth_expired"].includes(
+        errorMeta.kind,
+      ),
+  );
+  const activeFilterCount =
+    (statusBucket !== "ACTIVE" ? 1 : 0) +
+    (orderTypeFilter !== "ALL" ? 1 : 0) +
+    (priorityFilter !== "ALL" ? 1 : 0) +
+    (dateWindow !== "ALL" ? 1 : 0) +
+    (searchTerm.trim() ? 1 : 0);
+
+  const resetFilters = () => {
+    setStatusBucket("ACTIVE");
+    setOrderTypeFilter("ALL");
+    setPriorityFilter("ALL");
+    setDateWindow("ALL");
+    setSearchTerm("");
+    setSortMode("PRIORITY");
+    setPage(1);
   };
 
   return (
-    <div className="flex h-full flex-col bg-slate-50 border border-slate-200" style={{ borderRadius: "0px" }}>
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-200 bg-white p-4 gap-4">
+    <div className="ml-orders-workbench">
+      {/* Compact Header Strip */}
+      <div className="ml-orders-topbar">
         <div>
-          <div className="flex items-center gap-2">
-            <Layers className="h-5 w-5 text-emerald-600" />
-            <h1 className="text-base font-bold text-slate-900 tracking-tight">{title}</h1>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <Activity size={17} style={{ color: "var(--ml-brand)" }} />
+            <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 800, color: "var(--ml-text)" }}>
+              {title}
+            </h3>
+            {destinationModule && departmentAliases.length > 1 ? (
+              <span
+                style={{
+                  fontSize: "0.68rem",
+                  fontWeight: 700,
+                  padding: "2px 8px",
+                  borderRadius: "999px",
+                  background: "var(--ml-brand-soft)",
+                  color: "var(--ml-brand)",
+                }}
+              >
+                Routing: {departmentAliases.join(" + ")}
+              </span>
+            ) : null}
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+          <p style={{ margin: "2px 0 0", fontSize: "0.74rem", color: "var(--ml-text-muted)" }}>
+            Cross-module clinical order queue, SLA tracking, fulfilment transitions, and result sign-off.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          {!patientId && !encounterId && destinationModule ? (
+            <div style={{ display: "inline-flex", borderRadius: "10px", border: "1px solid var(--ml-border)", padding: "2px", background: "var(--ml-surface-2)" }}>
+              {(
+                [
+                  ["INCOMING", "Dept Inbox"],
+                  ["OUTGOING", "Sent Orders"],
+                  ["ALL", "Facility All"],
+                ] as Array<[ScopeMode, string]>
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setScopeMode(mode)}
+                  className={
+                    scopeMode === mode ? "ml-btn ml-btn-sm ml-btn-primary" : "ml-btn ml-btn-sm ml-btn-ghost"
+                  }
+                  style={{ height: "28px", fontSize: "0.72rem" }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <button
+            type="button"
+            className="ml-btn ml-btn-sm ml-btn-secondary"
             onClick={() => void loadOrders()}
-            className="flex items-center gap-1.5 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            style={{ borderRadius: "0px" }}
+            disabled={loading}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-emerald-600" : ""}`} />
-            Refresh
+            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+            <span>{loading ? "Refreshing..." : "Refresh"}</span>
           </button>
-
-          {allowCreateOrder && (
-            <button
-              onClick={() => setIsEntryModalOpen(true)}
-              className="flex items-center gap-1.5 bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition-colors shadow-sm"
-              style={{ borderRadius: "0px" }}
-            >
-              <Plus className="h-4 w-4" />
-              New Clinical Order
-            </button>
-          )}
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-100 px-4">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`whitespace-nowrap py-2.5 px-4 text-xs font-bold tracking-wider uppercase border-b-2 transition-all ${
-              activeTab === tab.id
-                ? "border-emerald-600 bg-white text-emerald-900 shadow-sm"
-                : "border-transparent text-slate-600 hover:text-slate-900"
-            }`}
-            style={{ borderRadius: "0px" }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {actionError ? (
+        <WorkspaceErrorBanner
+          title="Order Action Failed"
+          message={actionError}
+          onRetry={() => setActionError(null)}
+          retryLabel="Dismiss"
+        />
+      ) : null}
 
-      {/* Filters & Search Toolbar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between border-b border-slate-200 bg-white p-3 gap-3">
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by order #, patient, MRN, items..."
-            className="w-full border border-slate-300 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
-            style={{ borderRadius: "0px" }}
+      {/* When blocked by license or RBAC, render an informative restriction panel instead of fake "Restricted" KPI counts */}
+      {isAccessBlocked && errorMeta ? (
+        <section
+          className={`ml-license-gate ${errorMeta.isError ? "is-error" : ""}`}
+          role="alert"
+          aria-label={errorMeta.title}
+        >
+          <div className="ml-license-gate-icon">
+            {errorMeta.kind.includes("license") ? (
+              <KeyRound size={22} />
+            ) : errorMeta.kind === "auth_expired" ? (
+              <ShieldAlert size={22} />
+            ) : (
+              <Lock size={22} />
+            )}
+          </div>
+          <h4>{errorMeta.title}</h4>
+          <p>{errorMeta.description}</p>
+          <div className="ml-license-gate-meta">
+            <StatusBadge label={errorMeta.badge} tone={errorMeta.isError ? "danger" : "warning"} />
+            {destinationModule ? (
+              <StatusBadge label={`Queue: ${departmentAliases.join(" / ") || destinationModule}`} tone="neutral" />
+            ) : null}
+            <StatusBadge label={`Scope: ${scopeMode}`} tone="neutral" />
+          </div>
+          <div className="ml-license-gate-actions">
+            {errorMeta.retryable ? (
+              <button
+                type="button"
+                className="ml-btn ml-btn-sm ml-btn-primary"
+                onClick={() => void loadOrders()}
+                disabled={loading}
+              >
+                <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+                <span>Retry Verification</span>
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : (
+        <>
+          {loadError && errorMeta ? (
+            <WorkspaceErrorBanner
+              title={errorMeta.title}
+              message={errorMeta.description}
+              denied={false}
+              onRetry={() => void loadOrders()}
+            />
+          ) : null}
+
+          {/* Summary KPIs (clickable filters, mutually exclusive lifecycle counts) */}
+          {!compact ? (
+            <div className="ml-orders-kpi-grid">
+              <WorkspaceStatCard
+                label="Awaiting Ack / New"
+                value={loadError ? "—" : stats.awaitingAck}
+                hint="Ordered / Routed"
+                tone={stats.awaitingAck > 0 ? "warning" : "neutral"}
+                active={statusBucket === "NEW_ACK"}
+                loading={loading && orders.length === 0}
+                error={Boolean(loadError)}
+                onClick={() => setStatusBucket((prev) => (prev === "NEW_ACK" ? "ACTIVE" : "NEW_ACK"))}
+              />
+              <WorkspaceStatCard
+                label="In Progress"
+                value={loadError ? "—" : stats.inProgress}
+                hint="Accepted / Active"
+                tone="info"
+                active={statusBucket === "IN_PROGRESS"}
+                loading={loading && orders.length === 0}
+                error={Boolean(loadError)}
+                onClick={() =>
+                  setStatusBucket((prev) => (prev === "IN_PROGRESS" ? "ACTIVE" : "IN_PROGRESS"))
+                }
+              />
+              <WorkspaceStatCard
+                label="STAT / Critical"
+                value={loadError ? "—" : stats.statOrCritical}
+                hint="Priority escalation"
+                tone={stats.statOrCritical > 0 ? "danger" : "neutral"}
+                active={priorityFilter === "CRITICAL_STAT"}
+                loading={loading && orders.length === 0}
+                error={Boolean(loadError)}
+                onClick={() => {
+                  setStatusBucket("ACTIVE");
+                  setPriorityFilter((prev) => (prev === "CRITICAL_STAT" ? "ALL" : "CRITICAL_STAT"));
+                }}
+              />
+              <WorkspaceStatCard
+                label="On Hold / Deferred"
+                value={loadError ? "—" : stats.onHold}
+                hint="Clarification / Hold"
+                tone={stats.onHold > 0 ? "warning" : "neutral"}
+                active={statusBucket === "ON_HOLD"}
+                loading={loading && orders.length === 0}
+                error={Boolean(loadError)}
+                onClick={() => setStatusBucket((prev) => (prev === "ON_HOLD" ? "ACTIVE" : "ON_HOLD"))}
+              />
+              <WorkspaceStatCard
+                label="Results Ready"
+                value={loadError ? "—" : stats.resultsReady}
+                hint="Needs review"
+                tone={stats.resultsReady > 0 ? "info" : "neutral"}
+                active={statusBucket === "RESULTS"}
+                loading={loading && orders.length === 0}
+                error={Boolean(loadError)}
+                onClick={() => setStatusBucket((prev) => (prev === "RESULTS" ? "ACTIVE" : "RESULTS"))}
+              />
+              <WorkspaceStatCard
+                label="Completed / Closed"
+                value={loadError ? "—" : stats.completed}
+                hint={`Cancelled: ${stats.rejectedCancelled}`}
+                tone="success"
+                active={statusBucket === "COMPLETED"}
+                loading={loading && orders.length === 0}
+                error={Boolean(loadError)}
+                onClick={() =>
+                  setStatusBucket((prev) => (prev === "COMPLETED" ? "ACTIVE" : "COMPLETED"))
+                }
+              />
+            </div>
+          ) : null}
+
+          {/* Compact Horizontal Adaptive Filter Toolbar */}
+          <div className="ml-orders-filter-bar">
+            <div style={{ position: "relative", minWidth: 0 }}>
+              <Search
+                size={14}
+                style={{
+                  position: "absolute",
+                  left: "10px",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--ml-text-muted)",
+                }}
+              />
+              <input
+                type="text"
+                className="pv-input"
+                style={{ width: "100%", paddingLeft: "30px" }}
+                placeholder="Search order #, patient, MRN, item..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+
+            <select
+              className="pv-select"
+              value={statusBucket}
+              onChange={(e) => setStatusBucket(e.target.value as StatusBucket)}
+              aria-label="Filter by order status"
+            >
+              <option value="ACTIVE">Open & Active</option>
+              <option value="NEW_ACK">Awaiting Ack ({stats.awaitingAck})</option>
+              <option value="IN_PROGRESS">In Progress ({stats.inProgress})</option>
+              <option value="ON_HOLD">On Hold ({stats.onHold})</option>
+              <option value="RESULTS">Results Ready ({stats.resultsReady})</option>
+              <option value="COMPLETED">Completed ({stats.completed})</option>
+              <option value="REJECTED_CANCELLED">Cancelled ({stats.rejectedCancelled})</option>
+              <option value="ALL">All ({stats.total})</option>
+            </select>
+
+            <select
+              className="pv-select"
+              value={orderTypeFilter}
+              onChange={(e) => setOrderTypeFilter(e.target.value)}
+              aria-label="Filter by order type"
+            >
+              <option value="ALL">All Types</option>
+              {orderTypeOptions.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="pv-select"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              aria-label="Filter by priority"
+            >
+              <option value="ALL">All Priorities</option>
+              <option value="CRITICAL_STAT">STAT / Critical</option>
+              <option value="STAT">STAT</option>
+              <option value="URGENT">URGENT</option>
+              <option value="ASAP">ASAP</option>
+              <option value="ROUTINE">ROUTINE</option>
+            </select>
+
+            <select
+              className="pv-select"
+              value={dateWindow}
+              onChange={(e) => setDateWindow(e.target.value as DateWindow)}
+              aria-label="Filter by date range"
+            >
+              <option value="ALL">Any Date</option>
+              <option value="TODAY">Today</option>
+              <option value="7D">Last 7 Days</option>
+              <option value="30D">Last 30 Days</option>
+            </select>
+
+            <select
+              className="pv-select"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              aria-label="Sort orders"
+            >
+              <option value="PRIORITY">STAT First</option>
+              <option value="NEWEST">Newest First</option>
+              <option value="STATUS">By Status</option>
+            </select>
+
+            <button
+              type="button"
+              className="ml-btn ml-btn-sm ml-btn-secondary"
+              disabled={activeFilterCount === 0}
+              onClick={resetFilters}
+              title="Reset all filters to default open queue"
+            >
+              <RotateCcw size={13} />
+              <span>Reset{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+            </button>
+          </div>
+
+          {/* Split Master-Detail Worklist + Inline Order Inspector */}
+          <div className={`ml-orders-split ${selectedOrder ? "" : "is-full"}`}>
+        <div className="ml-orders-list-pane">
+          <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
+            <table className="pv-table" style={{ width: "100%" }}>
+              <thead>
+                <tr>
+                  <th>Order & Time</th>
+                  <th>Patient</th>
+                  <th>Items / Clinical Indication</th>
+                  <th>Route</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading && orders.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: "center", padding: "32px", color: "var(--ml-text-muted)" }}>
+                      Loading clinical orders...
+                    </td>
+                  </tr>
+                ) : pagedOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: "center", padding: "32px", color: "var(--ml-text-muted)" }}>
+                      {loadError
+                        ? "Unable to display orders due to the error shown above."
+                        : "No orders match the active filter criteria."}
+                    </td>
+                  </tr>
+                ) : (
+                  pagedOrders.map((order) => {
+                    const statusUpper = String(order.status || "").toUpperCase();
+                    const allowed = new Set(getAllowedOrderTransitions(statusUpper));
+                    const patientName = order.patient
+                      ? `${order.patient.firstName || ""} ${order.patient.lastName || ""}`.trim()
+                      : order.patientName || "Unknown Patient";
+                    const mrn = order.patient?.mrn || order.patient?.patientCode || order.patientId || "";
+                    const itemsSummary = Array.isArray(order.items) && order.items.length > 0
+                      ? order.items.map((i: any) => i.name || i.testName).filter(Boolean).join(", ")
+                      : order.orderType || "Order item";
+                    const isSelected = selectedOrder?.id === order.id;
+
+                    // Choose the most appropriate non-reason quick next-step based on Backend ORDER_TRANSITIONS
+                    const quickAckTarget = allowed.has("ACKNOWLEDGED")
+                      ? "ACKNOWLEDGED"
+                      : allowed.has("RECEIVED")
+                        ? "RECEIVED"
+                        : null;
+                    const quickProgressTarget = allowed.has("IN_PROGRESS")
+                      ? "IN_PROGRESS"
+                      : allowed.has("COMPLETED")
+                        ? "COMPLETED"
+                        : allowed.has("SUBMITTED")
+                          ? "SUBMITTED"
+                          : null;
+
+                    return (
+                      <tr
+                        key={order.id}
+                        className={isSelected ? "is-selected" : ""}
+                        style={{ cursor: "pointer" }}
+                        onClick={() => handleSelectRow(order)}
+                      >
+                        <td>
+                          <div style={{ fontWeight: 800, color: "var(--ml-primary)", fontSize: "0.81rem" }}>
+                            {order.orderNumber || String(order.id || "").slice(0, 8)}
+                          </div>
+                          <div style={{ fontSize: "0.71rem", color: "var(--ml-text-muted)", display: "flex", alignItems: "center", gap: "4px", marginTop: "2px" }}>
+                            <Clock size={11} />
+                            {order.createdAt ? new Date(order.createdAt).toLocaleString() : "—"}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 700, color: "var(--ml-text)", fontSize: "0.81rem" }}>
+                            {patientName}
+                          </div>
+                          <div style={{ fontSize: "0.71rem", color: "var(--ml-text-muted)" }}>
+                            {mrn ? `MRN ${mrn}` : "No MRN"}
+                          </div>
+                        </td>
+                        <td style={{ maxWidth: "280px" }}>
+                          <div
+                            style={{
+                              fontWeight: 600,
+                              color: "var(--ml-text)",
+                              fontSize: "0.81rem",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                            title={itemsSummary}
+                          >
+                            {itemsSummary}
+                          </div>
+                          {order.clinicalIndication ? (
+                            <div
+                              style={{
+                                fontSize: "0.71rem",
+                                color: "var(--ml-text-muted)",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                              title={order.clinicalIndication}
+                            >
+                              {order.clinicalIndication}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.73rem", color: "var(--ml-text-muted)" }}>
+                            <span>{order.sourceModule || "CLINICAL"}</span>
+                            <ArrowRight size={11} />
+                            <strong style={{ color: "var(--ml-text)" }}>{order.destinationModule || "DEPT"}</strong>
+                          </div>
+                          <div style={{ fontSize: "0.69rem", color: "var(--ml-text-muted)" }}>
+                            {order.orderType || "GENERAL"}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap" }}>
+                            <StatusBadge
+                              label={String(order.priority || "ROUTINE")}
+                              tone={
+                                String(order.priority || "").toUpperCase() === "STAT"
+                                  ? "danger"
+                                  : String(order.priority || "").toUpperCase() === "URGENT"
+                                    ? "warning"
+                                    : "neutral"
+                              }
+                            />
+                            {order.isCritical ? (
+                              <span title="Critical alert" style={{ color: "var(--ml-danger)", display: "inline-flex" }}>
+                                <AlertTriangle size={13} />
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          <StatusBadge
+                            label={statusUpper.replace(/_/g, " ") || "ORDERED"}
+                            tone={getOrderStatusTone(statusUpper)}
+                          />
+                        </td>
+                        <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: "inline-flex", gap: "5px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                            {quickAckTarget ? (
+                              <button
+                                type="button"
+                                disabled={busyOrderId === order.id}
+                                className="ml-btn ml-btn-sm ml-btn-primary"
+                                onClick={(e) => void handleQuickTransition(order, quickAckTarget, e)}
+                              >
+                                {quickAckTarget === "RECEIVED" ? "Receive" : "Ack"}
+                              </button>
+                            ) : null}
+                            {quickProgressTarget ? (
+                              <button
+                                type="button"
+                                disabled={busyOrderId === order.id}
+                                className="ml-btn ml-btn-sm ml-btn-secondary"
+                                onClick={(e) => void handleQuickTransition(order, quickProgressTarget, e)}
+                              >
+                                {quickProgressTarget === "IN_PROGRESS"
+                                  ? "Start"
+                                  : quickProgressTarget === "COMPLETED"
+                                    ? "Complete"
+                                    : "Resume"}
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="ml-btn ml-btn-sm ml-btn-ghost"
+                              onClick={() => handleSelectRow(order)}
+                            >
+                              {isSelected ? "Viewing" : "Inspect"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <WorkspacePagination
+            page={safePage}
+            pageSize={pageSize}
+            totalItems={filteredOrders.length}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            itemLabel="orders"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Filter className="h-3.5 w-3.5 text-slate-400" />
-          <select
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="border border-slate-300 px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-600 focus:outline-none bg-white"
-            style={{ borderRadius: "0px" }}
-          >
-            <option value="">All Priorities</option>
-            <option value="STAT">STAT / Critical</option>
-            <option value="URGENT">Urgent</option>
-            <option value="ROUTINE">Routine</option>
-          </select>
-          <span className="text-xs text-slate-500 font-medium">
-            Showing {filteredOrders.length} order{filteredOrders.length === 1 ? "" : "s"}
-          </span>
-        </div>
+        {selectedOrder ? (
+          <div className="ml-orders-detail-pane">
+            <OrderTimelineDrawer
+              inline
+              order={selectedOrder}
+              isOpen={Boolean(selectedOrder)}
+              onClose={() => setSelectedOrder(null)}
+              onOrderUpdated={(updated) => {
+                setOrders((prev) => prev.map((row) => (row.id === updated.id ? updated : row)));
+                setSelectedOrder(updated);
+              }}
+              canPerformFulfilment
+              canAcknowledgeResult
+            />
+          </div>
+        ) : null}
       </div>
-
-      {/* Table Content */}
-      <div className="flex-1 overflow-auto bg-white">
-        <table className="w-full text-left text-xs border-collapse">
-          <thead className="sticky top-0 bg-slate-900 text-white font-bold tracking-wider uppercase text-[10px]">
-            <tr>
-              <th className="py-2.5 px-3 border-r border-slate-800">Order #</th>
-              <th className="py-2.5 px-3 border-r border-slate-800">Priority</th>
-              <th className="py-2.5 px-3 border-r border-slate-800">Service Type</th>
-              <th className="py-2.5 px-3 border-r border-slate-800">Patient & MRN</th>
-              <th className="py-2.5 px-3 border-r border-slate-800">Requested Items</th>
-              <th className="py-2.5 px-3 border-r border-slate-800">Source Module</th>
-              <th className="py-2.5 px-3 border-r border-slate-800">Ordered At</th>
-              <th className="py-2.5 px-3 border-r border-slate-800">Status</th>
-              <th className="py-2.5 px-3 text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200">
-            {loading ? (
-              <tr>
-                <td colSpan={9} className="p-8 text-center text-slate-500">
-                  <div className="flex items-center justify-center gap-2">
-                    <Clock className="h-4 w-4 animate-spin text-emerald-600" />
-                    <span>Loading orders from central engine...</span>
-                  </div>
-                </td>
-              </tr>
-            ) : filteredOrders.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="p-8 text-center text-slate-400">
-                  No orders found matching the current criteria.
-                </td>
-              </tr>
-            ) : (
-              filteredOrders.map((ord) => {
-                const itemsList = Array.isArray(ord.metadata?.items) ? ord.metadata.items : [];
-                const patientName = ord.patient
-                  ? `${ord.patient.firstName || ""} ${ord.patient.lastName || ""}`.trim()
-                  : "Patient";
-
-                return (
-                  <tr
-                    key={ord.id}
-                    className="hover:bg-slate-50 transition-colors cursor-pointer"
-                    onClick={() => setSelectedOrder(ord)}
-                  >
-                    <td className="py-2.5 px-3 font-mono font-semibold text-slate-900">
-                      {ord.orderNumber || ord.id.slice(0, 8)}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <span
-                        className={`inline-block px-2 py-0.5 text-[10px] uppercase ${getPriorityBadge(
-                          ord.priority,
-                        )}`}
-                        style={{ borderRadius: "0px" }}
-                      >
-                        {ord.priority}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-800">
-                      {ord.orderType}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="font-semibold text-slate-900">{patientName}</div>
-                      <div className="text-[10px] text-slate-400 font-mono">
-                        MRN: {ord.patient?.mrn || ord.patientId.slice(0, 8)}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 max-w-xs truncate text-slate-700">
-                      {itemsList.length > 0 ? (
-                        <span>
-                          {itemsList.map((i: any) => i.name).join(", ")}
-                        </span>
-                      ) : (
-                        <span className="italic text-slate-400">No item details</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 font-medium">
-                      {ord.sourceModule || "EMR"}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-500 text-[11px]">
-                      {new Date(ord.orderedAt).toLocaleString([], {
-                        month: "short",
-                        day: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <span
-                        className={`inline-block border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${getStatusBadge(
-                          ord.status,
-                        )}`}
-                        style={{ borderRadius: "0px" }}
-                      >
-                        {ord.status}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedOrder(ord);
-                        }}
-                        className="inline-flex items-center gap-1 border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                        style={{ borderRadius: "0px" }}
-                      >
-                        <Eye className="h-3 w-3 text-emerald-600" />
-                        Track
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Drawer for Timeline & Actions */}
-      {selectedOrder && (
-        <OrderTimelineDrawer
-          order={selectedOrder}
-          isOpen={Boolean(selectedOrder)}
-          onClose={() => setSelectedOrder(null)}
-          onOrderUpdated={() => void loadOrders()}
-          canPerformFulfilment={canPerformFulfilment}
-        />
-      )}
-
-      {/* Modal for New Unified Order */}
-      {isEntryModalOpen && (
-        <UnifiedOrderEntryModal
-          isOpen={isEntryModalOpen}
-          onClose={() => setIsEntryModalOpen(false)}
-          patientId={patientId || "default-patient"}
-          encounterId={encounterId || "default-encounter"}
-          sourceModule={sourceModule || "EMR"}
-          defaultOrderType={orderType || "LABORATORY"}
-          onOrderCreated={() => void loadOrders()}
-        />
+        </>
       )}
     </div>
   );

@@ -14,6 +14,8 @@ import { useLiveRefresh } from "../../lib/liveRefresh";
 import { MODULE_CATALOG } from "../../lib/moduleCatalog";
 import { useAppStore } from "../../store/appStore";
 import { hmisPrompt } from "../workspace/ConfirmDialogProvider";
+import { FormDialog } from "../workspace/FormDialog";
+import { WorkspaceErrorBanner, WorkspacePagination } from "../workspace/WorkspaceUi";
 import {
   MODULE_ACTION_FORMS,
   type ModuleActionField,
@@ -62,6 +64,9 @@ type SimpleModulePlaceholderProps = {
   useProvidedStats?: boolean;
   useProvidedRows?: boolean;
   useProvidedActions?: boolean;
+  errorMessage?: string;
+  errorDenied?: boolean;
+  onRetry?: () => void;
   onRowClick?: (row: TableRow) => void;
 };
 
@@ -282,6 +287,9 @@ export function SimpleModulePlaceholder({
   useProvidedStats = false,
   useProvidedRows = false,
   useProvidedActions = false,
+  errorMessage,
+  errorDenied = false,
+  onRetry,
   onRowClick: _onRowClick,
 }: SimpleModulePlaceholderProps) {
   const pathname = usePathname();
@@ -293,7 +301,10 @@ export function SimpleModulePlaceholder({
   const [savedRows, setSavedRows] = useState<TableRow[]>([]);
   const [domainRows, setDomainRows] = useState<TableRow[]>([]);
   const [domainRowsLoaded, setDomainRowsLoaded] = useState(false);
+  const [domainError, setDomainError] = useState<{ message: string; denied?: boolean } | null>(null);
   const [domainSummary, setDomainSummary] = useState<any>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [formValues, setFormValues] = useState<
     Record<string, string | boolean | string[]>
   >({});
@@ -699,6 +710,7 @@ export function SimpleModulePlaceholder({
   const loadDomainRows = async () => {
     if (!moduleKey) return;
     try {
+      setDomainError(null);
       const response = await api.get("/module-actions/domain-records", {
         params: {
           module: moduleKey,
@@ -709,7 +721,19 @@ export function SimpleModulePlaceholder({
       const rows = Array.isArray(response.data) ? response.data : [];
       setDomainRows(rows.map(normalizeDomainRow));
       setDomainRowsLoaded(true);
-    } catch {
+    } catch (error: any) {
+      const status = error?.response?.status;
+      if (!useProvidedRows && rows.length === 0) {
+        setDomainError({
+          denied: status === 403,
+          message:
+            status === 403
+              ? "Your role does not have permission to view records in this workspace."
+              : status === 401
+                ? "Your session expired. Sign in again and retry."
+                : String(error?.response?.data?.message || error?.message || "Failed to load module records."),
+        });
+      }
       setDomainRows([]);
       setDomainRowsLoaded(true);
     }
@@ -889,6 +913,18 @@ export function SimpleModulePlaceholder({
       ),
     );
   }, [combinedRows, rowFilters, rowFilterValues, search, searchKeys]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const paginatedRows = useMemo(() => {
+    if (filteredRows.length <= pageSize) return filteredRows;
+    const start = (safePage - 1) * pageSize;
+    return filteredRows.slice(start, start + pageSize);
+  }, [filteredRows, safePage, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, JSON.stringify(rowFilterValues)]);
 
   const normalizeText = (value: string) =>
     value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -1744,7 +1780,7 @@ export function SimpleModulePlaceholder({
   };
 
   return (
-    <div className={`patients-view ${className}`.trim()}>
+    <div className={`patients-view ${moduleKey === "appointments" ? "appointments-module-view" : ""} ${className}`.trim()}>
       <div className="pv-header">
         <div>
           <div className="pv-title flex items-center gap-2">
@@ -1765,7 +1801,7 @@ export function SimpleModulePlaceholder({
               <button
                 key={form.name}
                 type="button"
-                className={`ml-btn ml-btn-sm ${index === 0 ? "ml-btn-primary" : "ml-btn-secondary"} ${moduleKey === "ehr" ? "emr-action-btn" : ""}`.trim()}
+                className={`ml-btn ml-btn-sm ${moduleKey === "appointments" ? `appointment-action-btn appointment-action-${index}` : index === 0 ? "ml-btn-primary" : "ml-btn-secondary"} ${moduleKey === "ehr" ? "emr-action-btn" : ""}`.trim()}
                 data-emr-action={moduleKey === "ehr" ? form.name : undefined}
               >
                 <ModuleIcon name={getGeneratedActionIcon(form.name)} /> {formatFormTitle(form.name)}
@@ -1932,6 +1968,22 @@ export function SimpleModulePlaceholder({
         </div>
       ) : null}
 
+      {errorMessage ? (
+        <WorkspaceErrorBanner
+          title={errorDenied ? "Restricted access" : "Data loading issue"}
+          message={errorMessage}
+          denied={errorDenied}
+          onRetry={errorDenied ? undefined : onRetry}
+        />
+      ) : domainError && rows.length === 0 ? (
+        <WorkspaceErrorBanner
+          title={domainError.denied ? "Restricted access" : "Data loading issue"}
+          message={domainError.message}
+          denied={domainError.denied}
+          onRetry={() => void Promise.all([loadDomainRows(), loadDomainSummary(), loadSavedRows()])}
+        />
+      ) : null}
+
       {!activeForm && !selectedTablePatient && !selectedTableRecord && !waitingListOpen ? (
       <div className="pv-table-wrap">
         <table className="pv-table">
@@ -1945,14 +1997,14 @@ export function SimpleModulePlaceholder({
             </tr>
           </thead>
           <tbody>
-            {filteredRows.length === 0 ? (
+            {paginatedRows.length === 0 ? (
               <tr>
                 <td className="pv-empty" colSpan={columns.length}>
-                  No records found.
+                  {domainError ? domainError.message : "No records found."}
                 </td>
               </tr>
             ) : (
-                filteredRows.map((row, index) => (
+                paginatedRows.map((row, index) => (
                 <tr
                   key={`${row[columns[0].key]}-${index}`}
                   onClick={(event) => {
@@ -1978,6 +2030,19 @@ export function SimpleModulePlaceholder({
             )}
           </tbody>
         </table>
+        {filteredRows.length > 20 ? (
+          <WorkspacePagination
+            totalItems={filteredRows.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            pageSizeOptions={[15, 25, 50, 100]}
+          />
+        ) : null}
       </div>
       ) : null}
 
@@ -2088,74 +2153,41 @@ export function SimpleModulePlaceholder({
         </section>
       ) : null}
 
-      {activeForm ? (
-        <section className="ml-inline-panel" aria-label={activeForm.title}>
-          <header className="ml-inline-panel-head">
-            <div className="flex items-center gap-3">
-              <div className="ml-mod-icon-badge" aria-hidden="true">
-                <ModuleIcon name={getActiveFormIcon(activeForm.title)} />
-              </div>
-              <div>
-                <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>
-                  {title} · Inline Workspace Form ({Object.values(formValues).filter((v) => v !== "" && v !== undefined && v !== null && v !== false).length}/{activeForm.fields.length} completed
-                  {requiredFieldCount > 0 ? ` · ${requiredFieldCount} required` : ""})
+      <FormDialog
+        open={Boolean(activeForm)}
+        onClose={() => setActiveForm(null)}
+        title={activeForm?.title || "Record Form"}
+        subtitle={activeForm?.description}
+        kicker={title}
+        icon={activeForm ? <ModuleIcon name={getActiveFormIcon(activeForm.title)} /> : undefined}
+        size="lg"
+        saving={submitting}
+        onSubmit={handleFormSubmit}
+        submitLabel={activeForm ? getSubmitLabel(activeForm.title) : "Save"}
+      >
+        {activeForm ? (
+          <div className="module-form-grid">
+            {activeForm.fields.map((field) => {
+              const wide =
+                field.type === "textarea" ||
+                field.type === "file" ||
+                ((field.type === "checkbox" || field.type === "radio") &&
+                  Array.isArray(field.options) &&
+                  field.options.length > 0);
+              return (
+                <div key={field.name} className={`module-form-field ${wide ? "is-wide" : ""}`}>
+                  <label className="form-label">
+                    {field.label}
+                    {field.required ? <span className="module-form-required">*</span> : null}
+                  </label>
+                  {field.helper ? <div className="form-helper">{field.helper}</div> : null}
+                  {renderFieldInput(field)}
                 </div>
-                <h2>{activeForm.title}</h2>
-                {activeForm.description ? <p>{activeForm.description}</p> : null}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveForm(null)}
-              className="ml-btn ml-btn-secondary ml-btn-sm"
-            >
-              ← Back to Worklist
-            </button>
-          </header>
-
-          <form onSubmit={handleFormSubmit}>
-            <div className="ml-inline-panel-body">
-              <div className="module-form-grid">
-                {activeForm.fields.map((field) => {
-                  const wide =
-                    field.type === "textarea" ||
-                    field.type === "file" ||
-                    ((field.type === "checkbox" || field.type === "radio") &&
-                      Array.isArray(field.options) &&
-                      field.options.length > 0);
-                  return (
-                    <div key={field.name} className={`module-form-field ${wide ? "is-wide" : ""}`}>
-                      <label className="form-label">
-                        {field.label}
-                        {field.required ? <span className="module-form-required">*</span> : null}
-                      </label>
-                      {field.helper ? <div className="form-helper">{field.helper}</div> : null}
-                      {renderFieldInput(field)}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <footer className="ml-inline-panel-foot">
-              <button
-                type="button"
-                onClick={() => setActiveForm(null)}
-                className="ml-btn ml-btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="ml-btn ml-btn-primary"
-                disabled={submitting}
-              >
-                {submitting ? "Saving..." : getSubmitLabel(activeForm.title)}
-              </button>
-            </footer>
-          </form>
-        </section>
-      ) : null}
+              );
+            })}
+          </div>
+        ) : null}
+      </FormDialog>
 
       {toast ? (
         <div className={`module-toast ${["ehr", "ot", "maternity"].includes(moduleKey) ? "module-toast-classic" : ""}`} role="status" aria-live="polite">

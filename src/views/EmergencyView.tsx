@@ -5,6 +5,9 @@ import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { OrderInbox } from "../components/layout/OrderInbox";
 import { Layers } from "lucide-react";
 import { api } from "../lib/api";
+import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { FormDialog } from "../components/workspace/FormDialog";
 
 type ViewMode = "list" | "bay_board";
 
@@ -41,8 +44,13 @@ export default function EmergencyView() {
   const [areaFilter, setAreaFilter] = useState("ALL");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
+  const [waitingListOpen, setWaitingListOpen] = useState(false);
+  const [waitingListLoading, setWaitingListLoading] = useState(false);
+  const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
 
   // Modals
   const [registerModal, setRegisterModal] = useState(false);
@@ -249,26 +257,42 @@ export default function EmergencyView() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [dashRes, boardRes, cfgRes] = await Promise.all([
+      setLoadError("");
+      setLoadDenied(false);
+      const [dashRes, boardRes, cfgRes] = await Promise.allSettled([
         api.get("/emergency/dashboard"),
         api.get("/emergency/board"),
-        api.get("/emergency/config").catch(() => ({ data: null })),
+        api.get("/emergency/config"),
       ]);
-      setDashboard(dashRes.data);
-      setCases(boardRes.data || []);
-      if (cfgRes?.data) {
-        setEdConfig(cfgRes.data);
+      if (dashRes.status === "fulfilled") setDashboard(dashRes.value.data);
+      if (boardRes.status === "fulfilled") setCases(boardRes.value.data || []);
+      if (cfgRes.status === "fulfilled" && cfgRes.value?.data) {
+        const cfg = cfgRes.value.data;
+        setEdConfig(cfg);
         setConfigForm({
-          level1ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_1 ?? 15),
-          level2ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_2 ?? 30),
-          level3ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_3 ?? 60),
-          level4ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_4 ?? 120),
-          level5ReassessmentMinutes: String(cfgRes.data.reassessmentSlaMinutes?.LEVEL_5 ?? 240),
-          referralEscalationSlaMinutes: String(cfgRes.data.referralEscalationSlaMinutes ?? 20),
+          level1ReassessmentMinutes: String(cfg.reassessmentSlaMinutes?.LEVEL_1 ?? 15),
+          level2ReassessmentMinutes: String(cfg.reassessmentSlaMinutes?.LEVEL_2 ?? 30),
+          level3ReassessmentMinutes: String(cfg.reassessmentSlaMinutes?.LEVEL_3 ?? 60),
+          level4ReassessmentMinutes: String(cfg.reassessmentSlaMinutes?.LEVEL_4 ?? 120),
+          level5ReassessmentMinutes: String(cfg.reassessmentSlaMinutes?.LEVEL_5 ?? 240),
+          referralEscalationSlaMinutes: String(cfg.referralEscalationSlaMinutes ?? 20),
         });
       }
+      const primaryErr =
+        boardRes.status === "rejected"
+          ? boardRes.reason
+          : dashRes.status === "rejected"
+            ? dashRes.reason
+            : null;
+      if (primaryErr) {
+        const info = parseApiFailure(primaryErr, "Emergency Department board could not be loaded.");
+        setLoadDenied(info.denied);
+        setLoadError(info.message);
+      }
     } catch (err) {
-      console.error("Failed to load ER data", err);
+      const info = parseApiFailure(err, "Emergency Department data could not be loaded.");
+      setLoadDenied(info.denied);
+      setLoadError(info.message);
     } finally {
       setLoading(false);
     }
@@ -277,6 +301,72 @@ export default function EmergencyView() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const loadWaitingList = async () => {
+    setWaitingListLoading(true);
+    try {
+      const response = await api.get("/opd/queue/board", { params: { departmentId: "EMERGENCY" } });
+      const payload = response.data?.data || response.data || {};
+      setWaitingListRows(Array.isArray(payload?.tokens) ? payload.tokens : Array.isArray(payload) ? payload : []);
+    } catch {
+      setWaitingListRows([]);
+    } finally {
+      setWaitingListLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleWaitingList = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {};
+      if (detail?.departmentId && detail.departmentId !== "EMERGENCY" && detail?.moduleKey !== "emergency") return;
+      setWaitingListOpen(true);
+      void loadWaitingList();
+    };
+    window.addEventListener("hmis:open-module-waiting-list", handleWaitingList);
+    return () => window.removeEventListener("hmis:open-module-waiting-list", handleWaitingList);
+  }, []);
+
+  useEffect(() => {
+    const handleEmergencySidebar = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action === "bay-board") {
+        setViewMode("bay_board");
+        setShowOrdersWorklist(false);
+        setWaitingListOpen(false);
+      } else if (action === "intake") {
+        setRegisterModal(true);
+      } else if (action === "triage") {
+        if (cases[0]) openClinicalHub(cases[0], "vitals");
+        else setRegisterModal(true);
+      } else if (action === "orders") {
+        setShowOrdersWorklist(true);
+      } else if (action === "rules") {
+        setConfigModal(true);
+      }
+    };
+    window.addEventListener("hmis:emergency-sidebar-action", handleEmergencySidebar);
+    return () => window.removeEventListener("hmis:emergency-sidebar-action", handleEmergencySidebar);
+  }, [cases]);
+
+  useWorkspaceSectionSync({
+    moduleId: 25,
+    onOverview: () => {
+      setViewMode("list");
+      setShowOrdersWorklist(false);
+      setWaitingListOpen(false);
+      setRegisterModal(false);
+    },
+    onAction: (action) => {
+      if (action === "bay-board") setViewMode("bay_board");
+      else if (action === "intake") setRegisterModal(true);
+      else if (action === "orders") setShowOrdersWorklist(true);
+      else if (action === "rules") setConfigModal(true);
+      else if (action === "triage") {
+        if (cases[0]) openClinicalHub(cases[0], "vitals");
+        else setRegisterModal(true);
+      }
+    },
+  });
 
   // Resuscitation stopwatch
   useEffect(() => {
@@ -944,57 +1034,28 @@ export default function EmergencyView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* View Mode Toggle */}
-          <div style={{ borderRadius: "0px" }} className="inline-flex border bg-slate-100 p-0.5 text-xs">
-            <button
-              onClick={() => setViewMode("list")}
-              style={{ borderRadius: "0px" }}
-              className={`px-3 py-1.5 font-medium transition ${
-                viewMode === "list" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              📋 Patient List
-            </button>
-            <button
-              onClick={() => setViewMode("bay_board")}
-              style={{ borderRadius: "0px" }}
-              className={`px-3 py-1.5 font-medium transition ${
-                viewMode === "bay_board" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              🏥 Bay Tracker Board
-            </button>
-          </div>
-
           <button
-            onClick={() => setConfigModal(true)}
-            style={{ borderRadius: "0px" }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300"
+            type="button"
+            onClick={() => void loadData()}
+            disabled={loading}
+            className="ml-btn ml-btn-sm ml-btn-secondary"
           >
-            ⚙ ED Rules
+            {loading ? "Refreshing..." : "Refresh"}
           </button>
 
           <button
-            onClick={() => setShowOrdersWorklist(true)}
-            style={{ borderRadius: "0px" }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-emerald-600 hover:bg-emerald-700"
-          >
-            <Layers size={14} /> Orders Worklist
-          </button>
-
-          <button
+            type="button"
             onClick={handleQuickUnknown}
             disabled={registering}
-            style={{ borderRadius: "0px" }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-red-700 hover:bg-red-800"
+            className="ml-btn ml-btn-sm ml-btn-danger"
           >
-            🚨 Quick Unknown (ER Mode)
+            Quick Unknown (ER Mode)
           </button>
 
           <button
+            type="button"
             onClick={() => setRegisterModal(true)}
-            style={{ borderRadius: "0px" }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white shadow-sm bg-rose-600 hover:bg-rose-700"
+            className="ml-btn ml-btn-sm ml-btn-primary"
           >
             + Register Case
           </button>
@@ -1002,6 +1063,16 @@ export default function EmergencyView() {
       </div>
 
       {/* Filter Bar */}
+      {loadError ? (
+        <div className="px-4 pt-3">
+          <WorkspaceErrorBanner
+            title={loadDenied ? "Emergency Department Access Restricted" : "Emergency Board Load Failed"}
+            message={loadError}
+            denied={loadDenied}
+            onRetry={loadDenied ? undefined : () => void loadData()}
+          />
+        </div>
+      ) : null}
       <div className="px-4 py-2 bg-slate-50 border-b flex flex-wrap items-center gap-2 text-xs">
         <input
           type="text"
@@ -2244,56 +2315,76 @@ export default function EmergencyView() {
       )}
 
       {/* MODAL 8: ED Rules & SLA Configuration */}
-      {configModal && (
-        <div className="module-form-overlay" onClick={() => setConfigModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-md"
-            onClick={(e) => e.stopPropagation()}
-            style={{ borderRadius: "0px", '--module-form-accent': '#0f172a' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-slate-900 text-white flex justify-between items-center" style={{ borderRadius: "0px" }}>
-              <div>
-                <span className="text-xs uppercase tracking-wider text-slate-300">Facility ED Operations Rules</span>
-                <h3 className="text-base font-bold">Reassessment & Escalation SLAs (Minutes)</h3>
-              </div>
-              <button type="button" className="text-white text-xl font-bold" onClick={() => setConfigModal(false)}>
-                ×
-              </button>
-            </div>
-            <form onSubmit={handleConfigSubmit} className="p-4 space-y-2 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <label className="font-semibold">
-                  Level 1 (RED) SLA (min)
-                  <input type="number" value={configForm.level1ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level1ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
-                </label>
-                <label className="font-semibold">
-                  Level 2 (ORANGE) SLA (min)
-                  <input type="number" value={configForm.level2ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level2ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
-                </label>
-                <label className="font-semibold">
-                  Level 3 (YELLOW) SLA (min)
-                  <input type="number" value={configForm.level3ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level3ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
-                </label>
-                <label className="font-semibold">
-                  Level 4 (GREEN) SLA (min)
-                  <input type="number" value={configForm.level4ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level4ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
-                </label>
-                <label className="font-semibold">
-                  Level 5 (BLUE) SLA (min)
-                  <input type="number" value={configForm.level5ReassessmentMinutes} onChange={(e) => setConfigForm({ ...configForm, level5ReassessmentMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
-                </label>
-                <label className="font-semibold">
-                  Referral Escalation SLA (min)
-                  <input type="number" value={configForm.referralEscalationSlaMinutes} onChange={(e) => setConfigForm({ ...configForm, referralEscalationSlaMinutes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-1.5 border bg-white mt-1" />
-                </label>
-              </div>
-              <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-slate-900 text-white font-bold">
-                Save Facility ED Rules
-              </button>
-            </form>
+      <FormDialog
+        open={configModal}
+        onClose={() => setConfigModal(false)}
+        kicker="Facility ED Operations Rules"
+        title="Reassessment & Escalation SLAs (Minutes)"
+        subtitle="Configure target reassessment intervals by triage acuity level and referral escalation SLA."
+        size="md"
+        submitLabel="Save Facility ED Rules"
+        saving={submittingAction}
+        onSubmit={(e) => void handleConfigSubmit(e)}
+      >
+        <div className="ml-form-section">
+          <div className="ml-form-grid-2">
+            <label className="ml-form-field">
+              <span>Level 1 (RED) SLA (min)</span>
+              <input
+                type="number"
+                className="ml-form-input"
+                value={configForm.level1ReassessmentMinutes}
+                onChange={(e) => setConfigForm({ ...configForm, level1ReassessmentMinutes: e.target.value })}
+              />
+            </label>
+            <label className="ml-form-field">
+              <span>Level 2 (ORANGE) SLA (min)</span>
+              <input
+                type="number"
+                className="ml-form-input"
+                value={configForm.level2ReassessmentMinutes}
+                onChange={(e) => setConfigForm({ ...configForm, level2ReassessmentMinutes: e.target.value })}
+              />
+            </label>
+            <label className="ml-form-field">
+              <span>Level 3 (YELLOW) SLA (min)</span>
+              <input
+                type="number"
+                className="ml-form-input"
+                value={configForm.level3ReassessmentMinutes}
+                onChange={(e) => setConfigForm({ ...configForm, level3ReassessmentMinutes: e.target.value })}
+              />
+            </label>
+            <label className="ml-form-field">
+              <span>Level 4 (GREEN) SLA (min)</span>
+              <input
+                type="number"
+                className="ml-form-input"
+                value={configForm.level4ReassessmentMinutes}
+                onChange={(e) => setConfigForm({ ...configForm, level4ReassessmentMinutes: e.target.value })}
+              />
+            </label>
+            <label className="ml-form-field">
+              <span>Level 5 (BLUE) SLA (min)</span>
+              <input
+                type="number"
+                className="ml-form-input"
+                value={configForm.level5ReassessmentMinutes}
+                onChange={(e) => setConfigForm({ ...configForm, level5ReassessmentMinutes: e.target.value })}
+              />
+            </label>
+            <label className="ml-form-field">
+              <span>Referral Escalation SLA (min)</span>
+              <input
+                type="number"
+                className="ml-form-input"
+                value={configForm.referralEscalationSlaMinutes}
+                onChange={(e) => setConfigForm({ ...configForm, referralEscalationSlaMinutes: e.target.value })}
+              />
+            </label>
           </div>
         </div>
-      )}
+      </FormDialog>
 
       {showOrdersWorklist && (
         <OrderInbox
@@ -2301,6 +2392,48 @@ export default function EmergencyView() {
           onClose={() => setShowOrdersWorklist(false)}
         />
       )}
+
+      <FormDialog
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        title="Emergency Waiting List"
+        subtitle="Queued patients awaiting Emergency Department triage or bay assignment."
+        size="md"
+        hideFooter
+      >
+        {waitingListLoading ? (
+          <p className="py-4 text-sm text-slate-600">Loading emergency waiting list...</p>
+        ) : waitingListRows.length === 0 ? (
+          <div className="py-4 text-sm text-slate-600 flex items-center justify-between gap-3">
+            <span>No queued patients waiting for Emergency Department intake.</span>
+            <button type="button" className="ml-btn ml-btn-primary" onClick={() => { setWaitingListOpen(false); setRegisterModal(true); }}>
+              + Register Case
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {waitingListRows.map((row: any, idx: number) => (
+              <div key={row.tokenId || row.id || idx} className="flex items-center justify-between gap-3 p-3 border border-slate-200 rounded-lg">
+                <div>
+                  <strong className="block text-sm">{row.patientName || row.name || "Queued Patient"}</strong>
+                  <span className="text-xs text-slate-500">Token {row.tokenNumber || "-"} · {row.patientCode || row.mrn || "Walk-in"}</span>
+                </div>
+                <button
+                  type="button"
+                  className="ml-btn ml-btn-primary"
+                  onClick={() => {
+                    setFormData((cur) => ({ ...cur, patientId: row.patientId || "", identityType: row.patientId ? "REGISTERED" : "UNKNOWN" }));
+                    setWaitingListOpen(false);
+                    setRegisterModal(true);
+                  }}
+                >
+                  Intake Case
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </FormDialog>
     </>
   );
 }

@@ -4,6 +4,7 @@ import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { hmisAlert, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const money = (value: unknown) =>
   `Ksh ${Number(value || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
@@ -106,6 +107,17 @@ export default function InsuranceView() {
   const [toastType, setToastType] = useState<"success" | "warning" | "error">("success");
   const [pollAlerts, setPollAlerts] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<InsuranceTab>("overview");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<InsuranceTab>({
+    moduleId: 14,
+    validTabs: ["overview", "payers", "contracts", "cob", "coding", "remittance"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("overview"),
+    onAction: (action) => {
+      if (action === "billGen") setRcmModal("billGen");
+    },
+  });
   const [rcmState, setRcmState] = useState({
     payers: [] as any[],
     plans: [] as any[],
@@ -642,21 +654,29 @@ export default function InsuranceView() {
         ))}
       </section>
 
-      <nav className="insurance-tabs" aria-label="Enterprise Insurance and RCM Workspaces" style={{ display: "flex", gap: "8px", flexWrap: "wrap", margin: "12px 0" }}>
-        {INSURANCE_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`insurance-btn ${activeTab === tab.id ? "is-green" : "is-muted"}`}
-            onClick={() => setActiveTab(tab.id)}
-          >
-            {tab.label}
+      {!inWorkspace ? (
+        <nav className="insurance-tabs" aria-label="Enterprise Insurance and RCM Workspaces" style={{ display: "flex", gap: "8px", flexWrap: "wrap", margin: "12px 0" }}>
+          {INSURANCE_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`insurance-btn ${activeTab === tab.id ? "is-green" : "is-muted"}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+          <button type="button" className="insurance-btn is-blue" onClick={() => setRcmModal("billGen")}>
+            Generate Claim from Bill
           </button>
-        ))}
-        <button type="button" className="insurance-btn is-blue" onClick={() => setRcmModal("billGen")}>
-          Generate Claim from Bill
-        </button>
-      </nav>
+        </nav>
+      ) : (
+        <div className="flex justify-end my-2">
+          <button type="button" className="ml-btn ml-btn-primary" onClick={() => setRcmModal("billGen")}>
+            Generate Claim from Bill
+          </button>
+        </div>
+      )}
 
       {activeTab === "overview" ? (
       <>

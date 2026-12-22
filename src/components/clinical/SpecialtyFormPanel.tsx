@@ -55,22 +55,18 @@ export function SpecialtyFormPanel({
   );
 
   return (
-    <div className="glass rounded-2xl border border-border bg-card/30 p-6 space-y-5">
-      <div className="form-title-block">
+    <div className="ml-form-section" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+      <div className="ml-form-section-head" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "12px" }}>
         <div>
-          <h3 className="form-title">Specialty Clinical Form</h3>
-          <p className="form-title-note">
-            Dynamic fields based on the selected specialty template.
-          </p>
+          <h4>Specialty Clinical Form</h4>
+          <p>Dynamic fields based on the selected specialty template.</p>
         </div>
-        <div className="min-w-[220px]">
-          <label className="form-label">
-            Template
-          </label>
+        <label className="ml-form-field" style={{ minWidth: "240px" }}>
+          <span>Template</span>
           <select
             value={selectedTemplateId}
             onChange={(e) => onSelectTemplate(e.target.value)}
-            className="w-full mt-2 rounded-xl border border-border bg-background px-3 py-2 text-sm"
+            className="ml-form-input"
           >
             {templates.map((template) => (
               <option key={template.id} value={template.id}>
@@ -78,26 +74,26 @@ export function SpecialtyFormPanel({
               </option>
             ))}
           </select>
-        </div>
+        </label>
       </div>
 
       {selectedTemplate?.description ? (
-        <div className="text-xs text-muted-foreground bg-muted/40 border border-border rounded-xl p-3">
+        <div className="ml-form-hint" style={{ padding: "8px 12px", border: "1px solid var(--ml-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)" }}>
           {selectedTemplate.description}
         </div>
       ) : null}
 
       {loading ? (
-        <div className="text-xs text-muted-foreground">Loading template...</div>
+        <div className="ml-form-hint">Loading template...</div>
       ) : null}
 
       {error ? (
-        <div className="text-xs text-red-600 border border-red-200 bg-red-50 rounded-xl p-3">
-          {error}
+        <div className="ml-form-error" role="alert">
+          <span>{error}</span>
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="ml-form-grid-2">
         {(selectedTemplate?.fields || []).map((field) => {
           const fieldKey = field.key;
           const fieldValue = values?.[fieldKey] ?? "";
@@ -105,14 +101,14 @@ export function SpecialtyFormPanel({
           const options = normalizeOptions(field.options);
 
           return (
-            <div key={fieldKey} className="space-y-2">
-              <label className="form-label">
+            <label key={fieldKey} className="ml-form-field">
+              <span>
                 {field.label || fieldKey}
-                {field.required ? " *" : ""}
-              </label>
+                {field.required ? <em className="ml-form-required">*</em> : null}
+              </span>
               {type === "textarea" ? (
                 <textarea
-                  className="w-full min-h-[120px] rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                  className="ml-form-input"
                   placeholder={field.placeholder || ""}
                   value={fieldValue}
                   onChange={(e) => onChange(fieldKey, e.target.value)}
@@ -120,7 +116,7 @@ export function SpecialtyFormPanel({
                 />
               ) : type === "select" ? (
                 <select
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                  className="ml-form-input"
                   value={fieldValue}
                   onChange={(e) => onChange(fieldKey, e.target.value)}
                   disabled={disabled}
@@ -133,18 +129,18 @@ export function SpecialtyFormPanel({
                   ))}
                 </select>
               ) : type === "checkbox" ? (
-                <label className="flex items-center gap-2 text-sm">
+                <span className="ml-form-check-row">
                   <input
                     type="checkbox"
                     checked={Boolean(fieldValue)}
                     onChange={(e) => onChange(fieldKey, e.target.checked)}
                     disabled={disabled}
                   />
-                  {field.placeholder || "Yes"}
-                </label>
+                  <span>{field.placeholder || "Yes"}</span>
+                </span>
               ) : (
                 <input
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                  className="ml-form-input"
                   type={type}
                   placeholder={field.placeholder || ""}
                   value={fieldValue}
@@ -152,16 +148,17 @@ export function SpecialtyFormPanel({
                   disabled={disabled}
                 />
               )}
-            </div>
+            </label>
           );
         })}
       </div>
 
-      <div className="flex items-center justify-end">
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <button
+          type="button"
           onClick={onSubmit}
           disabled={disabled || !selectedTemplate}
-          className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold uppercase tracking-widest disabled:opacity-60"
+          className="ml-btn ml-btn-primary"
         >
           Save Specialty Note
         </button>

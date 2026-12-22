@@ -17,6 +17,8 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
@@ -42,6 +44,14 @@ const emptyOnCall = { staffId: "", departmentId: "", callDate: today, startTime:
 
 export default function WorkforcePlanningView() {
   const [activeTab, setActiveTab] = useState<"planning" | "rosters" | "swaps" | "policy">("rosters");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"planning" | "rosters" | "swaps" | "policy">({
+    moduleId: 40,
+    validTabs: ["planning", "rosters", "swaps", "policy"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("rosters"),
+  });
   const [dashboard, setDashboard] = useState<any>(null);
   const [establishments, setEstablishments] = useState<any[]>([]);
   const [ratios, setRatios] = useState<any[]>([]);
@@ -78,6 +88,8 @@ export default function WorkforcePlanningView() {
   const [onCallForm, setOnCallForm] = useState(emptyOnCall);
   const [assignPick, setAssignPick] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
 
@@ -90,25 +102,27 @@ export default function WorkforcePlanningView() {
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError("");
+    setLoadDenied(false);
     try {
       const results = await Promise.allSettled([
         api.get("/workforce-planning/planning-dashboard"),
         api.get("/workforce-planning/establishments"),
         api.get("/workforce-planning/ratio-analyses"),
         api.get("/workforce-planning/succession-plans"),
-        api.get("/staff").catch(() => ({ data: [] })),
-        api.get("/staff/departments").catch(() => ({ data: [] })),
+        api.get("/staff"),
+        api.get("/staff/departments"),
         api.get("/workforce-planning/forecasts"),
         api.get("/workforce-planning/shift-templates"),
         api.get("/workforce-planning/shifts"),
         api.get("/workforce-planning/overtime"),
         api.get("/workforce-planning/skills"),
-        api.get("/workforce-planning/rosters").catch(() => ({ data: [] })),
-        api.get("/workforce-planning/swaps").catch(() => ({ data: [] })),
-        api.get("/workforce-planning/on-call").catch(() => ({ data: [] })),
-        api.get("/workforce-planning/active-duty").catch(() => ({ data: null })),
-        api.get("/workforce-planning/policies").catch(() => ({ data: null })),
-        api.get("/workforce-planning/reports").catch(() => ({ data: null })),
+        api.get("/workforce-planning/rosters"),
+        api.get("/workforce-planning/swaps"),
+        api.get("/workforce-planning/on-call"),
+        api.get("/workforce-planning/active-duty"),
+        api.get("/workforce-planning/policies"),
+        api.get("/workforce-planning/reports"),
       ]);
       const val = (i: number) =>
         results[i].status === "fulfilled" ? (results[i] as PromiseFulfilledResult<any>).value?.data : null;
@@ -130,8 +144,20 @@ export default function WorkforcePlanningView() {
       setActiveDuty(val(14) || null);
       setPolicy(val(15) || null);
       setReports(val(16) || null);
+
+      const firstRejected = [results[0], results[11], results[8]].find(
+        (res) => res?.status === "rejected",
+      ) as PromiseRejectedResult | undefined;
+      if (firstRejected) {
+        const info = parseApiFailure(firstRejected.reason, "Workforce planning data could not be loaded.");
+        setLoadDenied(info.denied);
+        setLoadError(info.message);
+      }
     } catch (err: any) {
-      showNotice(String(err?.response?.data?.message || err?.message || "Workforce data load failed."), "error");
+      const info = parseApiFailure(err, "Workforce data load failed.");
+      setLoadDenied(info.denied);
+      setLoadError(info.message);
+      showNotice(info.message, "error");
     } finally {
       setLoading(false);
     }
@@ -465,17 +491,28 @@ export default function WorkforcePlanningView() {
         </div>
       </header>
 
-      <div className="flex flex-wrap gap-2 mb-4">
-        <button type="button" className={`wf-btn ${activeTab === "rosters" ? "blue" : "ghost"}`} onClick={() => setActiveTab("rosters")}>Templates &amp; Roster Schedule</button>
-        <button type="button" className={`wf-btn ${activeTab === "swaps" ? "blue" : "ghost"}`} onClick={() => setActiveTab("swaps")}>Swaps, On-Call &amp; Live Duty ({pendingSwapsCount})</button>
-        <button type="button" className={`wf-btn ${activeTab === "planning" ? "blue" : "ghost"}`} onClick={() => setActiveTab("planning")}>Establishments, Ratios &amp; Overtime</button>
-        <button type="button" className={`wf-btn ${activeTab === "policy" ? "blue" : "ghost"}`} onClick={() => setActiveTab("policy")}>Policies &amp; Reports</button>
-      </div>
+      {!inWorkspace ? (
+        <div className="flex flex-wrap gap-2 mb-4">
+          <button type="button" className={`wf-btn ${activeTab === "rosters" ? "blue" : "ghost"}`} onClick={() => setActiveTab("rosters")}>Templates &amp; Roster Schedule</button>
+          <button type="button" className={`wf-btn ${activeTab === "swaps" ? "blue" : "ghost"}`} onClick={() => setActiveTab("swaps")}>Swaps, On-Call &amp; Live Duty ({pendingSwapsCount})</button>
+          <button type="button" className={`wf-btn ${activeTab === "planning" ? "blue" : "ghost"}`} onClick={() => setActiveTab("planning")}>Establishments, Ratios &amp; Overtime</button>
+          <button type="button" className={`wf-btn ${activeTab === "policy" ? "blue" : "ghost"}`} onClick={() => setActiveTab("policy")}>Policies &amp; Reports</button>
+        </div>
+      ) : null}
+
+      {loadError ? (
+        <WorkspaceErrorBanner
+          title={loadDenied ? "Workforce Planning Restricted" : "Workforce Data Load Error"}
+          message={loadError}
+          denied={loadDenied}
+          onRetry={loadDenied ? undefined : () => void loadData()}
+        />
+      ) : null}
 
       <section className="wf-stats">
         {stats.map((stat) => (
           <article className="wf-stat" style={{ borderLeftColor: stat.color }} key={stat.label}>
-            <div><span>{stat.label}</span><strong>{stat.value}</strong></div>
+            <div><span>{stat.label}</span><strong>{loadError ? (loadDenied ? "Restricted" : "Load failed") : stat.value}</strong></div>
             <i style={{ color: stat.color }}>{stat.icon}</i>
           </article>
         ))}

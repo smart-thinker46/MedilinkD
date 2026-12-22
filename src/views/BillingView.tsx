@@ -13,6 +13,7 @@ import { ReceiptPrinterAnimation } from "../components/ReceiptPrinter";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { decSum, formatMoneyExact } from "../lib/decimalMoney";
 import { hmisAlert, hmisConfirm, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { FormDialog } from "../components/workspace/FormDialog";
 
 type BillingStat = {
   label: string;
@@ -1399,60 +1400,47 @@ export default function BillingView() {
       </div>
       </div>
 
-      {paymentModal && (
-        <section className="ml-inline-panel" aria-label="Process Payment">
-          <form onSubmit={handleProcessPayment}>
-            <header className="ml-inline-panel-head">
-              <div>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>
-                  Billing & Payments · Invoice {invoiceNumber(paymentModal)}
-                </div>
-                <h2>Process Payment</h2>
-                <p>Outstanding Balance: <strong>{formatKes(paymentModal.outstanding || paymentModal.balance || 0)}</strong></p>
-              </div>
-              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setPaymentModal(null)}>
-                ← Back to Invoices
-              </button>
-            </header>
-            <div className="ml-inline-panel-body">
-              <div className="module-form-grid">
-                <div className="module-form-field">
-                  <label className="form-label">Payment Amount <span className="module-form-required">*</span></label>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    max={paymentModal.outstanding || paymentModal.balance || undefined}
-                    className="module-form-input"
-                    value={paymentAmount}
-                    onChange={(e) => setPaymentAmount(e.target.value)}
-                  />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Payment Method <span className="module-form-required">*</span></label>
-                  <select required className="module-form-input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                    <option value="CASH">Cash</option>
-                    <option value="CARD">Card / POS</option>
-                    <option value="MOBILE">Mobile Money (M-PESA)</option>
-                    <option value="CHEQUE">Cheque</option>
-                    <option value="INSURANCE">Insurance Cover</option>
-                  </select>
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Reference / Transaction ID</label>
-                  <input type="text" className="module-form-input" placeholder="Optional..." value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
-                </div>
-              </div>
-            </div>
-            <footer className="ml-inline-panel-foot">
-              <button type="button" onClick={() => setPaymentModal(null)} className="ml-btn ml-btn-secondary">Cancel</button>
-              <button type="submit" disabled={processingPayment} className="ml-btn ml-btn-primary">
-                {processingPayment ? "Processing..." : "Confirm Payment"}
-              </button>
-            </footer>
-          </form>
-        </section>
-      )}
+      <FormDialog
+        open={Boolean(paymentModal)}
+        onClose={() => setPaymentModal(null)}
+        title="Process Payment"
+        kicker={paymentModal ? `Billing & Payments · Invoice ${invoiceNumber(paymentModal)}` : "Billing & Payments"}
+        subtitle={paymentModal ? `Outstanding Balance: ${formatKes(paymentModal.outstanding || paymentModal.balance || 0)}` : undefined}
+        size="md"
+        saving={processingPayment}
+        onSubmit={handleProcessPayment}
+        submitLabel="Confirm Payment"
+      >
+        {paymentModal ? (
+          <div className="ml-form-grid">
+            <label className="ml-form-field">
+              <span>Payment Amount *</span>
+              <input
+                type="number"
+                required
+                min="1"
+                max={paymentModal.outstanding || paymentModal.balance || undefined}
+                value={paymentAmount}
+                onChange={(e) => setPaymentAmount(e.target.value)}
+              />
+            </label>
+            <label className="ml-form-field">
+              <span>Payment Method *</span>
+              <select required value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                <option value="CASH">Cash</option>
+                <option value="CARD">Card / POS</option>
+                <option value="MOBILE">Mobile Money (M-PESA)</option>
+                <option value="CHEQUE">Cheque</option>
+                <option value="INSURANCE">Insurance Cover</option>
+              </select>
+            </label>
+            <label className="ml-form-field is-wide">
+              <span>Reference / Transaction ID</span>
+              <input type="text" placeholder="Optional..." value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
+            </label>
+          </div>
+        ) : null}
+      </FormDialog>
 
       {selectedInvoice ? (
         <section className="ml-inline-panel" aria-label={`Invoice ${invoiceNumber(selectedInvoice)}`}>
@@ -1623,55 +1611,37 @@ export default function BillingView() {
         </section>
       ) : null}
 
-      {activeForm ? (
-        <section className="ml-inline-panel" aria-label={cleanFormName(activeForm.name)}>
-          <header className="ml-inline-panel-head">
-            <div>
-              <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>
-                Billing & Payments · {getFormIconText(activeForm.name)}
-              </div>
-              <h2>{cleanFormName(activeForm.name)}</h2>
-              {activeForm.description ? <p>{activeForm.description}</p> : null}
-            </div>
-            <button
-              type="button"
-              className="ml-btn ml-btn-secondary ml-btn-sm"
-              onClick={() => setActiveForm(null)}
-            >
-              ← Back to Invoices
-            </button>
-          </header>
-          <form onSubmit={submitBillingForm}>
-            <div className="ml-inline-panel-body">
-              <div className="module-form-grid">
-                {activeForm.fields.map((field) => (
-                  <label
-                    key={field.name}
-                    className={`module-form-field ${
-                      field.type === "textarea" || /line_items|reason/i.test(field.name) ? "is-wide" : ""
-                    }`}
-                  >
-                    <span className="form-label">
-                      {field.label}
-                      {field.required ? <span className="module-form-required">*</span> : null}
-                    </span>
-                    {field.helper ? <small className="form-helper">{field.helper}</small> : null}
-                    {renderFormInput(field)}
-                  </label>
-                ))}
-              </div>
-            </div>
-            <footer className="ml-inline-panel-foot">
-              <button type="button" className="ml-btn ml-btn-secondary" onClick={() => setActiveForm(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="ml-btn ml-btn-primary" disabled={submitting}>
-                {submitting ? "Saving..." : getSubmitLabel(activeForm.name)}
-              </button>
-            </footer>
-          </form>
-        </section>
-      ) : null}
+      <FormDialog
+        open={Boolean(activeForm)}
+        onClose={() => setActiveForm(null)}
+        title={activeForm ? cleanFormName(activeForm.name) : "Billing Form"}
+        subtitle={activeForm?.description}
+        kicker={activeForm ? `Billing & Payments · ${getFormIconText(activeForm.name)}` : "Billing & Payments"}
+        size="lg"
+        saving={submitting}
+        onSubmit={submitBillingForm}
+        submitLabel={activeForm ? getSubmitLabel(activeForm.name) : "Save"}
+      >
+        {activeForm ? (
+          <div className="module-form-grid">
+            {activeForm.fields.map((field) => (
+              <label
+                key={field.name}
+                className={`module-form-field ${
+                  field.type === "textarea" || /line_items|reason/i.test(field.name) ? "is-wide" : ""
+                }`}
+              >
+                <span className="form-label">
+                  {field.label}
+                  {field.required ? <span className="module-form-required">*</span> : null}
+                </span>
+                {field.helper ? <small className="form-helper">{field.helper}</small> : null}
+                {renderFormInput(field)}
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </FormDialog>
 
       {toast ? <div className={`module-toast billing-toast is-${toastType}`} role={toastType === "error" ? "alert" : "status"} aria-live={toastType === "error" ? "assertive" : "polite"}><span className="billing-toast-icon" aria-hidden="true">{toastType === "success" ? <CheckCircle2 size={17} /> : toastType === "warning" ? <AlertTriangle size={17} /> : <Info size={17} />}</span><div><strong>Billing & Payments</strong><span>{toast}</span></div><button type="button" className="billing-toast-close" aria-label="Dismiss Billing notification" onClick={() => setToast("")}><X size={16} /></button></div> : null}
     </div>

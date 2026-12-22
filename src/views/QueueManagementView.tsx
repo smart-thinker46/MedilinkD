@@ -1,13 +1,19 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { fetchQueueBoard, fetchQueueAnalytics, callNextQueueToken, overrideQueuePriority, createQueueToken, queueCounterSession, apiFetch } from "../lib/apiClient";
-import { UsersRound, Bell, Calendar, Search } from "lucide-react";
+import { api } from "../lib/api";
+import { UsersRound, Bell, Calendar, Search, Monitor, Settings } from "lucide-react";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { StatusBadge } from "../components/workspace/WorkspaceUi";
+import { QueuePublicDisplayBoard } from "../components/queue/QueuePublicDisplayBoard";
 
 function Icon({ type, size = 16 }: { type?: string; size?: number }) {
   if (type === "users") return <UsersRound size={size} />;
   if (type === "bell") return <Bell size={size} />;
   if (type === "calendar") return <Calendar size={size} />;
   if (type === "search") return <Search size={size} />;
+  if (type === "display") return <Monitor size={size} />;
+  if (type === "gears") return <Settings size={size} />;
   return <UsersRound size={size} />;
 }
 
@@ -43,9 +49,16 @@ export default function QueueManagementView() {
   };
 
   const [search, setSearch] = useState("");
+  const [staffOptions, setStaffOptions] = useState<string[]>([]);
+  const [waitingListOpen, setWaitingListOpen] = useState(false);
+  const [waitingSearch, setWaitingSearch] = useState("");
   const [selectedDept, setSelectedDept] = useState("OPD");
   const [voiceLang, setVoiceLang] = useState<"en" | "sw">("en");
   const [showDisplayBoard, setShowDisplayBoard] = useState(false);
+  const [displayVoiceEnabled, setDisplayVoiceEnabled] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [displaySyncError, setDisplaySyncError] = useState("");
+  const lastAnnouncedTokenRef = useRef<string>("");
   const [activeFormKey, setActiveFormKey] = useState<QueueForm["key"] | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
@@ -78,7 +91,7 @@ export default function QueueManagementView() {
       fields: [
         { key: "counter_name", label: "Counter name", type: "text", required: true, note: "e.g. OPD Room 3, Lab Counter 1.", placeholder: "e.g. OPD Room 3, Lab Counter 1" },
         { key: "service_type", label: "Service type", type: "select", required: true, note: "Service this counter handles.", options: ["OPD", "Lab", "Pharmacy", "Billing", "Radiology", "Triage"] },
-        { key: "assigned_staff", label: "Assigned staff", type: "select", required: true, note: "User currently operating this counter.", options: ["Dr. Kamau", "Grace Achieng", "Nurse Wanjiru", "Pharmacist Otieno", "Cashier Njeri"] },
+        { key: "assigned_staff", label: "Assigned staff", type: "select", required: true, note: "User currently operating this counter.", options: staffOptions.length > 0 ? staffOptions : ["Unassigned"] },
         { key: "is_open", label: "Is open", type: "select", required: true, note: "Open or closed status for the day.", options: ["Open", "Closed"] },
       ],
     },
@@ -94,6 +107,8 @@ export default function QueueManagementView() {
       const tokens = Array.isArray((board as any)?.tokens) ? (board as any).tokens : [];
       setQueueBoard(board || {});
       setQueueAnalytics(analytics || {});
+      setLastSyncedAt(new Date());
+      setDisplaySyncError("");
       setQueueRows(tokens.map((row: any) => ({
         id: String(row?.tokenId || row?.id || row?.tokenNumber || ""),
         token: String(row?.tokenNumber || ""),
@@ -106,14 +121,89 @@ export default function QueueManagementView() {
         room: String(row?.counterId || row?.doctorName || "Assigning"),
       })));
     } catch (error: any) {
-      setNotice(error?.message || "Failed to load queue board.");
+      const msg = error?.message || "Failed to load queue board.";
+      setDisplaySyncError(msg);
+      setNotice(msg);
     }
   }, [selectedDept]);
   useEffect(() => {
     void loadQueue();
-    const timer = window.setInterval(() => void loadQueue(), 30000);
-    return () => window.clearInterval(timer);
+    const intervalMs = showDisplayBoard ? 4000 : 30000;
+    const timer = window.setInterval(() => void loadQueue(), intervalMs);
+    const onQueueSignal = () => void loadQueue();
+    window.addEventListener("hmis:patient-queued", onQueueSignal);
+    window.addEventListener("hmis:sync-status-changed", onQueueSignal);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("hmis:patient-queued", onQueueSignal);
+      window.removeEventListener("hmis:sync-status-changed", onQueueSignal);
+    };
+  }, [loadQueue, showDisplayBoard]);
+
+  useEffect(() => {
+    if (!showDisplayBoard || !displayVoiceEnabled) return;
+    const calledToken = String(queueBoard?.lastCalled?.tokenNumber || "").trim();
+    if (!calledToken) return;
+    const callSignature = `${calledToken}:${String(queueBoard?.lastCalled?.calledAt || queueBoard?.lastCalled?.counterId || "")}`;
+    if (lastAnnouncedTokenRef.current && lastAnnouncedTokenRef.current !== callSignature) {
+      voiceCall(calledToken, String(queueBoard?.lastCalled?.counterId || "Assigned Counter"), false);
+    }
+    lastAnnouncedTokenRef.current = callSignature;
+  }, [showDisplayBoard, displayVoiceEnabled, queueBoard]);
+
+  useEffect(() => {
+    const handleOpenWaiting = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleKey?: string; departmentId?: string }>).detail || {};
+      if (detail.moduleKey && detail.moduleKey !== "queue-management" && detail.departmentId !== "QUEUE_MANAGEMENT") return;
+      setWaitingListOpen(true);
+      void loadQueue();
+    };
+    window.addEventListener("hmis:open-module-waiting-list", handleOpenWaiting);
+    return () => window.removeEventListener("hmis:open-module-waiting-list", handleOpenWaiting);
   }, [loadQueue]);
+
+  useEffect(() => {
+    const handleSidebarAction = (event: Event) => {
+      const action = String((event as CustomEvent<{ action?: string }>).detail?.action || "");
+      if (action === "monitor-patients") {
+        document.querySelector(".queue-web-view .pv-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      if (action === "voice-call-token") {
+        const waitingRow = queueRows.find((row) => row.status.toUpperCase() === "WAITING");
+        if (waitingRow) {
+          voiceCall(waitingRow.token, waitingRow.room || "Counter 1");
+        } else {
+          setNotice("No waiting token is available to call.");
+        }
+        return;
+      }
+      if (action === "call-next-patient") {
+        void callNext();
+        return;
+      }
+      if (action === "token-issuance") {
+        setFormValues({});
+        setActiveFormKey("token");
+      }
+    };
+    window.addEventListener("hmis:queue-sidebar-action", handleSidebarAction);
+    return () => window.removeEventListener("hmis:queue-sidebar-action", handleSidebarAction);
+  }, [queueRows, voiceLang, loadQueue]);
+
+  useEffect(() => {
+    api.get("/staff", { params: { limit: 100 } })
+      .then((res) => {
+        const rows = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.items) ? res.data.items : Array.isArray(res.data?.data) ? res.data.data : [];
+        const names = rows
+          .map((s: any) => String(s?.name || `${s?.firstName || ""} ${s?.lastName || ""}`.trim() || s?.email || "").trim())
+          .filter(Boolean);
+        if (names.length > 0) setStaffOptions(Array.from(new Set(names)));
+      })
+      .catch(() => {
+        // Keep Unassigned fallback when staff directory is unavailable/restricted
+      });
+  }, []);
 
   const voiceCall = (tokenNumber: string, room = "Counter 1", isRecall = false) => {
     try {
@@ -148,6 +238,11 @@ export default function QueueManagementView() {
     } catch (error: any) {
       setNotice(error?.message || "Status update failed.");
     }
+  };
+
+  const callRowToken = (row: QueueRow) => {
+    voiceCall(row.token, row.room || "Counter 1", false);
+    void updateTokenStatus(row.id, row.token, "CALLED", "Token called from Queue Management");
   };
 
   const recallToken = (row: QueueRow) => {
@@ -229,7 +324,7 @@ export default function QueueManagementView() {
   };
   const callNext = async () => {
     try {
-      const result = await callNextQueueToken({ departmentId: "OPD" });
+      const result = await callNextQueueToken({ departmentId: selectedDept });
       setNotice((result as any)?.voiceAnnouncement?.text || `Calling ${(result as any)?.tokenNumber || "next token"}.`);
       await loadQueue();
     } catch (error: any) {
@@ -263,44 +358,36 @@ export default function QueueManagementView() {
 
   return (
     <div className="patients-view queue-web-view">
-      <div className="pv-header">
-        <div>
+      <div className="pv-header queue-module-header">
+        <div className="queue-module-title">
           <div className="pv-title"><Icon type="users" /> Queue Management</div>
           <p className="pv-subtitle">Live queue operations, wait time intelligence, and token routing across all service points.</p>
         </div>
-        <div className="module-actions">
-          <select
-            value={selectedDept}
-            onChange={(e) => setSelectedDept(e.target.value)}
-            style={{ padding: "6px 10px", borderRadius: "6px", background: "var(--card-bg, #fff)", border: "1px solid #cbd5e1" }}
-          >
-            <option value="OPD">OPD Clinic</option>
-            <option value="LABORATORY">Laboratory</option>
-            <option value="PHARMACY">Pharmacy</option>
-            <option value="BILLING">Billing / Cashier</option>
-            <option value="RADIOLOGY">Radiology</option>
-            <option value="TRIAGE">Triage</option>
-          </select>
-          <select
-            value={voiceLang}
-            onChange={(e) => setVoiceLang(e.target.value as "en" | "sw")}
-            style={{ padding: "6px 10px", borderRadius: "6px", background: "var(--card-bg, #fff)", border: "1px solid #cbd5e1" }}
-            title="TTS Voice Announcement Language"
-          >
-            <option value="en">Voice: English</option>
-            <option value="sw">Voice: Kiswahili</option>
-          </select>
-          <button type="button" onClick={() => setShowDisplayBoard(true)} style={{ backgroundColor: "#475569", borderColor: "#475569" }}>
-            📺 Public Display Board
+        <div className="module-actions queue-module-actions">
+          <div className="queue-header-filters">
+            <select value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)} aria-label="Queue department">
+              <option value="OPD">OPD Clinic</option>
+              <option value="LABORATORY">Laboratory</option>
+              <option value="PHARMACY">Pharmacy</option>
+              <option value="BILLING">Billing / Cashier</option>
+              <option value="RADIOLOGY">Radiology</option>
+              <option value="TRIAGE">Triage</option>
+            </select>
+            <select value={voiceLang} onChange={(e) => setVoiceLang(e.target.value as "en" | "sw")} title="TTS Voice Announcement Language" aria-label="Voice announcement language">
+              <option value="en">Voice: English</option>
+              <option value="sw">Voice: Kiswahili</option>
+            </select>
+          </div>
+          <div className="queue-header-actions">
+          <button type="button" className="queue-header-btn" onClick={() => setShowDisplayBoard(true)}>
+            <Icon type="display" size={16} /> Public Display Board
           </button>
-          <button type="button" onClick={callNext} style={{ backgroundColor: "#0d9488", borderColor: "#0d9488", boxShadow: "0 8px 18px #0d948833" }}>
-            <Icon type="bell" size={16} /> Call Next Patient
-          </button>
-          {forms.map((form) => (
-            <button key={form.key} type="button" onClick={() => setActiveFormKey(form.key)} style={{ backgroundColor: form.accent, borderColor: form.accent, boxShadow: `0 8px 18px ${form.accent}33` }}>
+          {forms.filter((form) => form.key === "counter").map((form) => (
+            <button key={form.key} type="button" className="queue-header-btn" onClick={() => setActiveFormKey(form.key)}>
               <Icon type={form.icon} size={16} /> {form.title}
             </button>
           ))}
+          </div>
         </div>
       </div>
       {notice ? <div className="workflow-notice is-success">{notice}</div> : null}
@@ -346,14 +433,14 @@ export default function QueueManagementView() {
                 <td>{row.room || "-"}</td>
                 <td>{row.estimatedWait} min</td>
                 <td>
-                  <div className="appointment-inline-actions" style={{ flexWrap: "wrap", gap: "4px" }}>
-                    <button type="button" onClick={() => voiceCall(row.token, row.room || "Counter 1", false)}>Call</button>
-                    <button type="button" onClick={() => recallToken(row)} title="Repeat announcement">Recall</button>
-                    <button type="button" onClick={() => skipToken(row)} title="Skip to next patient">Skip</button>
-                    <button type="button" onClick={() => noShowToken(row)} title="Mark as No Show">No-Show</button>
-                    <button type="button" onClick={() => lwbsToken(row)} title="Left Without Being Seen">LWBS</button>
-                    <button type="button" onClick={() => markEmergency(row)}>Emergency</button>
-                    <button type="button" onClick={() => transferToken(row)}>Transfer</button>
+                  <div className="appointment-inline-actions queue-row-actions">
+                    <button type="button" className="queue-row-btn is-primary" onClick={() => callRowToken(row)}>Call</button>
+                    <button type="button" className="queue-row-btn" onClick={() => recallToken(row)} title="Repeat announcement">Recall</button>
+                    <button type="button" className="queue-row-btn is-warning" onClick={() => skipToken(row)} title="Skip to next patient">Skip</button>
+                    <button type="button" className="queue-row-btn is-danger" onClick={() => noShowToken(row)} title="Mark as No Show">No-Show</button>
+                    <button type="button" className="queue-row-btn is-warning" onClick={() => lwbsToken(row)} title="Left Without Being Seen">LWBS</button>
+                    <button type="button" className="queue-row-btn is-danger" onClick={() => markEmergency(row)}>Emergency</button>
+                    <button type="button" className="queue-row-btn is-info" onClick={() => transferToken(row)}>Transfer</button>
                   </div>
                 </td>
               </tr>
@@ -361,96 +448,25 @@ export default function QueueManagementView() {
           </tbody>
         </table>
       </div>
-      {showDisplayBoard ? (
-        <div
-          className="queue-public-display-overlay"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            backgroundColor: "#090d16",
-            color: "#fff",
-            padding: "40px",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "2px solid #1e293b", paddingBottom: "20px" }}>
-            <div>
-              <h1 style={{ fontSize: "32px", fontWeight: 800, margin: 0, color: "#38bdf8" }}>MEDILINK WAITING AREA DISPLAY</h1>
-              <p style={{ margin: "5px 0 0 0", color: "#94a3b8", fontSize: "16px" }}>Department: {selectedDept} · Real-time Patient Flow</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowDisplayBoard(false)}
-              style={{ background: "#334155", color: "#fff", border: "none", padding: "10px 20px", borderRadius: "8px", cursor: "pointer", fontSize: "16px" }}
-            >
-              Close Display
-            </button>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "40px", margin: "auto 0", alignItems: "center" }}>
-            <div
-              style={{
-                background: "linear-gradient(135deg, #064e3b, #0f172a)",
-                borderRadius: "24px",
-                padding: "60px 40px",
-                border: "2px solid #059669",
-                boxShadow: "0 20px 50px rgba(5,150,105,0.2)",
-                textAlign: "center",
-              }}
-            >
-              <span style={{ fontSize: "24px", letterSpacing: "4px", color: "#34d399", textTransform: "uppercase", fontWeight: 700 }}>
-                NOW SERVING
-              </span>
-              <div style={{ fontSize: "96px", fontWeight: 900, color: "#fff", margin: "20px 0", letterSpacing: "2px" }}>
-                {queueBoard?.lastCalled?.tokenNumber || (queueRows[0]?.token ?? "—")}
-              </div>
-              <div style={{ fontSize: "36px", color: "#a7f3d0", fontWeight: 600 }}>
-                {queueBoard?.lastCalled?.counterId || (queueRows[0]?.room ? `Proceed to ${queueRows[0].room}` : "Please Proceed to Assigned Counter")}
-              </div>
-            </div>
-
-            <div style={{ background: "#0f172a", borderRadius: "24px", padding: "40px", border: "1px solid #1e293b" }}>
-              <h3 style={{ fontSize: "20px", color: "#94a3b8", margin: "0 0 24px 0", textTransform: "uppercase", letterSpacing: "2px" }}>
-                NEXT IN LINE
-              </h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                {((queueBoard?.nextTokens || []).length > 0 ? queueBoard.nextTokens : queueRows.slice(1, 4)).map((t: any, idx: number) => (
-                  <div
-                    key={t?.tokenNumber || t?.token || idx}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "18px 24px",
-                      borderRadius: "14px",
-                      background: "#1e293b",
-                      border: "1px solid #334155",
-                    }}
-                  >
-                    <span style={{ fontSize: "32px", fontWeight: 800, color: "#f8fafc" }}>
-                      {t?.tokenNumber || t?.token}
-                    </span>
-                    <span style={{ fontSize: "16px", color: "#38bdf8", background: "#0369a133", padding: "6px 14px", borderRadius: "20px" }}>
-                      Queue Position #{idx + 1}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid #1e293b", paddingTop: "20px", display: "flex", justifyContent: "space-between", color: "#64748b", fontSize: "14px" }}>
-            <span>Privacy Notice: Patient names and conditions are masked on public monitors.</span>
-            <span>Estimated Average Wait: {queueAnalytics?.totals?.averageWaitingMinutes ?? 15} minutes</span>
-          </div>
-        </div>
-      ) : null}
+      <QueuePublicDisplayBoard
+        open={showDisplayBoard}
+        onClose={() => setShowDisplayBoard(false)}
+        selectedDept={selectedDept}
+        onDeptChange={setSelectedDept}
+        voiceLang={voiceLang}
+        onVoiceLangChange={setVoiceLang}
+        voiceEnabled={displayVoiceEnabled}
+        onToggleVoice={() => setDisplayVoiceEnabled((prev) => !prev)}
+        queueBoard={queueBoard}
+        queueAnalytics={queueAnalytics}
+        queueRows={queueRows}
+        lastSyncedAt={lastSyncedAt}
+        syncError={displaySyncError}
+        onRefresh={() => void loadQueue()}
+      />
       {activeForm ? (
-        <div className="module-form-overlay queue-form-overlay">
-          <div className="module-form-panel queue-form-panel" style={{ "--queue-accent": activeForm.accent } as React.CSSProperties}>
+        <div className="module-form-overlay queue-form-overlay" role="dialog" aria-modal="true" onClick={() => setActiveFormKey(null)}>
+          <div className="module-form-panel queue-form-panel" style={{ "--queue-accent": activeForm.accent } as React.CSSProperties} onClick={(event) => event.stopPropagation()}>
             <div className="module-form-header queue-form-header"><div className="module-form-heading queue-form-title-wrap"><div className="module-form-icon queue-form-icon"><Icon type={activeForm.icon} size={24} /></div><div><p className="module-form-kicker">Queue Management</p><h2 className="module-form-title">{activeForm.title}</h2></div></div><button type="button" className="modal-close-btn queue-form-close" onClick={() => setActiveFormKey(null)} aria-label="Close form">×</button></div>
             <div className="module-form-intro queue-form-intro">{activeForm.description}</div>
             <form className="module-form-body queue-form-body" onSubmit={submitForm}>
@@ -462,6 +478,56 @@ export default function QueueManagementView() {
           </div>
         </div>
       ) : null}
+
+      <FormDialog
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        kicker="Queue Management"
+        title="Department Waiting List"
+        subtitle={`Active waiting tokens for ${selectedDept || "OPD"} (${queueRows.length} total)`}
+        size="lg"
+        hideFooter
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <input
+            type="search"
+            className="ml-form-input"
+            value={waitingSearch}
+            onChange={(e) => setWaitingSearch(e.target.value)}
+            placeholder="Search patient name, token number, or room..."
+          />
+          {queueRows.filter((r) => !waitingSearch.trim() || `${r.patient} ${r.token} ${r.room || ""}`.toLowerCase().includes(waitingSearch.trim().toLowerCase())).length === 0 ? (
+            <div className="patient-workspace-empty" style={{ padding: "20px", textAlign: "center" }}>
+              No patients currently waiting in this queue.
+            </div>
+          ) : (
+            <table className="pv-table" style={{ width: "100%", margin: 0 }}>
+              <thead>
+                <tr>
+                  <th>Token</th>
+                  <th>Patient</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th>Room / Counter</th>
+                </tr>
+              </thead>
+              <tbody>
+                {queueRows
+                  .filter((r) => !waitingSearch.trim() || `${r.patient} ${r.token} ${r.room || ""}`.toLowerCase().includes(waitingSearch.trim().toLowerCase()))
+                  .map((r) => (
+                    <tr key={r.id || r.token}>
+                      <td className="pv-code">{r.token || "—"}</td>
+                      <td><strong>{r.patient}</strong></td>
+                      <td><StatusBadge label={r.priority} tone={r.priority.includes("EMERGENCY") || r.priority.includes("URGENT") ? "danger" : "neutral"} /></td>
+                      <td><StatusBadge label={r.status} tone="info" /></td>
+                      <td>{r.room || "Assigning"}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </FormDialog>
     </div>
   );
 }

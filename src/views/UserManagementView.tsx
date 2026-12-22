@@ -20,6 +20,7 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { MODULE_CATALOG } from "../lib/moduleCatalog";
 import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 type TenantUser = {
   id: string;
@@ -486,6 +487,18 @@ export default function UsersPage() {
   const toggleExpandedSection = (section: string) => {
     setExpandedSection((current) => (current === section ? null : section));
   };
+
+  useWorkspaceSectionSync({
+    moduleId: 20,
+    onOverview: () => {
+      setCreateUserOpen(false);
+      setExpandedSection(null);
+    },
+    onAction: (action) => {
+      if (action === "create-user") setCreateUserOpen(true);
+      else if (action === "roles") setExpandedSection("roles");
+    },
+  });
 
   const moduleNames = (user: TenantUser) => {
     const modules = user.modules?.length

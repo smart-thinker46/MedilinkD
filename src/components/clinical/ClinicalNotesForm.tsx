@@ -72,51 +72,44 @@ export function ClinicalNotesForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-6 bg-card p-8 rounded-2xl border border-border shadow-sm"
+      className="ml-form-section"
+      style={{ display: "flex", flexDirection: "column", gap: "14px" }}
     >
-      <div className="form-title-block">
+      <div className="ml-form-section-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
         <div>
-          <h3 className="form-title">
-            <FileText className="w-6 h-6 text-primary" />
-            Clinical Consultation Notes
-          </h3>
-          <p className="form-title-note">
-            Document assessment, diagnosis, and management plan for this visit.
-          </p>
+          <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <FileText size={18} aria-hidden="true" />
+            <span>Clinical Consultation Notes</span>
+          </h4>
+          <p>Document assessment, diagnosis, and management plan for this visit.</p>
         </div>
         {isReadOnly && (
-          <span className="flex items-center gap-1.5 px-3 py-1 bg-amber-500/10 text-amber-600 rounded-lg text-sm font-medium">
-            <Lock className="w-4 h-4" /> Finalized Record
+          <span className="ml-status-badge tone-warning">
+            <Lock size={12} style={{ marginRight: 4 }} /> Finalized Record
           </span>
         )}
       </div>
 
-      <div className="space-y-5">
+      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
         {fields.map((f) => (
-          <div key={f.key} className="space-y-1.5">
-            <label className="form-label">
-              {f.label}
-            </label>
+          <label key={f.key} className="ml-form-field">
+            <span>{f.label}</span>
             <textarea
               readOnly={isReadOnly}
-              className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all min-h-[100px]"
+              className="ml-form-input"
               value={(notes as any)[f.key]}
               onChange={(e) => setNotes({ ...notes, [f.key]: e.target.value })}
               placeholder={f.placeholder}
             />
-          </div>
+          </label>
         ))}
       </div>
 
       {!isReadOnly && (
-        <div className="pt-6 flex justify-end">
-          <button
-            disabled={loading}
-            type="submit"
-            className="px-8 py-3 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90 transition-all shadow-md flex items-center gap-2 active:scale-95"
-          >
-            <Save className="w-5 h-5" />
-            {loading ? "Saving..." : "Save Clinical Record"}
+        <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: "8px", borderTop: "1px solid var(--ml-divider)" }}>
+          <button disabled={loading} type="submit" className="ml-btn ml-btn-primary">
+            <Save size={15} />
+            <span>{loading ? "Saving..." : "Save Clinical Record"}</span>
           </button>
         </div>
       )}

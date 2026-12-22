@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -50,6 +51,14 @@ const toneFromNotice = (notice: string) => (/failed|could not|required|alert|qua
 
 export default function InfectionControlView() {
   const [activeTab, setActiveTab] = useState<"surveillance" | "outbreaks" | "audits" | "environment" | "safety">("surveillance");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"surveillance" | "outbreaks" | "audits" | "environment" | "safety">({
+    moduleId: 53,
+    validTabs: ["surveillance", "outbreaks", "audits", "environment", "safety"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("surveillance"),
+  });
   const [dashboard, setDashboard] = useState<any>({});
   const [enterpriseDash, setEnterpriseDash] = useState<any>({});
   const [hai, setHai] = useState<any[]>([]);
@@ -512,13 +521,15 @@ export default function InfectionControlView() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2 my-3">
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "surveillance" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("surveillance")}>Surveillance &amp; Isolations</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "outbreaks" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("outbreaks")}>Outbreak Signals &amp; Contact Tracing</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "audits" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("audits")}>Audits, PPE, Cleaning &amp; CSSD</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "environment" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("environment")}>CAPA, Waste, Env Health &amp; Policies</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "safety" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("safety")}>Occupational Safety &amp; Training</button>
-      </div>
+      {!inWorkspace ? (
+        <div className="flex flex-wrap gap-2 my-3">
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "surveillance" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("surveillance")}>Surveillance &amp; Isolations</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "outbreaks" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("outbreaks")}>Outbreak Signals &amp; Contact Tracing</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "audits" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("audits")}>Audits, PPE, Cleaning &amp; CSSD</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "environment" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("environment")}>CAPA, Waste, Env Health &amp; Policies</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "safety" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("safety")}>Occupational Safety &amp; Training</button>
+        </div>
+      ) : null}
 
       {workflowPopup ? (
         <div className="infection-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>

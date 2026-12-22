@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -62,6 +63,14 @@ const toneFromNotice = (notice: string) => (/failed|required|overdue|alert|high|
 
 export default function QualityAssuranceView() {
   const [activeTab, setActiveTab] = useState<"incidents" | "rca" | "risks" | "capa_audits" | "governance" | "safety_mm" | "indicators">("incidents");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"incidents" | "rca" | "risks" | "capa_audits" | "governance" | "safety_mm" | "indicators">({
+    moduleId: 33,
+    validTabs: ["incidents", "rca", "risks", "capa_audits", "governance", "safety_mm", "indicators"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("incidents"),
+  });
   const [dashboard, setDashboard] = useState<any>({});
   const [enterpriseDash, setEnterpriseDash] = useState<any>({});
   const [taxonomy, setTaxonomy] = useState<any>({});
@@ -643,15 +652,17 @@ export default function QualityAssuranceView() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2 my-3">
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "incidents" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("incidents")}>Incidents &amp; Triage</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "rca" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("rca")}>Investigations &amp; RCA</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "risks" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("risks")}>Clinical Risk Register</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "capa_audits" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("capa_audits")}>CAPA &amp; Clinical Audits</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "governance" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("governance")}>Governance, QIP &amp; Feedback</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "safety_mm" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("safety_mm")}>Medication Safety &amp; M&amp;M</button>
-        <button type="button" className={`nursing-secondary-btn ${activeTab === "indicators" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("indicators")}>Indicators, KQMH &amp; Taxonomy</button>
-      </div>
+      {!inWorkspace ? (
+        <div className="flex flex-wrap gap-2 my-3">
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "incidents" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("incidents")}>Incidents &amp; Triage</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "rca" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("rca")}>Investigations &amp; RCA</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "risks" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("risks")}>Clinical Risk Register</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "capa_audits" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("capa_audits")}>CAPA &amp; Clinical Audits</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "governance" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("governance")}>Governance, QIP &amp; Feedback</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "safety_mm" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("safety_mm")}>Medication Safety &amp; M&amp;M</button>
+          <button type="button" className={`nursing-secondary-btn ${activeTab === "indicators" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveTab("indicators")}>Indicators, KQMH &amp; Taxonomy</button>
+        </div>
+      ) : null}
 
       {qaNotifications.length > 0 || crossModuleSignals ? (
         <div className="flex flex-wrap justify-between items-center gap-2 px-3 py-2 mb-3 rounded border bg-slate-50 text-xs">

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { OrderInbox } from "../components/layout/OrderInbox";
+import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
@@ -68,6 +69,7 @@ export default function IcuView() {
   const [waitingListLoading, setWaitingListLoading] = useState(false);
   const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
   const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
+  const [queueDialogOpen, setQueueDialogOpen] = useState<boolean>(false);
 
   const [admissionForm, setAdmissionForm] = useState({
     patientId: "",
@@ -179,7 +181,7 @@ export default function IcuView() {
         window.setTimeout(() => document.querySelector(".icu-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
         setToast("ICU patient monitoring is ready. Select an admission to open its critical-care workspace.");
       }
-      if (action === "queue-patient") setToast("Use Patient Registration to select a patient and queue them to ICU.");
+      if (action === "queue-patient") setQueueDialogOpen(true);
     };
     window.addEventListener("hmis:icu-sidebar-action", handleSidebarAction);
     const handleWaitingList = (event: Event) => {
@@ -417,7 +419,7 @@ export default function IcuView() {
       </div>
 
       {notice ? (
-        <div className={`module-notice-toast icu-notification is-${/failed|required|critical|positive|alert/i.test(notice) ? "warning" : "success"}`} role="status" aria-live="polite">
+        <div className={`module-notice-toast icu-notification is-${/failed|required|critical|positive|alert|not permitted|not licensed|restricted|unavailable|denied|unauthorized|403|401|error/i.test(notice) ? "warning" : "success"}`} role="status" aria-live="polite">
           <div className="icu-notification-content"><span className="icu-notification-icon"><HeartPulse size={18} /></span><span><strong>ICU Update</strong><span>{notice}</span></span></div>
           <button type="button" className="module-notice-close icu-notification-close" aria-label="Dismiss ICU notification" onClick={() => setNotice("")}><X size={16} /></button>
         </div>
@@ -666,6 +668,27 @@ export default function IcuView() {
           onClose={() => setShowOrdersWorklist(false)}
         />
       )}
+
+      <PatientQueueDialog
+        open={queueDialogOpen}
+        onClose={() => setQueueDialogOpen(false)}
+        sourceModule="icu"
+        sourceLabel="ICU / Critical Care"
+        defaultDestination="INPATIENT"
+        lockedPatient={
+          selected?.patientId
+            ? {
+                id: String(selected.patientId),
+                name: patientName(selected),
+                mrn: selected.patientCode || "",
+              }
+            : null
+        }
+        onQueued={({ patient, destination }) => {
+          setToast(`${patient.name} queued to ${destination.label}.`);
+          void loadWaitingList();
+        }}
+      />
     </div>
   );
 }

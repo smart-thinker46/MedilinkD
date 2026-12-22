@@ -5,6 +5,8 @@ import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceh
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 export default function PortalView() {
   const router = useRouter();
@@ -19,6 +21,19 @@ export default function PortalView() {
 
   const [addModal, setAddModal] = useState(false);
   const [requestModal, setRequestModal] = useState(false);
+
+  useWorkspaceSectionSync({
+    moduleId: 24,
+    onOverview: () => { setAddModal(false); setRequestModal(false); },
+    onAction: (action) => {
+      if (action === "register") {
+        setAccountForm({ patientId: "", email: "", password: "", status: "ACTIVE" });
+        setAddModal(true);
+      } else if (action === "request") {
+        setRequestModal(true);
+      }
+    },
+  });
   const [granting, setGranting] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [accountForm, setAccountForm] = useState({
@@ -209,107 +224,82 @@ export default function PortalView() {
         }
       />
 
-      {addModal && (
-        <div className="module-form-overlay" onClick={() => setAddModal(false)}>
-          <form onSubmit={handleGrantAccess} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ModuleIcon name="vpn_key" /></div>
-                <div>
-                  <div className="module-form-kicker">Patient Portal</div>
-                  <h2 className="module-form-title">Manage Portal Access</h2>
-                  <p className="module-form-desc">Grant or update a patient's access to the patient portal.</p>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setAddModal(false)}>x</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Patient</label>
-                  <select required className="module-form-input"
-                    value={accountForm.patientId} onChange={(e) => setAccountForm({...accountForm, patientId: e.target.value})}>
-                    <option value="">Select Patient...</option>
-                    {patients.map((p: any) => (
-                      <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.patientCode})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Portal Email</label>
-                  <input required type="email" className="module-form-input" 
-                    value={accountForm.email} onChange={(e) => setAccountForm({...accountForm, email: e.target.value})} 
-                    placeholder="patient@example.com" />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Password (Leave blank to keep existing)</label>
-                  <input type="password" minLength={6} className="module-form-input" 
-                    value={accountForm.password} onChange={(e) => setAccountForm({...accountForm, password: e.target.value})} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Status</label>
-                  <select required className="module-form-input"
-                    value={accountForm.status} onChange={(e) => setAccountForm({...accountForm, status: e.target.value})}>
-                    <option value="ACTIVE">Active</option>
-                    <option value="LOCKED">Locked</option>
-                    <option value="SUSPENDED">Suspended</option>
-                  </select>
-                </div>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setAddModal(false)}>Cancel</button>
-                <button type="submit" disabled={granting} className="form-btn form-btn-primary module-form-submit">{granting ? "Saving..." : "Save Access"}</button>
-              </div>
-            </div>
-          </form>
+      <FormDialog
+        open={addModal}
+        onClose={() => setAddModal(false)}
+        title="Manage Portal Access"
+        subtitle="Grant or update a patient's access to the patient portal."
+        icon={<ModuleIcon name="vpn_key" />}
+        size="md"
+        submitLabel={granting ? "Saving..." : "Save Access"}
+        submitting={granting}
+        isDirty={Boolean(accountForm.patientId || accountForm.email || accountForm.password)}
+        onSubmit={handleGrantAccess}
+      >
+        <div className="ml-form-grid cols-1">
+          <div className="ml-form-field">
+            <label className="form-label">Patient</label>
+            <select required className="module-form-input" value={accountForm.patientId} onChange={(e) => setAccountForm({ ...accountForm, patientId: e.target.value })}>
+              <option value="">Select Patient...</option>
+              {patients.map((p: any) => (
+                <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.patientCode})</option>
+              ))}
+            </select>
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Portal Email</label>
+            <input required type="email" className="module-form-input" value={accountForm.email} onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })} placeholder="patient@example.com" />
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Password (Leave blank to keep existing)</label>
+            <input type="password" minLength={6} className="module-form-input" value={accountForm.password} onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })} />
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Status</label>
+            <select required className="module-form-input" value={accountForm.status} onChange={(e) => setAccountForm({ ...accountForm, status: e.target.value })}>
+              <option value="ACTIVE">Active</option>
+              <option value="LOCKED">Locked</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+          </div>
         </div>
-      )}
+      </FormDialog>
 
-      {requestModal && (
-        <div className="module-form-overlay" onClick={() => setRequestModal(false)}>
-          <form onSubmit={handleRecordRequest} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ModuleIcon name="description" /></div>
-                <div>
-                  <div className="module-form-kicker">Patient Portal</div>
-                  <h2 className="module-form-title">Request Medical Records</h2>
-                  <p className="module-form-desc">Submit a patient record request for identity and Medical Records Officer review.</p>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setRequestModal(false)}>x</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field">
-                  <label className="form-label">Patient</label>
-                  <select required className="module-form-input" value={requestForm.patientId} onChange={(e) => setRequestForm({ ...requestForm, patientId: e.target.value })}>
-                    <option value="">Select patient...</option>
-                    {patients.map((p: any) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.patientCode || p.mrn})</option>)}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Date range</label>
-                  <input className="module-form-input" placeholder="e.g. Jan 2025 - Mar 2026" value={requestForm.dateRange} onChange={(e) => setRequestForm({ ...requestForm, dateRange: e.target.value })} />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Record categories</label>
-                  <input required className="module-form-input" value={requestForm.recordTypes} onChange={(e) => setRequestForm({ ...requestForm, recordTypes: e.target.value })} placeholder="LABORATORY, RADIOLOGY, DISCHARGE_SUMMARY" />
-                  <small className="mt-1 block text-xs text-slate-500">Separate categories with commas.</small>
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Purpose</label>
-                  <textarea required rows={3} className="module-form-input" value={requestForm.purpose} onChange={(e) => setRequestForm({ ...requestForm, purpose: e.target.value })} />
-                </div>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setRequestModal(false)}>Cancel</button>
-                <button type="submit" disabled={requesting} className="form-btn form-btn-primary module-form-submit">{requesting ? "Submitting..." : "Submit Request"}</button>
-              </div>
-            </div>
-          </form>
+      <FormDialog
+        open={requestModal}
+        onClose={() => setRequestModal(false)}
+        title="Request Medical Records"
+        subtitle="Submit a patient record request for identity and Medical Records Officer review."
+        icon={<ModuleIcon name="description" />}
+        size="md"
+        submitLabel={requesting ? "Submitting..." : "Submit Request"}
+        submitting={requesting}
+        isDirty={Boolean(requestForm.patientId || requestForm.dateRange)}
+        onSubmit={handleRecordRequest}
+      >
+        <div className="ml-form-grid">
+          <div className="ml-form-field">
+            <label className="form-label">Patient</label>
+            <select required className="module-form-input" value={requestForm.patientId} onChange={(e) => setRequestForm({ ...requestForm, patientId: e.target.value })}>
+              <option value="">Select patient...</option>
+              {patients.map((p: any) => <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.patientCode || p.mrn})</option>)}
+            </select>
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Date range</label>
+            <input className="module-form-input" placeholder="e.g. Jan 2025 - Mar 2026" value={requestForm.dateRange} onChange={(e) => setRequestForm({ ...requestForm, dateRange: e.target.value })} />
+          </div>
+          <div className="ml-form-field span-2">
+            <label className="form-label">Record categories</label>
+            <input required className="module-form-input" value={requestForm.recordTypes} onChange={(e) => setRequestForm({ ...requestForm, recordTypes: e.target.value })} placeholder="LABORATORY, RADIOLOGY, DISCHARGE_SUMMARY" />
+            <small className="ml-form-hint">Separate categories with commas.</small>
+          </div>
+          <div className="ml-form-field span-2">
+            <label className="form-label">Purpose</label>
+            <textarea required rows={3} className="module-form-input" value={requestForm.purpose} onChange={(e) => setRequestForm({ ...requestForm, purpose: e.target.value })} />
+          </div>
         </div>
-      )}
+      </FormDialog>
     </>
   );
 }

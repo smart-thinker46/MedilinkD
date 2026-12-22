@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -54,6 +55,14 @@ const formatDateTime = (val?: string) => {
 
 export default function BloodBankView() {
   const [activeTab, setActiveTab] = useState<"stock" | "donors" | "testing" | "requests" | "transfusion" | "quality">("stock");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"stock" | "donors" | "testing" | "requests" | "transfusion" | "quality">({
+    moduleId: 12,
+    validTabs: ["stock", "donors", "testing", "requests", "transfusion", "quality"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("stock"),
+  });
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState<any>(null);
   const [stock, setStock] = useState<any[]>([]);
@@ -812,7 +821,7 @@ export default function BloodBankView() {
         </div>
       </div>
 
-      {/* Navigation Tabs */}
+      {!inWorkspace ? (
       <div className="flex gap-2 border-b border-border mb-4 pb-2">
         <button
           type="button"
@@ -858,6 +867,7 @@ export default function BloodBankView() {
           <ShieldAlert size={14} className="inline mr-1" /> Haemovigilance & Lookback ({reactions.length} reactions)
         </button>
       </div>
+      ) : null}
 
       {/* TAB 1: Stock & Cold Chain */}
       {activeTab === "stock" && (

@@ -14,6 +14,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
 type HelpdeskTicket = {
@@ -116,6 +118,14 @@ export default function HelpdeskView() {
   });
   const [commentForm, setCommentForm] = useState({ message: "", internal: false });
   const [statusForm, setStatusForm] = useState({ status: "IN_PROGRESS", reason: "", resolutionSummary: "" });
+
+  useWorkspaceSectionSync({
+    moduleId: 29,
+    onOverview: () => setShowCreate(false),
+    onAction: (action) => {
+      if (action === "new-ticket") setShowCreate(true);
+    },
+  });
 
   const categoryOptions = useMemo(() => {
     const values = Array.isArray(catalog?.data) && catalog.data.length ? catalog.data : CATEGORY_OPTIONS.map((row) => row.value);
@@ -306,63 +316,59 @@ export default function HelpdeskView() {
         ))}
       </div>
 
-      {showCreate ? (<div className="helpdesk-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowCreate(false); }}>
-      <section className="helpdesk-create-panel helpdesk-create-modal">
-        <div className="helpdesk-panel-title">
-          <LifeBuoy size={18} />
-          <div>
-            <h2>Create Routed Ticket</h2>
-            <p>Category selection automatically places the ticket into the right team queue.</p>
-          </div>
-          <button type="button" className="helpdesk-modal-close" onClick={() => setShowCreate(false)} aria-label="Close create ticket form">×</button>
-        </div>
-        <form onSubmit={createTicket} className="helpdesk-form">
-          <label>
+      <FormDialog
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Create Routed Ticket"
+        subtitle="Category selection automatically places the ticket into the right team queue."
+        icon={<LifeBuoy size={18} />}
+        size="md"
+        submitLabel={saving === "create" ? "Creating..." : "Create Ticket"}
+        submitting={saving === "create"}
+        isDirty={Boolean(form.subject || form.description || form.location)}
+        onSubmit={createTicket}
+      >
+        <div className="ml-form-grid">
+          <label className="ml-form-field">
             <span>Subject</span>
-            <input value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))} placeholder="Short issue summary" />
+            <input className="module-form-input" value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))} placeholder="Short issue summary" required />
           </label>
-          <label>
+          <label className="ml-form-field">
             <span>Category</span>
-            <select value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}>
+            <select className="module-form-input" value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}>
               {categoryOptions.map((option: { value: string; label: string }) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label>
+          <label className="ml-form-field">
             <span>Request type</span>
-            <select value={form.requestType} onChange={(event) => setForm((current) => ({ ...current, requestType: event.target.value }))}>
+            <select className="module-form-input" value={form.requestType} onChange={(event) => setForm((current) => ({ ...current, requestType: event.target.value }))}>
               {categoryOptions.slice(0, 5).map((option: { value: string; label: string }) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label>
+          <label className="ml-form-field">
             <span>Priority</span>
-            <select value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))}>
+            <select className="module-form-input" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))}>
               {priorityOptions.map((priority: string) => <option key={priority} value={priority}>{priority}</option>)}
             </select>
           </label>
-          <label className="wide">
+          <label className="ml-form-field span-2">
             <span>Location / department</span>
-            <input value={form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))} placeholder="Ward, clinic, office, or facility location" />
+            <input className="module-form-input" value={form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))} placeholder="Ward, clinic, office, or facility location" />
           </label>
-          <label>
+          <label className="ml-form-field">
             <span>Asset / equipment ID</span>
-            <input value={form.assetId} onChange={(event) => setForm((current) => ({ ...current, assetId: event.target.value }))} placeholder="Optional asset or biomedical equipment" />
+            <input className="module-form-input" value={form.assetId} onChange={(event) => setForm((current) => ({ ...current, assetId: event.target.value }))} placeholder="Optional asset or biomedical equipment" />
           </label>
-          <label>
+          <label className="ml-form-field">
             <span>Patient context</span>
-            <input value={form.patientId} onChange={(event) => setForm((current) => ({ ...current, patientId: event.target.value }))} placeholder="Optional patient/MRN reference" />
+            <input className="module-form-input" value={form.patientId} onChange={(event) => setForm((current) => ({ ...current, patientId: event.target.value }))} placeholder="Optional patient/MRN reference" />
           </label>
-          <label className="wide">
+          <label className="ml-form-field span-2">
             <span>Description</span>
-            <textarea rows={3} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Describe the issue, location, asset, user, or impacted workflow" />
+            <textarea className="module-form-input" rows={3} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Describe the issue, location, asset, user, or impacted workflow" />
           </label>
-          <div className="helpdesk-form-footer">
-            <button type="submit" className="helpdesk-action-btn primary" disabled={saving === "create"}>
-              <Send size={16} /> {saving === "create" ? "Creating..." : "Create Ticket"}
-            </button>
-          </div>
-        </form>
-      </section>
-      </div>) : null}
+        </div>
+      </FormDialog>
 
       <div className="helpdesk-workspace">
         <section className={`helpdesk-list-panel ${expandedTickets ? "expanded" : ""}`}>

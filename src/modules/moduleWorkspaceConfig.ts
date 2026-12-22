@@ -130,6 +130,7 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       evtItem("monitor", "Monitor Patient", "Identity & Safety", "ClipboardList", "hmis:patient-workspace-action", { action: "monitor" }),
       evtItem("duplicates", "Duplicate Review", "Identity & Safety", "AlertTriangle", "hmis:patient-workspace-action", { action: "duplicates" }),
       evtItem("merge", "Patient Merge", "Identity & Safety", "GitMerge", "hmis:patient-workspace-action", { action: "merge" }),
+      evtItem("status", "Lifecycle Status", "Identity & Safety", "ListChecks", "hmis:patient-workspace-action", { action: "status" }),
       evtItem("identity-card", "ID Card & QR", "Documents & Audit", "IdCard", "hmis:patient-workspace-action", { action: "identity-card" }),
       evtItem("documents", "Patient Documents", "Documents & Audit", "FileText", "hmis:patient-workspace-action", { action: "documents" }),
       evtItem("vulnerability", "Vulnerability Flags", "Documents & Audit", "HeartPulse", "hmis:patient-workspace-action", { action: "vulnerability" }),
@@ -141,9 +142,9 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     queueDepartmentId: "APPOINTMENTS",
     items: [
       ov("Schedule Overview", "Calendar"),
-      actItem("book", "Book Appointment", "Scheduling", "CalendarPlus", "Book Appointment"),
+      actItem("book", "Book Appointment", "Scheduling", "CalendarPlus", "Book Appointment", "book"),
       evtItem("recurring", "Recurring Series", "Scheduling", "CalendarClock", "hmis:appointment-sidebar-action", { action: "recurring" }),
-      evtItem("waitlist", "Waitlist Queue", "Scheduling", "ListChecks", "hmis:appointment-sidebar-action", { action: "waitlist" }),
+      evtItem("waitlist", "Release Waitlist", "Scheduling", "ListChecks", "hmis:appointment-sidebar-action", { action: "waitlist" }),
       evtItem("no-show", "Mark No-Show", "Operations", "UserX", "hmis:appointment-sidebar-action", { action: "no-show" }),
       waitingItem("appointments", "APPOINTMENTS"),
     ],
@@ -152,6 +153,7 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     subtitle: "Live token display, counter control & priority dispatch",
     items: [
       ov("Queue Board", "UsersRound"),
+      evtItem("token", "Token Issuance", "Queue Control", "CalendarClock", "hmis:queue-sidebar-action", { action: "token-issuance" }),
       evtItem("monitor", "Monitor Patients", "Queue Control", "ClipboardList", "hmis:queue-sidebar-action", { action: "monitor-patients" }),
       evtItem("voice", "Voice Call Token", "Queue Control", "Volume2", "hmis:queue-sidebar-action", { action: "voice-call-token" }),
       evtItem("next", "Call Next Patient", "Queue Control", "Megaphone", "hmis:queue-sidebar-action", { action: "call-next-patient" }),
@@ -162,7 +164,10 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     queueDepartmentId: "OPD",
     items: [
       ov("OPD Command", "Stethoscope"),
+      evtItem("queue-patient", "Queue Patient", "Clinic Flow", "Send", "hmis:opd-sidebar-action", { action: "queue-patient" }),
       evtItem("waiting", "OPD Waiting List", "Clinic Flow", "ListChecks", "hmis:opd-sidebar-action", { action: "open-waiting-list" }, "waiting"),
+      evtItem("orders-worklist", "Orders Worklist", "Clinic Flow", "Inbox", "hmis:opd-sidebar-action", { action: "orders-worklist" }),
+      evtItem("call-next", "Call Next Patient", "Queue Operations", "Megaphone", "hmis:opd-sidebar-action", { action: "call-next" }),
       evtItem("triage", "Triage Assessment", "Clinical Work", "HeartPulse", "hmis:opd-sidebar-action", { action: "triage" }),
       evtItem("consult", "Consultation Note", "Clinical Work", "FileText", "hmis:opd-sidebar-action", { action: "consultation" }),
       evtItem("orders", "Clinical Orders", "Clinical Work", "ShoppingCart", "hmis:opd-sidebar-action", { action: "orders" }),
@@ -186,13 +191,16 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     ],
   },
   25: {
-    subtitle: "Emergency triage, resuscitation bays & urgent handoffs",
+    subtitle: "Emergency triage, resuscitation bays, STAT orders & urgent handoffs",
     queueDepartmentId: "EMERGENCY",
+    orderDestination: "EMERGENCY",
     items: [
       ov("ED Worklist", "Activity"),
-      actItem("bay-board", "Bay Board", "Emergency Desk", "LayoutGrid", "Bay Board"),
-      actItem("intake", "Emergency Arrival", "Emergency Desk", "Siren", "Register Emergency"),
-      actItem("triage", "Triage Patient", "Clinical Care", "HeartPulse", "Triage"),
+      evtItem("bay-board", "Bay Tracker Board", "Emergency Desk", "LayoutGrid", "hmis:emergency-sidebar-action", { action: "bay-board" }),
+      evtItem("intake", "Emergency Arrival", "Emergency Desk", "Siren", "hmis:emergency-sidebar-action", { action: "intake" }),
+      evtItem("triage", "Triage & Care Hub", "Clinical Care", "HeartPulse", "hmis:emergency-sidebar-action", { action: "triage" }),
+      evtItem("orders-inbox", "Orders Worklist", "Clinical Care", "Layers", "hmis:emergency-sidebar-action", { action: "orders" }),
+      evtItem("rules", "ED Rules & SLA", "Configuration", "Sliders", "hmis:emergency-sidebar-action", { action: "rules" }),
       waitingItem("emergency", "EMERGENCY"),
     ],
   },
@@ -209,12 +217,15 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
   5: {
     subtitle: "Real-time bed map, ward transfers, housekeeping & maintenance",
     queueDepartmentId: "INPATIENT",
+    orderDestination: "INPATIENT",
     items: [
       tabItem("dashboard", "Ward Dashboard", "Workspace", "LayoutDashboard", "dashboard", "Dashboard"),
       tabItem("map", "Live Bed Map", "Ward Operations", "Hospital", "map", "Bed Map"),
       tabItem("requests", "Transfer Requests", "Ward Operations", "ArrowRightLeft", "requests", "Requests"),
       tabItem("housekeeping", "Housekeeping", "Support", "Sparkles", "housekeeping", "Housekeeping"),
       tabItem("maintenance", "Bed Maintenance", "Support", "Wrench", "maintenance", "Maintenance"),
+      waitingItem("ward", "INPATIENT"),
+      ordersItem("INPATIENT"),
     ],
   },
   37: {
@@ -227,12 +238,14 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       actItem("delivery", "Delivery Record", "Delivery & Postnatal", "Baby", "Delivery", "delivery"),
       actItem("postnatal", "Postnatal Care", "Delivery & Postnatal", "HeartHandshake", "Postnatal", "postnatal"),
       actItem("worklists", "Worklists & Reports", "Governance", "BarChart3", "Worklists", "worklists"),
+      evtItem("queue-patient", "Queue Patient", "Patient Movement", "Send", "hmis:maternity-sidebar-action", { action: "queue-patient" }),
       waitingItem("maternity", "MATERNITY"),
     ],
   },
   38: {
     subtitle: "Critical care census, mechanical ventilation & ICU scoring",
     queueDepartmentId: "ICU",
+    orderDestination: "ICU",
     items: [
       ov("ICU Command", "HeartPulse"),
       actItem("admission", "ICU Admission", "Critical Care", "UserPlus", "Admission", "admission"),
@@ -240,7 +253,9 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       actItem("scores", "APACHE / SOFA Scores", "Monitoring", "Gauge", "Score", "score"),
       actItem("infusions", "Infusions & Fluids", "Monitoring", "Droplets", "Infusion", "infusion"),
       actItem("disposition", "Step-Down / Disposition", "Transitions", "ArrowRightLeft", "Disposition", "disposition"),
+      evtItem("queue-patient", "Queue Patient", "Patient Movement", "Send", "hmis:icu-sidebar-action", { action: "queue-patient" }),
       waitingItem("icu", "ICU"),
+      ordersItem("ICU"),
     ],
   },
   51: {
@@ -252,12 +267,14 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       actItem("incubator", "Incubator & Telemetry", "Monitoring", "Thermometer", "Incubator", "incubator"),
       actItem("jaundice", "Jaundice & KMC", "Clinical Care", "Sun", "Jaundice", "jaundice"),
       actItem("handover", "Handover & Discharge", "Transitions", "ClipboardCheck", "Handover", "handover"),
+      evtItem("queue-patient", "Queue Patient", "Patient Movement", "Send", "hmis:nicu-sidebar-action", { action: "queue-patient" }),
       waitingItem("nicu", "NICU"),
     ],
   },
   11: {
     subtitle: "Surgical theatre schedule, WHO checklists, counts & operative notes",
     queueDepartmentId: "THEATRE",
+    orderDestination: "THEATRE",
     items: [
       ov("Theatre Overview", "Activity"),
       actItem("booking", "Book Surgery", "Scheduling", "CalendarPlus", "Book", "booking"),
@@ -265,7 +282,9 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       actItem("intraop", "Intra-Op & Anesthesia", "Surgery", "HeartPulse", "Intra-Op", "intraop"),
       actItem("counts", "Counts & Implants", "Surgery", "ClipboardList", "Count", "count"),
       actItem("postop", "Post-Op & Charges", "Recovery", "FileText", "Post-Op", "postop"),
+      evtItem("queue-patient", "Queue Patient", "Patient Movement", "Send", "hmis:ot-sidebar-action", { action: "queue-patient" }),
       waitingItem("ot", "THEATRE"),
+      ordersItem("THEATRE"),
     ],
   },
   27: {
@@ -322,6 +341,7 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       tabItem("fluid", "Fluid Balance", "Safety & Scales", "Droplets", "fluid", "Fluid"),
       tabItem("braden", "Braden Scale", "Safety & Scales", "ShieldAlert", "braden", "Braden"),
       tabItem("safety", "Safety Rounding", "Safety & Scales", "ShieldCheck", "safety", "Safety"),
+      evtItem("queue-patient", "Queue Patient", "Patient Movement", "Send", "hmis:nursing-sidebar-action", { action: "queue-patient" }),
       waitingItem("nursing", "NURSING"),
     ],
   },
@@ -383,12 +403,15 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     subtitle: "Over-the-counter & prescription point-of-sale dispensing",
     items: [
       ov("POS Counter", "CreditCard"),
-      actItem("checkout", "New Sale / Cart", "Counter", "ShoppingCart", "Checkout"),
-      actItem("history", "Sales & Receipts", "Counter", "Receipt", "History"),
+      actItem("checkout", "New Sale / Cart", "Counter", "ShoppingCart", "New Sale", "checkout"),
+      actItem("reconcile", "Cash Reconciliation", "Counter", "Banknote", "Reconcile Cash", "reconcile"),
+      actItem("history", "Sales & Receipts", "Counter", "Receipt", "Today Transactions", "history"),
     ],
   },
   12: {
     subtitle: "Blood inventory, donor screening, crossmatching & hemovigilance",
+    queueDepartmentId: "BLOOD_BANK",
+    orderDestination: "BLOOD_BANK",
     items: [
       tabItem("stock", "Blood Stock & Units", "Blood Bank", "Droplets", "stock", "Stock"),
       tabItem("donors", "Donors & Screening", "Blood Bank", "Users", "donors", "Donors"),
@@ -396,6 +419,8 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       tabItem("requests", "Crossmatch Requests", "Clinical Issues", "ClipboardList", "requests", "Requests"),
       tabItem("transfusion", "Transfusion Monitor", "Clinical Issues", "HeartPulse", "transfusion", "Transfusion"),
       tabItem("quality", "Quality & Cold Chain", "Governance", "ShieldCheck", "quality", "Quality"),
+      waitingItem("blood-bank", "BLOOD_BANK"),
+      ordersItem("BLOOD_BANK"),
     ],
   },
   32: {
@@ -404,7 +429,7 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       ov("Trials Overview", "Brain"),
       actItem("enroll", "Participant Enrollment", "Study Operations", "UserPlus", "Enroll", "enroll"),
       actItem("crf", "Case Report Forms (eCRF)", "Study Operations", "ClipboardList", "CRF", "crf"),
-      actItem("ae", "Adverse Events & Safety", "Safety", "AlertTriangle", "Adverse", "ae"),
+      actItem("ae", "Adverse Events & Safety", "Safety", "AlertTriangle", "Report AE", "ae"),
       actItem("protocol", "Protocols & Dispensing", "Governance", "FileText", "Protocol", "protocol"),
     ],
   },
@@ -465,6 +490,7 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       tabItem("outbreaks", "Outbreaks & Tracing", "Outbreak Control", "AlertTriangle", "outbreaks", "Outbreaks"),
       tabItem("safety", "Occupational Safety", "Staff Safety", "ShieldCheck", "safety", "Safety"),
       tabItem("environment", "CSSD, Waste & Env", "CSSD & Environment", "Sparkles", "environment", "Environment"),
+      waitingItem("infection-control", "INFECTION_CONTROL"),
     ],
   },
   59: {
@@ -556,9 +582,8 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     subtitle: "Kenyan PAYE, NSSF, SHIF, housing levy & salary batch disbursement",
     items: [
       ov("Payroll Overview", "CreditCard"),
-      actItem("run", "Run Monthly Payroll", "Pay Runs", "Play", "Run Payroll"),
-      actItem("statutory", "Statutory Deductions", "Compliance", "Landmark", "Statutory"),
-      actItem("slip", "Payslips & Bank Export", "Disbursement", "FileSpreadsheet", "Export"),
+      actItem("run", "Generate Payslip", "Pay Runs", "Play", "Generate Payslip", "run"),
+      actItem("hr", "HR Directory", "Navigation", "Users", "Back to HR", "hr"),
     ],
   },
   40: {
@@ -640,8 +665,8 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     items: [
       ov("Portal Accounts", "Users"),
       pathItem("portal-appts", "Portal Appointments", "Services", "Calendar", "/portal/appointments"),
-      actItem("register", "Enroll Patient Portal", "Access", "UserPlus", "Portal Account"),
-      actItem("feedback", "Portal Feedback", "Engagement", "MessageSquare", "Feedback"),
+      actItem("register", "Grant Portal Access", "Access", "UserPlus", "Grant Access", "register"),
+      actItem("request", "Request Records", "Governance", "FileText", "Request Records", "request"),
     ],
   },
   22: {
@@ -658,8 +683,8 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     adminOnly: true,
     items: [
       ov("Users & Roles Overview", "ShieldAlert"),
-      actItem("create-user", "Create Staff User", "Access Control", "UserPlus", "Add User", undefined, true),
-      actItem("roles", "Role Matrix & RBAC", "Access Control", "KeyRound", "Role", undefined, true),
+      actItem("create-user", "Create Staff User", "Access Control", "UserPlus", "New User", "create-user", true),
+      actItem("roles", "Role Matrix & RBAC", "Access Control", "KeyRound", "Role", "roles", true),
     ],
   },
   41: {
@@ -771,7 +796,7 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     subtitle: "Internal IT & facility support tickets, SLAs & resolution queue",
     items: [
       ov("Ticket Queue", "HelpCircle"),
-      actItem("new-ticket", "Log Ticket", "Support", "Plus", "New Ticket"),
+      actItem("new-ticket", "Create Routed Ticket", "Support", "Plus", "Create Routed Ticket", "new-ticket"),
     ],
   },
   63: {

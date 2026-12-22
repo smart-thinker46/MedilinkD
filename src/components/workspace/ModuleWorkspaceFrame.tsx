@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, PanelLeft } from "lucide-react";
-import { apiFetch } from "../../lib/apiClient";
+import { apiFetch, fetchDepartmentClinicalOrders } from "../../lib/apiClient";
 import { navigateToPath } from "../../lib/navigation";
 import { isAdminLikeRole } from "../../lib/utils";
+import { WorkspaceShellContext } from "../../lib/workspaceNavigation";
 import { useAppStore } from "../../store/appStore";
 import {
   getModuleWorkspaceConfig,
@@ -120,12 +121,12 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
     let cancelled = false;
     const loadOrders = async () => {
       try {
-        const res = await apiFetch(
-          `/orchestration/orders?destinationModule=${encodeURIComponent(dest)}&status=ORDERED,SUBMITTED,ROUTED,RECEIVED,ACKNOWLEDGED,READY,SCHEDULED,IN_PROGRESS`,
-        );
-        const data = await res.json().catch(() => null);
-        const rows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-        if (!cancelled) setOrderCount(rows.length);
+        const res = await fetchDepartmentClinicalOrders({
+          destinationModule: dest,
+          status: "ORDERED,SUBMITTED,ROUTED,RECEIVED,ACKNOWLEDGED,READY,SCHEDULED,IN_PROGRESS",
+          limit: 200,
+        });
+        if (!cancelled && !res.error) setOrderCount(res.data.length);
       } catch {
         if (!cancelled) setOrderCount(0);
       }
@@ -173,23 +174,6 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
     return false;
   };
 
-  const closeDockedOverlays = () => {
-    const root = mainContainerRef.current;
-    if (!root) return;
-    const activeBackdrop = root.querySelector<HTMLElement>(
-      ".modal-overlay, .module-form-overlay, .module-form-backdrop, .module-modal-backdrop, .accounting-modal-backdrop, .ai-modal-backdrop, .exec-modal-backdrop, .biomed-modal-backdrop, .cdss-modal-backdrop, .research-modal-backdrop, .community-modal-backdrop, .consent-modal-backdrop, .cost-modal-backdrop, .dental-modal-backdrop, .doctor-modal-backdrop, .documents-modal-backdrop, .feedback-modal-backdrop, .helpdesk-modal-backdrop, .homecare-modal-backdrop, .hr-modal-backdrop, .icu-modal-backdrop, .ict-modal-backdrop, .insurance-modal-backdrop, .ipc-modal-backdrop, .maternity-modal-backdrop, .nicu-modal-backdrop, .nutrition-modal-backdrop, .orch-modal-backdrop, .paeds-modal-backdrop, .payroll-modal-backdrop, .pos-sale-modal, .qa-modal-backdrop, .queue-form-overlay, .rcm-modal-backdrop, .referrals-modal-backdrop, .reports-modal-backdrop, .security-user-detail-overlay, .wf-modal-backdrop",
-    );
-    if (!activeBackdrop) return;
-    const closeBtn = activeBackdrop.querySelector<HTMLButtonElement>(
-      ".module-modal-close, .modal-close-btn, .module-form-close, .pos-modal-close, button[aria-label*='close' i], button[aria-label*='cancel' i]",
-    );
-    if (closeBtn && !closeBtn.disabled) {
-      closeBtn.click();
-    } else if (activeBackdrop !== root) {
-      activeBackdrop.click();
-    }
-  };
-
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -206,9 +190,6 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
     setActiveItemId(item.id);
     setInlineRecord(null);
     setInlineOrderDest(null);
-    if (item.target.kind === "overview" || item.target.kind === "tab" || item.target.kind === "subpath") {
-      closeDockedOverlays();
-    }
 
     if (typeof window !== "undefined") {
       window.dispatchEvent(
@@ -274,8 +255,14 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
 
   const activeItem = config.items.find((i) => i.id === activeItemId) || config.items[0];
 
+  const shellCtxValue = useMemo(
+    () => ({ inWorkspace: true, moduleId, activeItemId }),
+    [moduleId, activeItemId],
+  );
+
   return (
-    <div className="ml-workspace-shell" data-module-id={moduleId}>
+    <WorkspaceShellContext.Provider value={shellCtxValue}>
+      <div className="ml-workspace-shell" data-module-id={moduleId}>
       <ModuleInternalSidebar
         config={config}
         collapsed={collapsed}
@@ -351,5 +338,6 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
         </div>
       </div>
     </div>
+    </WorkspaceShellContext.Provider>
   );
 }

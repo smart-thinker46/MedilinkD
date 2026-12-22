@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Activity, ArrowRightLeft, CheckCircle2, Code2, Database, FlaskConical, Globe2, HeartPulse, Link2, LockKeyhole, Network, Play, Plus, RefreshCw, RotateCcw, Send, ShieldAlert, Terminal, Webhook, X } from "lucide-react";
 import { api, API_BASE_URL } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type Tab = "overview" | "payments" | "fhir" | "providers" | "submissions" | "sync" | "webhooks" | "hl7" | "sandbox" | "mappings" | "logs";
 const unwrap = (value: any) => value?.data?.data ?? value?.data ?? value ?? {};
@@ -20,6 +21,14 @@ const emptyHl7 = { providerName: "", direction: "INBOUND", rawMessage: "", autoP
 
 export default function IntegrationsDashboard() {
   const [tab, setTab] = useState<Tab>("overview");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<Tab>({
+    moduleId: 34,
+    validTabs: ["overview", "payments", "fhir", "providers", "submissions", "sync", "webhooks", "hl7", "sandbox", "mappings", "logs"],
+    onTab: (next) => { setTab(next); setFormOpen(false); },
+    onOverview: () => { setTab("overview"); setFormOpen(false); },
+  });
   const [dashboard, setDashboard] = useState<any>({ totals: {} });
   const [providers, setProviders] = useState<any[]>([]);
   const [sandboxProfiles, setSandboxProfiles] = useState<any[]>([]);
@@ -177,7 +186,13 @@ export default function IntegrationsDashboard() {
     <header className="pv-header integrations-header"><div><div className="pv-title flex items-center gap-2"><span className="integrations-title-icon"><ArrowRightLeft size={19} /></span>External Integrations</div><div className="pv-subtitle">Secure transport, validation, retries, acknowledgements and reconciliation for connected systems.</div></div><div className="integrations-header-actions"><button type="button" className="integrations-refresh-btn" onClick={() => void load()} disabled={loading}><RefreshCw size={16} className={loading ? "integrations-spin" : ""} /> {loading ? "Refreshing..." : "Refresh"}</button><button type="button" className="integrations-open-form integrations-header-form-btn" onClick={() => { setTab("providers"); setFormOpen(true); }}><Plus size={16} /> Register Provider</button></div></header>
     {notice ? <div className="module-toast integrations-toast" role="status" aria-live="polite"><CheckCircle2 size={17} /><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={15} /></button></div> : null}
     <section className="integrations-stat-grid">{[["Active integrations", totals.activeProviders || 0, Link2, "#16a34a"], ["Healthy calls", `${totals.successRate || 0}%`, HeartPulse, "#2563eb"], ["Failed messages", totals.failedCalls || totals.syncFailed || 0, ShieldAlert, "#dc2626"], ["Pending / queued", (totals.syncQueued || 0) + (totals.syncInProgress || 0), RotateCcw, "#d97706"], ["HL7 messages", totals.hl7Messages || 0, FlaskConical, "#7c3aed"], ["Avg latency", `${totals.avgLatencyMs || 0} ms`, Activity, "#0f766e"]].map(([label, value, Icon, color]) => <article key={String(label)} style={{ borderLeftColor: String(color) }}><div><span>{label}</span><strong>{value}</strong></div><Icon size={20} style={{ color: String(color) }} /></article>)}</section>
-    <nav className="integrations-tabs" aria-label="Integration workspace">{tabs.map(([id, label, Icon]) => <button type="button" key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setFormOpen(false); }}><Icon size={15} /> {label}</button>)}{tab !== "overview" && tab !== "logs" && tab !== "fhir" && <button type="button" className="integrations-open-form" onClick={() => setFormOpen((open) => !open)}>{formOpen ? <X size={15} /> : <Play size={15} />} {formOpen ? "Close form" : formLabel}</button>}</nav>
+        {!inWorkspace ? (
+      <nav className="integrations-tabs" aria-label="Integration workspace">{tabs.map(([id, label, Icon]) => <button type="button" key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setFormOpen(false); }}><Icon size={15} /> {label}</button>)}{tab !== "overview" && tab !== "logs" && tab !== "fhir" && <button type="button" className="integrations-open-form" onClick={() => setFormOpen((open) => !open)}>{formOpen ? <X size={15} /> : <Play size={15} />} {formOpen ? "Close form" : formLabel}</button>}</nav>
+    ) : tab !== "overview" && tab !== "logs" && tab !== "fhir" ? (
+      <div className="flex justify-end my-2">
+        <button type="button" className="integrations-open-form" onClick={() => setFormOpen((open) => !open)}>{formOpen ? <X size={15} /> : <Play size={15} />} {formOpen ? "Close form" : formLabel}</button>
+      </div>
+    ) : null}
     {formOpen ? <button type="button" className="integrations-modal-close" style={modalCloseStyle} onClick={() => setFormOpen(false)} aria-label="Close form"><X size={16} /></button> : null}
 
     {tab === "overview" ? <section className="integrations-overview-grid"><article className="integrations-panel integrations-panel-wide"><header className="module-form-header"><div><h2><Activity size={17} /> Integration health</h2><p>Technical transport health only; billing, insurance, reporting and laboratory remain domain owners.</p></div></header><div className="integrations-table-wrap"><table><thead><tr><th>Provider</th><th>Environment</th><th>Status</th><th>Auth</th><th>Endpoint</th><th>Last update</th></tr></thead><tbody>{providers.length ? providers.map((row) => <tr key={row.id}><td><strong>{row.providerName}</strong><small>{row.id}</small></td><td>{row.environment || "PRODUCTION"}</td><td><span className={`integration-status ${statusClass(row.status)}`}>{pretty(row.status)}</span></td><td>{pretty(row.authType)}</td><td>{row.endpointUrl || "Not configured"}</td><td>{when(row.updatedAt)}</td></tr>) : <tr><td colSpan={6} className="pv-empty">No integration providers configured.</td></tr>}</tbody></table></div></article><article className="integrations-panel"><header className="module-form-header"><div><h2><LockKeyhole size={17} /> Security boundary</h2><p>Secrets are masked and technical events are retained for investigation.</p></div></header><ul className="integrations-checklist"><li><CheckCircle2 size={15} /> Credential values are never rendered</li><li><CheckCircle2 size={15} /> Failed messages remain traceable</li><li><CheckCircle2 size={15} /> Sandbox and production are separated</li><li><CheckCircle2 size={15} /> Retry and dead-letter states are visible</li></ul></article></section> : null}

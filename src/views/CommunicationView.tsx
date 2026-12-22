@@ -1,53 +1,111 @@
 // Ported from Medilink-Frontend/src/app/communication/page.tsx for desktop parity.
 import { useState } from "react";
+import { Mail, Megaphone, MessageSquare, Send } from "lucide-react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { WorkspaceCard } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { api } from "../lib/api";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 
-export default function CommunicationView() {
-  const [activeTab, setActiveTab] = useState<"SMS" | "EMAIL">("SMS");
+type CommDialog = "sms" | "email" | "sms_campaign" | "email_campaign" | "";
 
+export default function CommunicationView() {
+  const [dialog, setDialog] = useState<CommDialog>("");
+  const [formError, setFormError] = useState("");
   const [smsForm, setSmsForm] = useState({ to: "", message: "" });
   const [emailForm, setEmailForm] = useState({ to: "", subject: "", html: "" });
-  
-  const [sendingSms, setSendingSms] = useState(false);
-  const [sendingEmail, setSendingEmail] = useState(false);
+  const [smsCampaignForm, setSmsCampaignForm] = useState({ role: "PATIENT", message: "" });
+  const [emailCampaignForm, setEmailCampaignForm] = useState({ role: "PATIENT", subject: "", html: "" });
+  const [sending, setSending] = useState(false);
+
+  useWorkspaceSectionSync({
+    moduleId: 21,
+    onOverview: () => { setDialog(""); setFormError(""); },
+    onAction: (action) => {
+      setFormError("");
+      if (action === "sms") setDialog("sms");
+      else if (action === "email") setDialog("email");
+      else if (action === "campaign") setDialog("sms_campaign");
+    },
+  });
+
+  const openDialog = (next: CommDialog) => {
+    setFormError("");
+    setDialog(next);
+  };
 
   const handleSendSms = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSendingSms(true);
+    setSending(true);
+    setFormError("");
     try {
-      const payload = {
-        to: smsForm.to.split(",").map(s => s.trim()),
-        message: smsForm.message
-      };
-      await api.post("/sms/send", payload);
-      await hmisAlert("SMS Sent successfully!", "SMS Sent");
+      await api.post("/sms/send", {
+        to: smsForm.to.split(",").map((s) => s.trim()).filter(Boolean),
+        message: smsForm.message,
+      });
+      setDialog("");
       setSmsForm({ to: "", message: "" });
+      await hmisAlert("SMS Sent successfully!", "SMS Sent");
     } catch (err: any) {
-      await hmisAlert(`SMS Failed: ${err.response?.data?.message || err.message}`, "SMS Failed");
+      setFormError(`SMS Failed: ${err.response?.data?.message || err.message}`);
     } finally {
-      setSendingSms(false);
+      setSending(false);
     }
   };
 
   const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSendingEmail(true);
+    setSending(true);
+    setFormError("");
     try {
-      const payload = {
-        to: emailForm.to.split(",").map(s => s.trim()),
+      await api.post("/email/send", {
+        to: emailForm.to.split(",").map((s) => s.trim()).filter(Boolean),
         subject: emailForm.subject,
-        html: emailForm.html
-      };
-      await api.post("/email/send", payload);
-      await hmisAlert("Email Sent successfully!", "Email Sent");
+        html: emailForm.html,
+      });
+      setDialog("");
       setEmailForm({ to: "", subject: "", html: "" });
+      await hmisAlert("Email Sent successfully!", "Email Sent");
     } catch (err: any) {
-      await hmisAlert(`Email Failed: ${err.response?.data?.message || err.message}`, "Email Failed");
+      setFormError(`Email Failed: ${err.response?.data?.message || err.message}`);
     } finally {
-      setSendingEmail(false);
+      setSending(false);
+    }
+  };
+
+  const handleSmsCampaign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setFormError("");
+    try {
+      await api.post("/sms/campaign", smsCampaignForm);
+      const role = smsCampaignForm.role;
+      setDialog("");
+      setSmsCampaignForm({ role: "PATIENT", message: "" });
+      await hmisAlert(`Campaign queued for ${role}s!`, "Campaign Queued");
+    } catch (err: any) {
+      setFormError(err.response?.data?.message || err.message || "Campaign failed.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleEmailCampaign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setFormError("");
+    try {
+      await api.post("/email/campaign", emailCampaignForm);
+      const role = emailCampaignForm.role;
+      setDialog("");
+      setEmailCampaignForm({ role: "PATIENT", subject: "", html: "" });
+      await hmisAlert(`Campaign queued for ${role}s!`, "Campaign Queued");
+    } catch (err: any) {
+      setFormError(err.response?.data?.message || err.message || "Campaign failed.");
+    } finally {
+      setSending(false);
     }
   };
 
@@ -55,170 +113,242 @@ export default function CommunicationView() {
     <>
       <SimpleModulePlaceholder
         title="Telemedicine & Communication"
-        subtitle="Manage outbound SMS alerts and Email notifications for patients and staff"
+        subtitle="Manage outbound SMS alerts, Email notifications, and targeted patient or staff outreach campaigns"
         icon={<ModuleIcon name="campaign" />}
         stats={[]}
         columns={[]}
         rows={[]}
-        actions={null}
+        captureActions={false}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="ml-btn ml-btn-primary" onClick={() => openDialog("sms")}>
+              <MessageSquare size={15} /> Compose SMS
+            </button>
+            <button type="button" className="ml-btn ml-btn-secondary" onClick={() => openDialog("email")}>
+              <Mail size={15} /> Compose Email
+            </button>
+            <button type="button" className="ml-btn ml-btn-secondary" onClick={() => openDialog("sms_campaign")}>
+              <Megaphone size={15} /> SMS Campaign
+            </button>
+            <button type="button" className="ml-btn ml-btn-secondary" onClick={() => openDialog("email_campaign")}>
+              <Send size={15} /> Email Campaign
+            </button>
+          </div>
+        }
+        afterSearchContent={
+          <div className="ml-stat-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", marginTop: 12 }}>
+            <WorkspaceCard
+              title="Direct SMS Alerts"
+              subtitle="Dispatch immediate SMS alerts to patient or clinician phone numbers."
+              actions={<button type="button" className="ml-btn ml-btn-primary" onClick={() => openDialog("sms")}>Compose SMS</button>}
+            >
+              <p className="text-sm text-slate-600">Supports comma-separated phone recipients with up to 1,000 characters per alert.</p>
+            </WorkspaceCard>
+            <WorkspaceCard
+              title="Direct Email Notifications"
+              subtitle="Send formatted HTML notifications for test readiness, reminders, or follow-ups."
+              actions={<button type="button" className="ml-btn ml-btn-secondary" onClick={() => openDialog("email")}>Compose Email</button>}
+            >
+              <p className="text-sm text-slate-600">Delivers transactional email notifications to one or more recipient addresses.</p>
+            </WorkspaceCard>
+            <WorkspaceCard
+              title="Role-Based Campaigns"
+              subtitle="Broadcast verified announcements across Patients, Doctors, Nurses, or Staff."
+              actions={
+                <div className="flex gap-2">
+                  <button type="button" className="ml-btn ml-btn-secondary" onClick={() => openDialog("sms_campaign")}>SMS Broadcast</button>
+                  <button type="button" className="ml-btn ml-btn-secondary" onClick={() => openDialog("email_campaign")}>Email Broadcast</button>
+                </div>
+              }
+            >
+              <p className="text-sm text-slate-600">Queues role-targeted outreach dispatches via the central notification service.</p>
+            </WorkspaceCard>
+          </div>
+        }
       />
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-        <div className="bg-card rounded-2xl shadow-sm border border-border overflow-hidden">
-          <div className="flex border-b border-border">
-            <button
-              onClick={() => setActiveTab("SMS")}
-              className={`flex-1 py-4 text-sm font-semibold transition flex items-center justify-center gap-2 ${
-                activeTab === "SMS"
-                  ? "bg-slate-50 text-emerald-600 border-b-2 border-emerald-600"
-                  : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <ModuleIcon name="sms" /> Direct SMS Alerts
-            </button>
-            <button
-              onClick={() => setActiveTab("EMAIL")}
-              className={`flex-1 py-4 text-sm font-semibold transition flex items-center justify-center gap-2 ${
-                activeTab === "EMAIL"
-                  ? "bg-slate-50 text-indigo-600 border-b-2 border-indigo-600"
-                  : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <ModuleIcon name="email" /> Direct Email Notifications
-            </button>
+      <FormDialog
+        open={dialog === "sms"}
+        onClose={() => setDialog("")}
+        title="Send SMS Alert"
+        subtitle="Send a direct text message to one or more phone numbers."
+        icon={<MessageSquare size={18} />}
+        size="md"
+        submitLabel="Send SMS"
+        submitting={sending}
+        error={formError}
+        isDirty={Boolean(smsForm.to || smsForm.message)}
+        onSubmit={handleSendSms}
+      >
+        <div className="ml-form-grid cols-1">
+          <div className="ml-form-field">
+            <label className="form-label">To (Phone Numbers)</label>
+            <input
+              required
+              type="text"
+              className="module-form-input"
+              value={smsForm.to}
+              onChange={(e) => setSmsForm({ ...smsForm, to: e.target.value })}
+              placeholder="e.g. +254700000000, +254711111111 (comma separated)"
+            />
           </div>
-
-          <div className="p-8">
-            {activeTab === "SMS" && (
-              <form onSubmit={handleSendSms} className="module-form-body">
-                <div className="module-form-note">
-                  <h3 className="text-lg font-bold text-emerald-700 mb-1">Send SMS Alert</h3>
-                  <p className="text-sm text-slate-500 mb-4">Send a direct text message to one or more phone numbers.</p>
-                </div>
-
-                <div className="module-form-grid">
-                  <div className="module-form-field is-wide">
-                    <label className="form-label">To (Phone Numbers)</label>
-                    <input required type="text" className="module-form-input"
-                      value={smsForm.to} onChange={(e) => setSmsForm({...smsForm, to: e.target.value})}
-                      placeholder="e.g. +254700000000, +254711111111 (comma separated)" />
-                  </div>
-
-                  <div className="module-form-field is-wide">
-                    <label className="form-label">Message Body</label>
-                    <textarea required maxLength={1000} className="module-form-input"
-                      value={smsForm.message} onChange={(e) => setSmsForm({...smsForm, message: e.target.value})}
-                      placeholder="Your appointment is scheduled for tomorrow at 10 AM..." rows={4} />
-                    <div className="text-xs text-slate-400 mt-1 text-right">{smsForm.message.length}/1000 characters</div>
-                  </div>
-                </div>
-
-                <div className="module-form-footer">
-                  <button
-                    type="submit"
-                    disabled={sendingSms || !smsForm.to || !smsForm.message}
-                    className="form-btn form-btn-primary module-form-submit"
-                  >
-                    {sendingSms ? "Sending..." : "Send SMS"} <ModuleIcon name="send" />
-                  </button>
-                </div>
-
-                <div className="pt-2">
-                  <h4 className="font-bold text-slate-800 mb-2">Run SMS Campaign</h4>
-                  <p className="text-sm text-slate-500 mb-4">Send a mass text message to all users of a specific role.</p>
-                  <div className="flex gap-4">
-                     <select className="px-4 py-3 bg-background border border-border rounded-xl text-sm flex-1" id="smsRole">
-                        <option value="PATIENT">All Patients</option>
-                        <option value="DOCTOR">All Doctors</option>
-                        <option value="NURSE">All Nurses</option>
-                     </select>
-                     <button type="button" onClick={async () => {
-                        const role = (document.getElementById('smsRole') as HTMLSelectElement).value;
-                        if (!smsForm.message) {
-                          await hmisAlert("Enter a message body first", "Message Required");
-                          return;
-                        }
-                        try {
-                          await api.post('/sms/campaign', { role, message: smsForm.message });
-                          await hmisAlert(`Campaign queued for ${role}s!`, "Campaign Queued");
-                        } catch(err:any) { await hmisAlert(err.message, "Campaign Failed"); }
-                     }} className="px-6 py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-900 transition shadow-sm">
-                        Queue Campaign
-                     </button>
-                  </div>
-                </div>
-              </form>
-            )}
-
-            {activeTab === "EMAIL" && (
-              <form onSubmit={handleSendEmail} className="module-form-body">
-                <div className="module-form-note">
-                  <h3 className="text-lg font-bold text-indigo-700 mb-1">Send Email Notification</h3>
-                  <p className="text-sm text-slate-500 mb-4">Send a rich HTML email to one or more email addresses.</p>
-                </div>
-
-                <div className="module-form-grid">
-                  <div className="module-form-field is-wide">
-                    <label className="form-label">To (Email Addresses)</label>
-                    <input required type="text" className="module-form-input"
-                      value={emailForm.to} onChange={(e) => setEmailForm({...emailForm, to: e.target.value})}
-                      placeholder="e.g. patient@example.com, doctor@hospital.com (comma separated)" />
-                  </div>
-
-                  <div className="module-form-field is-wide">
-                    <label className="form-label">Subject</label>
-                    <input required type="text" className="module-form-input"
-                      value={emailForm.subject} onChange={(e) => setEmailForm({...emailForm, subject: e.target.value})}
-                      placeholder="Your Lab Results are Ready" />
-                  </div>
-
-                  <div className="module-form-field is-wide">
-                    <label className="form-label">Email Body (HTML Supported)</label>
-                    <textarea required className="module-form-input font-mono"
-                      value={emailForm.html} onChange={(e) => setEmailForm({...emailForm, html: e.target.value})}
-                      placeholder="<h1>Hello!</h1><p>Your test results are available on the portal.</p>" rows={6} />
-                  </div>
-                </div>
-
-                <div className="module-form-footer">
-                  <button
-                    type="submit"
-                    disabled={sendingEmail || !emailForm.to || !emailForm.subject || !emailForm.html}
-                    className="form-btn form-btn-primary module-form-submit"
-                  >
-                    {sendingEmail ? "Sending..." : "Send Email"} <ModuleIcon name="send" />
-                  </button>
-                </div>
-
-                <div className="pt-2">
-                  <h4 className="font-bold text-slate-800 mb-2">Run Email Campaign</h4>
-                  <p className="text-sm text-slate-500 mb-4">Send a mass HTML email to all users of a specific role.</p>
-                  <div className="flex gap-4">
-                     <select className="px-4 py-3 bg-background border border-border rounded-xl text-sm flex-1" id="emailRole">
-                        <option value="PATIENT">All Patients</option>
-                        <option value="DOCTOR">All Doctors</option>
-                        <option value="STAFF">All Staff</option>
-                     </select>
-                     <button type="button" onClick={async () => {
-                        const role = (document.getElementById('emailRole') as HTMLSelectElement).value;
-                        if (!emailForm.subject || !emailForm.html) {
-                          await hmisAlert("Enter a subject and HTML body first", "Email Content Required");
-                          return;
-                        }
-                        try {
-                          await api.post('/email/campaign', { role, subject: emailForm.subject, html: emailForm.html });
-                          await hmisAlert(`Campaign queued for ${role}s!`, "Campaign Queued");
-                        } catch(err:any) { await hmisAlert(err.message, "Campaign Failed"); }
-                     }} className="px-6 py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-900 transition shadow-sm">
-                        Queue Campaign
-                     </button>
-                  </div>
-                </div>
-              </form>
-            )}
+          <div className="ml-form-field">
+            <label className="form-label">Message Body</label>
+            <textarea
+              required
+              maxLength={1000}
+              className="module-form-input"
+              value={smsForm.message}
+              onChange={(e) => setSmsForm({ ...smsForm, message: e.target.value })}
+              placeholder="Your appointment is scheduled for tomorrow at 10 AM..."
+              rows={4}
+            />
+            <span className="ml-form-hint">{smsForm.message.length}/1000 characters</span>
           </div>
         </div>
-      </div>
+      </FormDialog>
+
+      <FormDialog
+        open={dialog === "email"}
+        onClose={() => setDialog("")}
+        title="Send Email Notification"
+        subtitle="Send a formatted HTML email to one or more recipient addresses."
+        icon={<Mail size={18} />}
+        size="md"
+        submitLabel="Send Email"
+        submitting={sending}
+        error={formError}
+        isDirty={Boolean(emailForm.to || emailForm.subject || emailForm.html)}
+        onSubmit={handleSendEmail}
+      >
+        <div className="ml-form-grid cols-1">
+          <div className="ml-form-field">
+            <label className="form-label">To (Email Addresses)</label>
+            <input
+              required
+              type="text"
+              className="module-form-input"
+              value={emailForm.to}
+              onChange={(e) => setEmailForm({ ...emailForm, to: e.target.value })}
+              placeholder="e.g. patient@example.com, doctor@hospital.com"
+            />
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Subject</label>
+            <input
+              required
+              type="text"
+              className="module-form-input"
+              value={emailForm.subject}
+              onChange={(e) => setEmailForm({ ...emailForm, subject: e.target.value })}
+              placeholder="Your Lab Results are Ready"
+            />
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Email Body (HTML Supported)</label>
+            <textarea
+              required
+              className="module-form-input font-mono"
+              value={emailForm.html}
+              onChange={(e) => setEmailForm({ ...emailForm, html: e.target.value })}
+              placeholder="<h1>Hello!</h1><p>Your test results are available on the portal.</p>"
+              rows={6}
+            />
+          </div>
+        </div>
+      </FormDialog>
+
+      <FormDialog
+        open={dialog === "sms_campaign"}
+        onClose={() => setDialog("")}
+        title="Queue SMS Campaign"
+        subtitle="Broadcast an SMS outreach message to all users in a selected role."
+        icon={<Megaphone size={18} />}
+        size="md"
+        submitLabel="Queue Campaign"
+        submitting={sending}
+        error={formError}
+        isDirty={Boolean(smsCampaignForm.message)}
+        onSubmit={handleSmsCampaign}
+      >
+        <div className="ml-form-grid cols-1">
+          <div className="ml-form-field">
+            <label className="form-label">Target Audience</label>
+            <select
+              className="module-form-input"
+              value={smsCampaignForm.role}
+              onChange={(e) => setSmsCampaignForm({ ...smsCampaignForm, role: e.target.value })}
+            >
+              <option value="PATIENT">All Patients</option>
+              <option value="DOCTOR">All Doctors</option>
+              <option value="NURSE">All Nurses</option>
+            </select>
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Campaign Message</label>
+            <textarea
+              required
+              maxLength={1000}
+              rows={4}
+              className="module-form-input"
+              value={smsCampaignForm.message}
+              onChange={(e) => setSmsCampaignForm({ ...smsCampaignForm, message: e.target.value })}
+              placeholder="Enter broadcast SMS copy..."
+            />
+          </div>
+        </div>
+      </FormDialog>
+
+      <FormDialog
+        open={dialog === "email_campaign"}
+        onClose={() => setDialog("")}
+        title="Queue Email Campaign"
+        subtitle="Broadcast a structured email bulletin to all users in a selected role."
+        icon={<Send size={18} />}
+        size="md"
+        submitLabel="Queue Campaign"
+        submitting={sending}
+        error={formError}
+        isDirty={Boolean(emailCampaignForm.subject || emailCampaignForm.html)}
+        onSubmit={handleEmailCampaign}
+      >
+        <div className="ml-form-grid cols-1">
+          <div className="ml-form-field">
+            <label className="form-label">Target Audience</label>
+            <select
+              className="module-form-input"
+              value={emailCampaignForm.role}
+              onChange={(e) => setEmailCampaignForm({ ...emailCampaignForm, role: e.target.value })}
+            >
+              <option value="PATIENT">All Patients</option>
+              <option value="DOCTOR">All Doctors</option>
+              <option value="STAFF">All Staff</option>
+            </select>
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">Subject</label>
+            <input
+              required
+              type="text"
+              className="module-form-input"
+              value={emailCampaignForm.subject}
+              onChange={(e) => setEmailCampaignForm({ ...emailCampaignForm, subject: e.target.value })}
+              placeholder="Hospital Update"
+            />
+          </div>
+          <div className="ml-form-field">
+            <label className="form-label">HTML Body</label>
+            <textarea
+              required
+              rows={6}
+              className="module-form-input font-mono"
+              value={emailCampaignForm.html}
+              onChange={(e) => setEmailCampaignForm({ ...emailCampaignForm, html: e.target.value })}
+              placeholder="<p>Clinic notice...</p>"
+            />
+          </div>
+        </div>
+      </FormDialog>
     </>
   );
 }

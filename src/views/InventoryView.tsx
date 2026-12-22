@@ -17,6 +17,7 @@ import {
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { decMul, decSum, formatMoneyExact } from "../lib/decimalMoney";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const money = (value: unknown) => formatMoneyExact(value, { prefix: "KES ", precision: 2 });
 const today = new Date().toISOString().slice(0, 10);
@@ -63,6 +64,14 @@ const unwrapObject = (value: any): any => {
 export default function InventoryView() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"catalogue" | "stores" | "requisitions" | "ledger">("catalogue");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"catalogue" | "stores" | "requisitions" | "ledger">({
+    moduleId: 15,
+    validTabs: ["catalogue", "stores", "requisitions", "ledger"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("catalogue"),
+  });
   const [dashboard, setDashboard] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
   const [stores, setStores] = useState<any[]>([]);
@@ -269,12 +278,14 @@ export default function InventoryView() {
 
       <section className="inventory-stats">{stats.map((stat) => <article className="inventory-stat" style={{ borderLeftColor: stat.color }} key={stat.label}><div><span>{stat.label}</span><strong>{stat.value}</strong></div><i style={{ color: stat.color }}>{stat.icon}</i></article>)}</section>
 
-      <div className="flex flex-wrap gap-2 my-3">
-        <button type="button" className={`inventory-btn ${activeTab === "catalogue" ? "blue" : "ghost"}`} onClick={() => setActiveTab("catalogue")}>Catalogue &amp; Batches</button>
-        <button type="button" className={`inventory-btn ${activeTab === "stores" ? "blue" : "ghost"}`} onClick={() => setActiveTab("stores")}>Stores &amp; Transfers</button>
-        <button type="button" className={`inventory-btn ${activeTab === "requisitions" ? "blue" : "ghost"}`} onClick={() => setActiveTab("requisitions")}>Department Requisitions &amp; Reservations</button>
-        <button type="button" className={`inventory-btn ${activeTab === "ledger" ? "blue" : "ghost"}`} onClick={() => setActiveTab("ledger")}>Stock Ledger &amp; Physical Counts</button>
-      </div>
+      {!inWorkspace ? (
+        <div className="flex flex-wrap gap-2 my-3">
+          <button type="button" className={`inventory-btn ${activeTab === "catalogue" ? "blue" : "ghost"}`} onClick={() => setActiveTab("catalogue")}>Catalogue &amp; Batches</button>
+          <button type="button" className={`inventory-btn ${activeTab === "stores" ? "blue" : "ghost"}`} onClick={() => setActiveTab("stores")}>Stores &amp; Transfers</button>
+          <button type="button" className={`inventory-btn ${activeTab === "requisitions" ? "blue" : "ghost"}`} onClick={() => setActiveTab("requisitions")}>Department Requisitions &amp; Reservations</button>
+          <button type="button" className={`inventory-btn ${activeTab === "ledger" ? "blue" : "ghost"}`} onClick={() => setActiveTab("ledger")}>Stock Ledger &amp; Physical Counts</button>
+        </div>
+      ) : null}
 
       {notice ? <div className={`inventory-toast ${notice.tone}`}><strong>{notice.tone === "error" ? "Error" : "Notice"}</strong><span>{notice.text}</span><button type="button" onClick={() => setNotice(null)}>x</button></div> : null}
       {sourceErrors.length ? <div className="inventory-source-warning" role="status"><AlertTriangle size={16} /> Partial data load ({sourceErrors.join(", ")}). Refresh or verify role permissions.</div> : null}

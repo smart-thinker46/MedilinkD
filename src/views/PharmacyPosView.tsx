@@ -21,6 +21,9 @@ import { refreshAccessToken } from "../lib/apiClient";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { useAppStore } from "../store/appStore";
 import { decMul, decSub, decSum, formatMoneyExact } from "../lib/decimalMoney";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { WorkspaceCard } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any) => {
   let current = value;
@@ -89,7 +92,18 @@ export default function PharmacyPosView() {
   const [cart, setCart] = useState<any[]>([]);
   const [suspendedSales, setSuspendedSales] = useState<any[]>([]);
   const [saleOpen, setSaleOpen] = useState(false);
+  const [reconcileOpen, setReconcileOpen] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+
+  useWorkspaceSectionSync({
+    moduleId: 35,
+    onOverview: () => { setSaleOpen(false); setReconcileOpen(false); },
+    onAction: (action) => {
+      if (action === "checkout") setSaleOpen(true);
+      else if (action === "reconcile") setReconcileOpen(true);
+      else if (action === "history") document.getElementById("pos-transactions-panel")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    },
+  });
   const [saleForm, setSaleForm] = useState({
     customerType: "OUTPATIENT",
     patientId: "",
@@ -347,6 +361,7 @@ export default function PharmacyPosView() {
       actualCash: Number(cashForm.actualCash || 0),
     }).then(() => {
       setToast("Daily cash reconciliation saved and discrepancy checked.");
+      setReconcileOpen(false);
       return load(cashForm.date);
     }).catch((error) => {
       setToast(error?.response?.data?.message || "Cash reconciliation failed.");
@@ -361,9 +376,10 @@ export default function PharmacyPosView() {
           <p className="pv-subtitle">Retail pharmacy sales, salary deductions, receipt printing, and daily cash reconciliation.</p>
         </div>
         <div className="nursing-header-actions">
-          <button type="button" className="pos-btn pos-btn-primary" onClick={() => setSaleOpen(true)}><ShoppingCart size={15} /> New Sale</button>
-          <button type="button" className="pos-btn pos-btn-info" onClick={printReceipt} disabled={!receipt || printing}><Printer size={15} /> {printing ? "Preparing..." : "Print Receipt"}</button>
-          <button type="button" className="pos-btn pos-btn-neutral" onClick={() => void load(cashForm.date)}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="ml-btn ml-btn-primary" onClick={() => setSaleOpen(true)}><ShoppingCart size={15} /> New Sale</button>
+          <button type="button" className="ml-btn ml-btn-secondary" onClick={() => setReconcileOpen(true)}><Banknote size={15} /> Reconcile Cash</button>
+          <button type="button" className="ml-btn ml-btn-secondary" onClick={printReceipt} disabled={!receipt || printing}><Printer size={15} /> {printing ? "Preparing..." : "Print Receipt"}</button>
+          <button type="button" className="ml-btn ml-btn-secondary" onClick={() => void load(cashForm.date)}><RefreshCw size={15} /> Refresh</button>
         </div>
       </div>
 
@@ -428,27 +444,65 @@ export default function PharmacyPosView() {
           </div>
         </section>
 
-        <section className="nursing-clinical-card pos-reconciliation-panel">
-          <h3 className="form-title"><Banknote size={18} /> Daily Cash Reconciliation</h3>
-          <form className="pos-form-grid pos-reconcile-form" onSubmit={reconcileCash}>
-            <div className="pos-form-section-title wide">
-              <div>
-                <span>Cash close</span>
-                <strong>Reconcile the dispensing counter</strong>
+        <WorkspaceCard
+          className="pos-reconciliation-panel"
+          title="Daily Cash Reconciliation"
+          subtitle="Close and verify the dispensing counter cash drawer against completed cash sales."
+          actions={
+            <button type="button" className="ml-btn ml-btn-primary" onClick={() => setReconcileOpen(true)}>
+              <Banknote size={15} /> Reconcile Cash
+            </button>
+          }
+        >
+          <div className="ml-stat-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", marginBottom: 0 }}>
+            <div className="ml-stat-card">
+              <div className="ml-stat-label">Selected Date</div>
+              <div className="ml-stat-value" style={{ fontSize: "1rem" }}>{cashForm.date}</div>
+            </div>
+            <div className="ml-stat-card">
+              <div className="ml-stat-label">Expected Cash</div>
+              <div className="ml-stat-value" style={{ fontSize: "1rem" }}>{money(reconciliation?.expectedCash || 0)}</div>
+            </div>
+            {reconciliation?.latestReconciliation ? (
+              <div className="ml-stat-card">
+                <div className="ml-stat-label">Last Discrepancy</div>
+                <div className="ml-stat-value" style={{ fontSize: "1rem" }}>{money(reconciliation.latestReconciliation.discrepancy)}</div>
               </div>
-              <small>Confirm the counted cash before saving the daily close.</small>
+            ) : null}
+          </div>
+        </WorkspaceCard>
+
+        <FormDialog
+          open={reconcileOpen}
+          onClose={() => setReconcileOpen(false)}
+          title="Daily Cash Reconciliation"
+          subtitle="Confirm the physical cash counted in the dispensing drawer before saving daily close."
+          icon={<Banknote size={18} />}
+          size="md"
+          submitLabel={saving === "reconcile" ? "Saving..." : "Save Reconciliation"}
+          submitting={saving === "reconcile"}
+          isDirty={Boolean(cashForm.actualCash || cashForm.notes)}
+          onSubmit={reconcileCash}
+        >
+          <div className="ml-form-grid">
+            <div className="ml-form-field">
+              <label>Date</label>
+              <input type="date" className="module-form-input" value={cashForm.date} onChange={(e) => changeReconciliationDate(e.target.value)} />
             </div>
-            <label><span>Date</span><input type="date" value={cashForm.date} onChange={(e) => changeReconciliationDate(e.target.value)} /></label>
-            <label><span>Expected cash</span><input value={money(reconciliation?.expectedCash || 0)} readOnly aria-label="Expected cash" /></label>
-            <label><span>Physical cash counted</span><input type="number" value={cashForm.actualCash} onChange={(e) => setCashForm({ ...cashForm, actualCash: e.target.value })} required /></label>
-            <label className="wide"><span>Notes</span><textarea value={cashForm.notes} onChange={(e) => setCashForm({ ...cashForm, notes: e.target.value })} /></label>
-            <div className="pos-form-inline-actions wide">
-              <small>Expected cash is calculated from completed cash sales for the selected date.</small>
-              <button type="submit" className="pos-submit-btn pos-reconcile-submit" disabled={Boolean(saving)}><Save size={15} /> Save Reconciliation</button>
+            <div className="ml-form-field">
+              <label>Expected Cash</label>
+              <input className="module-form-input" value={money(reconciliation?.expectedCash || 0)} readOnly aria-label="Expected cash" />
             </div>
-          </form>
-          {reconciliation?.latestReconciliation ? <div className="pos-discrepancy"><AlertTriangle size={15} /> Last discrepancy: {money(reconciliation.latestReconciliation.discrepancy)}</div> : null}
-        </section>
+            <div className="ml-form-field">
+              <label>Physical Cash Counted</label>
+              <input type="number" className="module-form-input" value={cashForm.actualCash} onChange={(e) => setCashForm({ ...cashForm, actualCash: e.target.value })} required />
+            </div>
+            <div className="ml-form-field span-2">
+              <label>Notes</label>
+              <textarea rows={3} className="module-form-input" value={cashForm.notes} onChange={(e) => setCashForm({ ...cashForm, notes: e.target.value })} />
+            </div>
+          </div>
+        </FormDialog>
 
         {saleOpen ? <div className="pos-sale-modal" role="dialog" aria-modal="true" aria-labelledby="pos-sale-title">
         <div className="pos-sale-modal-backdrop" onClick={() => setSaleOpen(false)} />
@@ -576,7 +630,7 @@ export default function PharmacyPosView() {
             </div>
           ) : <p className="pv-empty">Receipt appears after a sale.</p>}
         </section>
-        <section className="nursing-clinical-card">
+        <section id="pos-transactions-panel" className="nursing-clinical-card">
           <div className="pos-table-heading"><h3 className="form-title"><CreditCard size={18} /> Today Transactions</h3><input value={transactionSearch} onChange={(event) => setTransactionSearch(event.target.value)} placeholder="Search patient, drug, prescription..." /></div>
           <div className="pv-table-wrap">
             <table className="pv-table">

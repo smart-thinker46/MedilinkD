@@ -8,6 +8,8 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { decSum, formatMoneyExact } from "../lib/decimalMoney";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -28,6 +30,15 @@ export default function PayrollView() {
 
   const [generateModal, setGenerateModal] = useState(false);
   const [generating, setGenerating] = useState(false);
+
+  useWorkspaceSectionSync({
+    moduleId: 66,
+    onOverview: () => setGenerateModal(false),
+    onAction: (action) => {
+      if (action === "run") setGenerateModal(true);
+      else if (action === "hr") router.push("/hr");
+    },
+  });
   const [formData, setFormData] = useState({
     staffId: "",
     month: new Date().toLocaleString('default', { month: 'long' }),
@@ -175,91 +186,81 @@ export default function PayrollView() {
         }
       />
 
-      {generateModal && (
-        <div className="module-form-overlay payroll-modal-backdrop">
-          <form onSubmit={handleGenerate} className="module-form-panel payroll-form">
-            <div className="module-form-header payroll-form-header">
-              <div>
-                <span>Payroll &amp; Compensation</span>
-                <h2 className="module-form-title"><ModuleIcon name="payments" /> Generate Payslip</h2>
-              </div>
-              <button type="button" className="modal-close-btn payroll-form-close" onClick={() => setGenerateModal(false)} aria-label="Close payroll form">×</button>
-            </div>
-            <div className="module-form-body payroll-form-body">
-              <p className="text-sm text-muted-foreground mb-4">
-                Calculate and generate a payroll record for a staff member.
-              </p>
-
-              <div className="module-form-grid">
-                <label className="module-form-field">
-                  <span className="form-label">Staff ID</span>
-                  <select required className="module-form-input" value={formData.staffId} onChange={(e) => setFormData({...formData, staffId: e.target.value})}>
-                    <option value="">Select employee</option>
-                    {staff.map((row: any) => <option key={row.id} value={row.id}>{`${row.firstName || ""} ${row.lastName || ""}`.trim() || row.staffNumber || row.id} · {row.staffNumber || row.jobTitle || "Staff"}</option>)}
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Basic Salary (Ksh)</span>
-                  <input required type="number" min="0" className="module-form-input" value={formData.basicSalary} onChange={(e) => setFormData({...formData, basicSalary: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Month</span>
-                  <select required className="module-form-input" value={formData.month} onChange={(e) => setFormData({...formData, month: e.target.value})}>
-                    {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map(m => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Year</span>
-                  <input required type="number" min="2020" className="module-form-input" value={formData.year} onChange={(e) => setFormData({...formData, year: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-green-700">Total Allowances (Ksh)</span>
-                  <input type="number" className="module-form-input" value={formData.allowances} onChange={(e) => setFormData({...formData, allowances: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-red-700">Total Deductions (Ksh)</span>
-                  <input type="number" className="module-form-input" value={formData.deductions} onChange={(e) => setFormData({...formData, deductions: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-green-700">Approved Overtime (Ksh)</span>
-                  <input type="number" min="0" className="module-form-input" value={formData.overtimePay} onChange={(e) => setFormData({...formData, overtimePay: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-green-700">Performance Bonus (Ksh)</span>
-                  <input type="number" min="0" className="module-form-input" value={formData.performanceBonus} onChange={(e) => setFormData({...formData, performanceBonus: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-red-700">Pension (Ksh)</span>
-                  <input type="number" min="0" className="module-form-input" value={formData.pension} onChange={(e) => setFormData({...formData, pension: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-red-700">Insurance (Ksh)</span>
-                  <input type="number" min="0" className="module-form-input" value={formData.insurance} onChange={(e) => setFormData({...formData, insurance: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-red-700">Loan repayment (Ksh)</span>
-                  <input type="number" min="0" className="module-form-input" value={formData.loanDeduction} onChange={(e) => setFormData({...formData, loanDeduction: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-red-700">SHA (Ksh)</span>
-                  <input type="number" className="module-form-input" value={formData.nhif} onChange={(e) => setFormData({...formData, nhif: e.target.value})} />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label text-red-700">PAYE Tax (Ksh)</span>
-                  <input type="number" className="module-form-input" value={formData.tax} onChange={(e) => setFormData({...formData, tax: e.target.value})} />
-                </label>
-              </div>
-
-              <div className="module-form-footer payroll-form-footer">
-                <button type="button" onClick={() => setGenerateModal(false)} className="form-btn form-btn-cancel payroll-cancel">Cancel</button>
-                <button type="submit" disabled={generating || !formData.staffId} className="form-btn form-btn-primary module-form-submit payroll-submit disabled:opacity-50">{generating ? "Processing..." : "Generate Payslip"}</button>
-              </div>
-            </div>
-          </form>
+      <FormDialog
+        open={generateModal}
+        onClose={() => setGenerateModal(false)}
+        title="Generate Payslip"
+        subtitle="Calculate and generate a payroll record for a staff member."
+        icon={<ModuleIcon name="payments" />}
+        size="lg"
+        submitLabel={generating ? "Processing..." : "Generate Payslip"}
+        saving={generating}
+        submitDisabled={!formData.staffId}
+        isDirty={Boolean(formData.staffId || formData.basicSalary)}
+        onSubmit={handleGenerate}
+      >
+        <div className="ml-form-grid">
+          <label className="ml-form-field">
+            <span className="form-label">Staff ID</span>
+            <select required className="module-form-input" value={formData.staffId} onChange={(e) => setFormData({ ...formData, staffId: e.target.value })}>
+              <option value="">Select employee</option>
+              {staff.map((row: any) => <option key={row.id} value={row.id}>{`${row.firstName || ""} ${row.lastName || ""}`.trim() || row.staffNumber || row.id} · {row.staffNumber || row.jobTitle || "Staff"}</option>)}
+            </select>
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label">Basic Salary (Ksh)</span>
+            <input required type="number" min="0" className="module-form-input" value={formData.basicSalary} onChange={(e) => setFormData({ ...formData, basicSalary: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label">Month</span>
+            <select required className="module-form-input" value={formData.month} onChange={(e) => setFormData({ ...formData, month: e.target.value })}>
+              {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label">Year</span>
+            <input required type="number" min="2020" className="module-form-input" value={formData.year} onChange={(e) => setFormData({ ...formData, year: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-green-700">Total Allowances (Ksh)</span>
+            <input type="number" className="module-form-input" value={formData.allowances} onChange={(e) => setFormData({ ...formData, allowances: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-red-700">Total Deductions (Ksh)</span>
+            <input type="number" className="module-form-input" value={formData.deductions} onChange={(e) => setFormData({ ...formData, deductions: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-green-700">Approved Overtime (Ksh)</span>
+            <input type="number" min="0" className="module-form-input" value={formData.overtimePay} onChange={(e) => setFormData({ ...formData, overtimePay: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-green-700">Performance Bonus (Ksh)</span>
+            <input type="number" min="0" className="module-form-input" value={formData.performanceBonus} onChange={(e) => setFormData({ ...formData, performanceBonus: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-red-700">Pension (Ksh)</span>
+            <input type="number" min="0" className="module-form-input" value={formData.pension} onChange={(e) => setFormData({ ...formData, pension: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-red-700">Insurance (Ksh)</span>
+            <input type="number" min="0" className="module-form-input" value={formData.insurance} onChange={(e) => setFormData({ ...formData, insurance: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-red-700">Loan repayment (Ksh)</span>
+            <input type="number" min="0" className="module-form-input" value={formData.loanDeduction} onChange={(e) => setFormData({ ...formData, loanDeduction: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-red-700">SHA (Ksh)</span>
+            <input type="number" className="module-form-input" value={formData.nhif} onChange={(e) => setFormData({ ...formData, nhif: e.target.value })} />
+          </label>
+          <label className="ml-form-field">
+            <span className="form-label text-red-700">PAYE Tax (Ksh)</span>
+            <input type="number" className="module-form-input" value={formData.tax} onChange={(e) => setFormData({ ...formData, tax: e.target.value })} />
+          </label>
         </div>
-      )}
+      </FormDialog>
     </>
   );
 }

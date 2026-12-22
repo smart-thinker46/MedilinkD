@@ -24,6 +24,7 @@ import {
   Layers,
 } from "lucide-react";
 import { OrderInbox } from "../components/layout/OrderInbox";
+import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
@@ -94,6 +95,7 @@ export default function OtView() {
   const [priority, setPriority] = useState("ALL");
   const [modal, setModal] = useState("");
   const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
+  const [queueDialogOpen, setQueueDialogOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
@@ -366,7 +368,7 @@ export default function OtView() {
         setToast("Operating Theatre monitoring board is ready. Select a case to open its workflow.");
       }
       if (action === "queue-patient") {
-        setToast("Use Patient Registration to select a patient and queue them to Operating Theatre.");
+        setQueueDialogOpen(true);
       }
     };
     const handleWaitingList = (event: Event) => {
@@ -1252,6 +1254,27 @@ export default function OtView() {
           onClose={() => setShowOrdersWorklist(false)}
         />
       )}
+
+      <PatientQueueDialog
+        open={queueDialogOpen}
+        onClose={() => setQueueDialogOpen(false)}
+        sourceModule="ot"
+        sourceLabel="Operating Theatre"
+        defaultDestination="THEATRE"
+        lockedPatient={
+          selected?.patientId
+            ? {
+                id: String(selected.patientId),
+                name: patientName(selected),
+                mrn: selected.patientCode || "",
+              }
+            : null
+        }
+        onQueued={({ patient, destination }) => {
+          setToast(`${patient.name} queued to ${destination.label}.`);
+          void loadWaitingList();
+        }}
+      />
     </div>
   );
 }

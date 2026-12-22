@@ -18,6 +18,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type NoticeTone = "success" | "error" | "warning" | "info";
 type AdminTab = "roster" | "competency" | "training";
@@ -173,6 +174,14 @@ const statToneColor: Record<string, string> = {
 
 export default function NursingAdminView() {
   const [activeTab, setActiveTab] = useState<AdminTab>("roster");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<AdminTab>({
+    moduleId: 42,
+    validTabs: ["roster", "competency", "training"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("roster"),
+  });
   const [dashboard, setDashboard] = useState<any>({});
   const [profiles, setProfiles] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
@@ -617,27 +626,31 @@ export default function NursingAdminView() {
           </p>
         </div>
         <div className="nursing-header-actions nursing-admin-hero-actions">
-            <button
-              type="button"
-              className={`nursing-admin-view-btn is-roster-view ${activeTab === "roster" ? "active" : ""}`}
-              onClick={() => setActiveTab("roster")}
-            >
-              <CalendarDays size={15} /> Roster Board
-            </button>
-            <button
-              type="button"
-              className={`nursing-admin-view-btn is-competency-view ${activeTab === "competency" ? "active" : ""}`}
-              onClick={() => setActiveTab("competency")}
-            >
-              <ClipboardCheck size={15} /> Competency Register
-            </button>
-            <button
-              type="button"
-              className={`nursing-admin-view-btn ${activeTab === "training" ? "active" : ""}`}
-              onClick={() => setActiveTab("training")}
-            >
-              <GraduationCap size={15} /> Training &amp; CPD
-            </button>
+            {!inWorkspace ? (
+              <>
+                <button
+                  type="button"
+                  className={`nursing-admin-view-btn is-roster-view ${activeTab === "roster" ? "active" : ""}`}
+                  onClick={() => setActiveTab("roster")}
+                >
+                  <CalendarDays size={15} /> Roster Board
+                </button>
+                <button
+                  type="button"
+                  className={`nursing-admin-view-btn is-competency-view ${activeTab === "competency" ? "active" : ""}`}
+                  onClick={() => setActiveTab("competency")}
+                >
+                  <ClipboardCheck size={15} /> Competency Register
+                </button>
+                <button
+                  type="button"
+                  className={`nursing-admin-view-btn ${activeTab === "training" ? "active" : ""}`}
+                  onClick={() => setActiveTab("training")}
+                >
+                  <GraduationCap size={15} /> Training &amp; CPD
+                </button>
+              </>
+            ) : null}
             <button
               type="button"
               className="nursing-secondary-btn"

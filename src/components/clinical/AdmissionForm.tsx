@@ -48,36 +48,32 @@ export function AdmissionForm({ visitId, patientId, onSuccess }: AdmissionFormPr
   };
 
   return (
-    <form onSubmit={handleSubmit} className="bg-card p-6 rounded-2xl border border-border shadow-sm space-y-6">
-      <div className="form-title-block mb-4">
-        <div>
-          <h3 className="form-title">
-            <BedDouble className="w-6 h-6 text-primary" />
-            Inpatient Admission Request
-          </h3>
-          <p className="form-title-note">
-            Request an IPD admission. This will alert the Nursing Station to allocate a bed.
-          </p>
-        </div>
+    <form onSubmit={handleSubmit} className="ml-form-section" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      <div className="ml-form-section-head">
+        <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <BedDouble size={18} aria-hidden="true" />
+          <span>Inpatient Admission Request</span>
+        </h4>
+        <p>Request an IPD admission. This will alert the Nursing Station to allocate a bed.</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="form-label">Admitting Diagnosis *</label>
+      <div className="ml-form-grid-2">
+        <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}>
+          <span>Admitting Diagnosis <em className="ml-form-required">*</em></span>
           <input
             type="text"
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             placeholder="e.g. Acute Appendicitis"
             value={initialDiagnosis}
             onChange={(e) => setInitialDiagnosis(e.target.value)}
             required
           />
-        </div>
+        </label>
 
-        <div className="space-y-1.5">
-          <label className="form-label">Admission Type</label>
+        <label className="ml-form-field">
+          <span>Admission Type</span>
           <select
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             value={admissionType}
             onChange={(e) => setAdmissionType(e.target.value)}
           >
@@ -86,49 +82,45 @@ export function AdmissionForm({ visitId, patientId, onSuccess }: AdmissionFormPr
             <option value="MATERNITY">Maternity</option>
             <option value="TRANSFER">Transfer</option>
           </select>
-        </div>
+        </label>
 
-        <div className="space-y-1.5">
-          <label className="form-label">Expected Length of Stay (Days)</label>
+        <label className="ml-form-field">
+          <span>Expected Length of Stay (Days)</span>
           <input
             type="number"
             min="1"
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             value={expectedLengthOfStayDays}
             onChange={(e) => setExpectedLengthOfStayDays(e.target.value)}
           />
-        </div>
+        </label>
 
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="form-label">Reason for Admission / Instructions *</label>
+        <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}>
+          <span>Reason for Admission / Instructions <em className="ml-form-required">*</em></span>
           <textarea
             required
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50 min-h-[80px]"
+            className="ml-form-input"
             placeholder="Detailed clinical reason, required continuous monitoring, surgery prep..."
             value={admissionReason}
             onChange={(e) => setAdmissionReason(e.target.value)}
           />
-        </div>
-        
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="form-label">Nursing Notes</label>
+        </label>
+
+        <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}>
+          <span>Nursing Notes</span>
           <textarea
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50 min-h-[60px]"
+            className="ml-form-input"
             placeholder="Any specific requests for the ward nurses..."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
-        </div>
+        </label>
       </div>
 
-      <div className="pt-4 flex justify-end">
-        <button
-          disabled={loading}
-          type="submit"
-          className="px-8 py-3 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90 transition-all shadow-md flex items-center gap-2 disabled:opacity-50"
-        >
-          <Send className="w-5 h-5" />
-          {loading ? "Processing..." : "Request Admission"}
+      <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: "8px", borderTop: "1px solid var(--ml-divider)" }}>
+        <button disabled={loading} type="submit" className="ml-btn ml-btn-primary">
+          <Send size={15} />
+          <span>{loading ? "Processing..." : "Request Admission"}</span>
         </button>
       </div>
     </form>

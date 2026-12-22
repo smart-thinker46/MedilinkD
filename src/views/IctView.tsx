@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const rowsOf = (value: any) => {
   const data = value?.data ?? value;
@@ -63,6 +64,14 @@ export default function IctView() {
   const [saving, setSaving] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("HEALTH");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<string>({
+    moduleId: 41,
+    validTabs: ["HEALTH", "ASSETS", "BACKUPS", "RESTORE", "SIEM", "SECURITY", "VULNS", "RISK", "INCIDENTS", "LICENSES", "CERTIFICATES", "PATCHES", "PENTEST", "MAINTENANCE", "DOWNTIME", "DR"],
+    onTab: (next) => setTab(next),
+    onOverview: () => setTab("HEALTH"),
+  });
 
   const [healthForm, setHealthForm] = useState({ serverName: "postgres-primary", cpuUsagePercent: "42", memoryUsagePercent: "58", diskUsagePercent: "74", bandwidthUsagePercent: "41", dbConnectionCount: "190", dbConnectionMax: "300" });
   const [backupForm, setBackupForm] = useState({ backupJobId: "", backupScope: "DATABASE", backupStatus: "SUCCESS", backupLocation: "s3://medilink-backups/database", backupSizeMb: "2048", restoreTested: false });
@@ -280,9 +289,11 @@ export default function IctView() {
         })}
       </section>
 
+      {!inWorkspace ? (
       <section className="ict-tabs">
         {["HEALTH", "ASSETS", "BACKUPS", "RESTORE", "SIEM", "SECURITY", "VULNS", "RISK", "INCIDENTS", "LICENSES", "CERTIFICATES", "PATCHES", "PENTEST", "MAINTENANCE", "DOWNTIME", "DR"].map((item) => <button type="button" className={tab === item ? "active" : ""} key={item} onClick={() => setTab(item)}>{pretty(item)}</button>)}
       </section>
+      ) : null}
 
       <section className="ict-grid">
         <div className="ict-panel">

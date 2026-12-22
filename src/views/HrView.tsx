@@ -26,6 +26,7 @@ import {
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const DEFAULT_JOB_CATEGORIES = ["CLINICAL", "NURSING", "PHARMACY", "LAB", "ADMIN", "SUPPORT"];
@@ -188,6 +189,14 @@ const emptyLifecycle = {
 export default function HRDashboard() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"directory" | "credentials" | "operations">("directory");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<"directory" | "credentials" | "operations">({
+    moduleId: 16,
+    validTabs: ["directory", "credentials", "operations"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("directory"),
+  });
   const [dashboard, setDashboard] = useState<any>(null);
   const [staff, setStaff] = useState<any[]>([]);
   const [attendance, setAttendance] = useState<any[]>([]);
@@ -781,17 +790,19 @@ export default function HRDashboard() {
         </div>
       </header>
 
-      <div className="flex flex-wrap gap-2 mb-4">
-        <button type="button" className={`hr-btn ${activeTab === "directory" ? "blue" : "ghost"}`} onClick={() => setActiveTab("directory")}>
-          Staff Directory &amp; Profiles
-        </button>
-        <button type="button" className={`hr-btn ${activeTab === "credentials" ? "blue" : "ghost"}`} onClick={() => setActiveTab("credentials")}>
-          Credentials &amp; Clinical Privileges ({pendingCredCount})
-        </button>
-        <button type="button" className={`hr-btn ${activeTab === "operations" ? "blue" : "ghost"}`} onClick={() => setActiveTab("operations")}>
-          Leave, Attendance &amp; HR Cases ({pendingLeave.length})
-        </button>
-      </div>
+      {!inWorkspace ? (
+        <div className="flex flex-wrap gap-2 mb-4">
+          <button type="button" className={`hr-btn ${activeTab === "directory" ? "blue" : "ghost"}`} onClick={() => setActiveTab("directory")}>
+            Staff Directory &amp; Profiles
+          </button>
+          <button type="button" className={`hr-btn ${activeTab === "credentials" ? "blue" : "ghost"}`} onClick={() => setActiveTab("credentials")}>
+            Credentials &amp; Clinical Privileges ({pendingCredCount})
+          </button>
+          <button type="button" className={`hr-btn ${activeTab === "operations" ? "blue" : "ghost"}`} onClick={() => setActiveTab("operations")}>
+            Leave, Attendance &amp; HR Cases ({pendingLeave.length})
+          </button>
+        </div>
+      ) : null}
 
       <section className="hr-stats">
         {stats.map((stat) => (

@@ -66,6 +66,7 @@ describe("Medilink Desktop — Clinical Documentation, Records & Nursing UI + AP
   let DocumentsView;
   let EHRView;
   let NursingView;
+  let ModuleWorkspaceFrame;
   let api;
 
   before(async () => {
@@ -96,6 +97,7 @@ describe("Medilink Desktop — Clinical Documentation, Records & Nursing UI + AP
     DocumentsView = (await buildModule("src/views/DocumentsView.tsx", "DocumentsView.cjs")).default;
     EHRView = (await buildModule("src/views/EhrView.tsx", "EhrView.cjs")).default;
     NursingView = (await buildModule("src/views/NursingView.tsx", "NursingView.cjs")).default;
+    ModuleWorkspaceFrame = (await buildModule("src/components/workspace/ModuleWorkspaceFrame.tsx", "ModuleWorkspaceFrame.cjs")).ModuleWorkspaceFrame;
     api = (await buildModule("src/lib/api.ts", "api.cjs")).api;
   });
 
@@ -130,20 +132,27 @@ describe("Medilink Desktop — Clinical Documentation, Records & Nursing UI + AP
     assert.ok(detailHtml.includes("Loading Unified Medical Record..."));
   });
 
-  it("renders NursingView with assignment scope, escalation, policy config, reports & all clinical tabs", () => {
-    const html = renderToStaticMarkup(React.createElement(NursingView));
+  it("renders NursingView inside ModuleWorkspaceFrame with deduplicated navigation, metric cards, and popup trigger actions", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ModuleWorkspaceFrame, { moduleId: 7 }, React.createElement(NursingView)),
+    );
     assert.ok(html.includes("Nursing Station"));
+    assert.ok(html.includes("Active Patients"));
     assert.ok(html.includes("Assign Nurse"));
     assert.ok(html.includes("Escalate Concern"));
-    assert.ok(html.includes("Orders Worklist"));
-    assert.ok(html.includes("Policy"));
-    assert.ok(html.includes("Reports"));
+    assert.ok(html.includes("Workspace Tools"));
     assert.ok(html.includes("My Assigned Patients"));
     assert.ok(html.includes("Unassigned Queue"));
+    assert.ok(html.includes("Record Assessment"));
+    assert.ok(html.includes("Patient &amp; MRN"));
+    assert.ok(html.includes("Assigned RN"));
+    assert.ok(html.includes("Priority &amp; Status"));
+    // Deduplicated tabs must NOT duplicate the internal sidebar inside ModuleWorkspaceFrame
+    assert.equal(html.includes('class="nursing-tabs"'), false, "Duplicated in-page .nursing-tabs must not render inside ModuleWorkspaceFrame");
     assert.ok(html.includes("Shift Handover"));
-    assert.ok(html.includes("Intake &amp; Output"));
-    assert.ok(html.includes("Wounds &amp; Braden"));
-    assert.ok(html.includes("Tasks, Escalation &amp; Discharge"));
+    assert.ok(html.includes("Fluid Balance"));
+    assert.ok(html.includes("Braden Scale"));
+    assert.ok(html.includes("Safety Rounding"));
   });
 
   it("verifies Desktop api client builds query params, posts documentation payloads & preserves 403/400 backend errors", async () => {

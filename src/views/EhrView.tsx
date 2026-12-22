@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { hmisConfirm, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 import {
   Activity,
@@ -142,6 +143,14 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
   const [currentLocation, setCurrentLocation] = useState<any>(null);
   const [vitals, setVitals] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>("timeline");
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync<TabKey>({
+    moduleId: 6,
+    validTabs: ["timeline", "notes", "documents", "forms", "consent", "orders", "vitals", "ai"],
+    onTab: (next) => setActiveTab(next),
+    onOverview: () => setActiveTab("timeline"),
+  });
   const [timelineTypeFilter, setTimelineTypeFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
@@ -967,6 +976,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
             ))}
           </div>
 
+          {!inWorkspace ? (
           <div className="emr-tabs">
             {[
               ["timeline", "Unified Timeline", Calendar],
@@ -983,6 +993,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
               </button>
             ))}
           </div>
+          ) : null}
 
           {/* 1. UNIFIED TIMELINE */}
           {activeTab === "timeline" ? (
@@ -1021,46 +1032,51 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
 
           {/* 2. CLINICAL NOTES, STRUCTURED DOCUMENTS & SIGNATURES */}
           {activeTab === "notes" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card ml-card" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               <div className="emr-card-head">
                 <div><h2>Encounter SOAP &amp; Clinical Notes</h2><span className="emr-card-subtitle">{currentVisitId ? "Encounter linked" : "New encounter will be created"}</span></div>
                 <span className="emr-lock-state">{activeVisitFinalized ? "FINAL · LOCKED" : "DRAFT"}</span>
               </div>
-              <div className="emr-form-grid module-form-grid">
-                <label className="module-form-field"><span>Template</span><select className="module-form-input" value={templateId} onChange={(event) => applyTemplate(event.target.value)}>{NOTE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select></label>
-                <label className="module-form-field"><span>Diagnosis / problem</span><input className="module-form-input" value={note.diagnosisLabel} onChange={(event) => setNote({ ...note, diagnosisLabel: event.target.value })} placeholder="e.g. Type 2 diabetes mellitus" /></label>
-                <label className="module-form-field"><span>ICD-10 code</span><input className="module-form-input" value={note.icd10 || acceptedAiCode} onChange={(event) => setNote({ ...note, icd10: event.target.value })} placeholder="e.g. E11.9" /></label>
-                <label className="emr-check"><input type="checkbox" checked={note.addToProblemList} onChange={(event) => setNote({ ...note, addToProblemList: event.target.checked })} /> Add to problem list</label>
-                {[
-                  ["chiefComplaint", "Chief complaint"],
-                  ["history", "History"],
-                  ["examination", "Examination"],
-                  ["assessment", "Assessment"],
-                  ["plan", "Plan"],
-                ].map(([key, label]) => (
-                  <label key={key} className="wide module-form-field"><span>{label}</span><textarea className="module-form-input" value={(note as any)[key]} onChange={(event) => setNote({ ...note, [key]: event.target.value })} /></label>
-                ))}
-              </div>
-              <div className="emr-form-footer module-form-footer">
-                {activeVisitFinalized && !amendingNote ? <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={beginAmendment}>Create Formal Amendment</button> : null}
-                <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={saveClinicalNote} disabled={savingNote || (!amendingNote && activeVisitFinalized)}>
-                  <Save size={16} /> {savingNote ? "Saving..." : amendingNote ? "Save Amendment" : "Save Note"}
-                </button>
-                <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={finalizeEncounter} disabled={finalizingVisit || !currentVisitId || amendingNote || activeVisitFinalized}>
-                  {finalizingVisit ? "Finalizing..." : "Finalize & Lock"}
-                </button>
-                <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px", background: "#059669" }} onClick={signEncounter} disabled={!currentVisitId}>
-                  <PenTool size={16} /> Clinician Sign-Off
-                </button>
+              <div className="ml-form-section">
+                <div className="ml-form-grid-2">
+                  <label className="ml-form-field"><span>Template</span><select className="ml-form-input" value={templateId} onChange={(event) => applyTemplate(event.target.value)}>{NOTE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select></label>
+                  <label className="ml-form-field"><span>Diagnosis / problem</span><input className="ml-form-input" value={note.diagnosisLabel} onChange={(event) => setNote({ ...note, diagnosisLabel: event.target.value })} placeholder="e.g. Type 2 diabetes mellitus" /></label>
+                  <label className="ml-form-field"><span>ICD-10 code</span><input className="ml-form-input" value={note.icd10 || acceptedAiCode} onChange={(event) => setNote({ ...note, icd10: event.target.value })} placeholder="e.g. E11.9" /></label>
+                  <label className="ml-form-check-row" style={{ alignSelf: "end", paddingBottom: "8px" }}><input type="checkbox" checked={note.addToProblemList} onChange={(event) => setNote({ ...note, addToProblemList: event.target.checked })} /> <span>Add to problem list</span></label>
+                  {[
+                    ["chiefComplaint", "Chief complaint"],
+                    ["history", "History"],
+                    ["examination", "Examination"],
+                    ["assessment", "Assessment"],
+                    ["plan", "Plan"],
+                  ].map(([key, label]) => (
+                    <label key={key} className="ml-form-field" style={{ gridColumn: "1 / -1" }}><span>{label}</span><textarea className="ml-form-input" value={(note as any)[key]} onChange={(event) => setNote({ ...note, [key]: event.target.value })} /></label>
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: "8px", marginTop: "14px", paddingTop: "12px", borderTop: "1px solid var(--ml-divider)" }}>
+                  {activeVisitFinalized && !amendingNote ? <button type="button" className="ml-btn ml-btn-secondary" onClick={beginAmendment}>Create Formal Amendment</button> : null}
+                  <button type="button" className="ml-btn ml-btn-primary" onClick={saveClinicalNote} disabled={savingNote || (!amendingNote && activeVisitFinalized)}>
+                    <Save size={15} /> {savingNote ? "Saving..." : amendingNote ? "Save Amendment" : "Save Note"}
+                  </button>
+                  <button type="button" className="ml-btn ml-btn-secondary" onClick={finalizeEncounter} disabled={finalizingVisit || !currentVisitId || amendingNote || activeVisitFinalized}>
+                    {finalizingVisit ? "Finalizing..." : "Finalize & Lock"}
+                  </button>
+                  <button type="button" className="ml-btn ml-btn-success" onClick={signEncounter} disabled={!currentVisitId}>
+                    <PenTool size={15} /> Clinician Sign-Off
+                  </button>
+                </div>
               </div>
 
               {/* Structured Clinical Document (Progress / Discharge Summary / Referral / Operative) */}
-              <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid #cbd5e1" }}>
-                <h3>Structured Clinical Document (Discharge Summary / Referral / Progress / Procedure)</h3>
-                <div className="emr-form-grid module-form-grid">
-                  <label className="module-form-field">
+              <div className="ml-form-section">
+                <div className="ml-form-section-head">
+                  <h4>Structured Clinical Document</h4>
+                  <p>Discharge Summary, Referral Letter, Progress, Admission, or Operative Note.</p>
+                </div>
+                <div className="ml-form-grid-2">
+                  <label className="ml-form-field">
                     <span>Document Type</span>
-                    <select className="module-form-input" value={clinicalDocForm.documentType} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, documentType: e.target.value })}>
+                    <select className="ml-form-input" value={clinicalDocForm.documentType} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, documentType: e.target.value })}>
                       <option value="PROGRESS_NOTE">Progress Note</option>
                       <option value="DISCHARGE_SUMMARY">Discharge Summary</option>
                       <option value="REFERRAL_LETTER">Referral Letter</option>
@@ -1069,23 +1085,23 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
                       <option value="OPERATIVE_NOTE">Operative Note</option>
                     </select>
                   </label>
-                  <label className="module-form-field"><span>Title</span><input className="module-form-input" value={clinicalDocForm.title} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, title: e.target.value })} placeholder="e.g. Ward Discharge Summary" /></label>
-                  <label className="wide module-form-field"><span>Content</span><textarea className="module-form-input" value={clinicalDocForm.content} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, content: e.target.value })} /></label>
+                  <label className="ml-form-field"><span>Title</span><input className="ml-form-input" value={clinicalDocForm.title} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, title: e.target.value })} placeholder="e.g. Ward Discharge Summary" /></label>
+                  <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}><span>Content</span><textarea className="ml-form-input" value={clinicalDocForm.content} onChange={(e) => setClinicalDocForm({ ...clinicalDocForm, content: e.target.value })} /></label>
                 </div>
-                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-                  <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => void saveStructuredDoc("DRAFT")}>Save Draft</button>
-                  <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={() => void saveStructuredDoc("FINALIZED")}>Finalize Document</button>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "12px" }}>
+                  <button type="button" className="ml-btn ml-btn-secondary" onClick={() => void saveStructuredDoc("DRAFT")}>Save Draft</button>
+                  <button type="button" className="ml-btn ml-btn-primary" onClick={() => void saveStructuredDoc("FINALIZED")}>Finalize Document</button>
                 </div>
                 {(timelineBundle?.clinicalDocuments || []).map((doc: any) => (
-                  <div key={doc.docId} style={{ marginTop: "10px", padding: "10px", border: "1px solid #cbd5e1", background: "#f8fafc", fontSize: "12px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div key={doc.docId} style={{ marginTop: "10px", padding: "10px 12px", border: "1px solid var(--ml-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)", fontSize: "0.78rem" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
                       <strong>{doc.title} ({doc.documentType}) · [{doc.status}] · v{doc.currentVersion || 1}</strong>
                       <div style={{ display: "flex", gap: "6px" }}>
-                        <button type="button" onClick={() => void api.post(`/medical-records/clinical-documents/${doc.docId}/sign`, {}).then(() => { setNotice("Clinical doc signed."); void fetchPatientData(); })} style={{ padding: "3px 8px", background: "#059669", color: "#fff", border: "none", cursor: "pointer" }}>Sign</button>
-                        <button type="button" onClick={() => void amendStructuredDoc(doc)} style={{ padding: "3px 8px", background: "#d97706", color: "#fff", border: "none", cursor: "pointer" }}>Amend</button>
+                        <button type="button" className="ml-btn ml-btn-sm ml-btn-success" onClick={() => void api.post(`/medical-records/clinical-documents/${doc.docId}/sign`, {}).then(() => { setNotice("Clinical doc signed."); void fetchPatientData(); })}>Sign</button>
+                        <button type="button" className="ml-btn ml-btn-sm ml-btn-secondary" onClick={() => void amendStructuredDoc(doc)}>Amend</button>
                       </div>
                     </div>
-                    <p style={{ margin: "4px 0 0" }}>{doc.content}</p>
+                    <p style={{ margin: "4px 0 0", color: "var(--ml-text-secondary)" }}>{doc.content}</p>
                   </div>
                 ))}
               </div>
@@ -1094,27 +1110,31 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
 
           {/* 3. UPLOADED DOCUMENTS & PREVIEW */}
           {activeTab === "documents" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card ml-card" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <div className="emr-card-head"><h2>Patient Uploaded Documents &amp; External Records</h2><span>{(timelineBundle?.documents || []).length} authorised record(s)</span></div>
-              <form onSubmit={uploadPatientDocument} style={{ marginBottom: "16px", padding: "12px", border: "1px solid #cbd5e1", background: "#f8fafc" }}>
-                <div className="emr-form-grid module-form-grid">
-                  <label className="module-form-field"><span>Category</span><select className="module-form-input" value={docUpload.documentType} onChange={(e) => setDocUpload({ ...docUpload, documentType: e.target.value })}><option>External Investigation Report</option><option>Referral Letter</option><option>Consent Form</option><option>Scanned Paper Record</option><option>Discharge Summary</option><option>Insurance Pre-auth</option></select></label>
-                  <label className="module-form-field"><span>Title</span><input className="module-form-input" value={docUpload.title} onChange={(e) => setDocUpload({ ...docUpload, title: e.target.value })} required /></label>
-                  <label className="module-form-field"><span>Access Clearance</span><select className="module-form-input" value={docUpload.accessLevel} onChange={(e) => setDocUpload({ ...docUpload, accessLevel: e.target.value })}><option value="CLINICAL">CLINICAL</option><option value="RESTRICTED">RESTRICTED</option><option value="CONFIDENTIAL">CONFIDENTIAL</option></select></label>
-                  <label className="module-form-field"><span>Select File</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.txt,.csv,.docx,.xlsx" onChange={handleUploadFileChange} /></label>
-                  <label className="wide module-form-field"><span>Notes / Extracted Text</span><textarea className="module-form-input" value={docUpload.ocrText} onChange={(e) => setDocUpload({ ...docUpload, ocrText: e.target.value })} /></label>
+              <form onSubmit={uploadPatientDocument} className="ml-form-section">
+                <div className="ml-form-section-head">
+                  <h4>Upload External or Scanned Record</h4>
+                  <p>Attach a document to the longitudinal patient record with access clearance.</p>
                 </div>
-                <button type="submit" className="emr-primary-btn" style={{ marginTop: "8px", borderRadius: "0px" }}><UploadCloud size={15} /> Upload to Patient Record</button>
+                <div className="ml-form-grid-2">
+                  <label className="ml-form-field"><span>Category</span><select className="ml-form-input" value={docUpload.documentType} onChange={(e) => setDocUpload({ ...docUpload, documentType: e.target.value })}><option>External Investigation Report</option><option>Referral Letter</option><option>Consent Form</option><option>Scanned Paper Record</option><option>Discharge Summary</option><option>Insurance Pre-auth</option></select></label>
+                  <label className="ml-form-field"><span>Title <em className="ml-form-required">*</em></span><input className="ml-form-input" value={docUpload.title} onChange={(e) => setDocUpload({ ...docUpload, title: e.target.value })} required /></label>
+                  <label className="ml-form-field"><span>Access Clearance</span><select className="ml-form-input" value={docUpload.accessLevel} onChange={(e) => setDocUpload({ ...docUpload, accessLevel: e.target.value })}><option value="CLINICAL">CLINICAL</option><option value="RESTRICTED">RESTRICTED</option><option value="CONFIDENTIAL">CONFIDENTIAL</option></select></label>
+                  <label className="ml-form-field"><span>Select File</span><input type="file" className="ml-form-input" accept=".pdf,.jpg,.jpeg,.png,.tif,.txt,.csv,.docx,.xlsx" onChange={handleUploadFileChange} /></label>
+                  <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}><span>Notes / Extracted Text</span><textarea className="ml-form-input" value={docUpload.ocrText} onChange={(e) => setDocUpload({ ...docUpload, ocrText: e.target.value })} /></label>
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+                  <button type="submit" className="ml-btn ml-btn-primary"><UploadCloud size={15} /> Upload to Patient Record</button>
+                </div>
               </form>
               {(timelineBundle?.documents || []).map((doc: any) => (
-                <div key={doc.id} style={{ padding: "10px", border: "1px solid #cbd5e1", marginBottom: "8px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
+                <div key={doc.id} style={{ padding: "10px 12px", border: "1px solid var(--ml-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.78rem" }}>
                   <div>
                     <strong>{doc.title}</strong> ({doc.documentType}) · v{doc.version} · [{doc.accessLevel}]
-                    <div style={{ color: "#64748b" }}>{doc.fileName} · Uploaded {formatDate(doc.uploadedAt)}</div>
+                    <div style={{ color: "var(--ml-text-muted)" }}>{doc.fileName} · Uploaded {formatDate(doc.uploadedAt)}</div>
                   </div>
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    <button type="button" onClick={() => void previewPatientDoc(doc)} style={{ padding: "4px 10px", background: "#2563eb", color: "#fff", border: "none", cursor: "pointer" }}><Eye size={13} /> Preview</button>
-                  </div>
+                  <button type="button" className="ml-btn ml-btn-sm ml-btn-secondary" onClick={() => void previewPatientDoc(doc)}><Eye size={13} /> Preview</button>
                 </div>
               ))}
             </section>
@@ -1122,78 +1142,85 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
 
           {/* 4. DYNAMIC CLINICAL FORMS & BUILDER */}
           {activeTab === "forms" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card ml-card" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <div className="emr-card-head">
                 <h2>Dynamic Clinical Forms</h2>
-                <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => setShowFormBuilder((v) => !v)}>
-                  <FilePlus2 size={15} /> {showFormBuilder ? "Close Form Builder" : "New Form Definition"}
+                <button type="button" className="ml-btn ml-btn-sm ml-btn-secondary" onClick={() => setShowFormBuilder((v) => !v)}>
+                  <FilePlus2 size={14} /> {showFormBuilder ? "Close Form Builder" : "New Form Definition"}
                 </button>
               </div>
               {showFormBuilder ? (
-                <form onSubmit={saveFormTemplateDefinition} style={{ padding: "12px", border: "1px solid #cbd5e1", marginBottom: "14px", background: "#f8fafc" }}>
-                  <div className="emr-form-grid module-form-grid">
-                    <label className="module-form-field"><span>Form Title</span><input className="module-form-input" value={builderForm.title} onChange={(e) => setBuilderForm({ ...builderForm, title: e.target.value })} required /></label>
-                    <label className="module-form-field"><span>Department / Specialty</span><input className="module-form-input" value={builderForm.specialty} onChange={(e) => setBuilderForm({ ...builderForm, specialty: e.target.value })} required /></label>
-                    <label className="wide module-form-field"><span>Declarative Fields Schema (JSON)</span><textarea rows={6} className="module-form-input" value={builderForm.fieldsJson} onChange={(e) => setBuilderForm({ ...builderForm, fieldsJson: e.target.value })} /></label>
+                <form onSubmit={saveFormTemplateDefinition} className="ml-form-section">
+                  <div className="ml-form-section-head">
+                    <h4>Publish Declarative Form Template</h4>
                   </div>
-                  <button type="submit" className="emr-primary-btn" style={{ marginTop: "8px", borderRadius: "0px" }}>Publish Declarative Form</button>
+                  <div className="ml-form-grid-2">
+                    <label className="ml-form-field"><span>Form Title <em className="ml-form-required">*</em></span><input className="ml-form-input" value={builderForm.title} onChange={(e) => setBuilderForm({ ...builderForm, title: e.target.value })} required /></label>
+                    <label className="ml-form-field"><span>Department / Specialty <em className="ml-form-required">*</em></span><input className="ml-form-input" value={builderForm.specialty} onChange={(e) => setBuilderForm({ ...builderForm, specialty: e.target.value })} required /></label>
+                    <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}><span>Declarative Fields Schema (JSON)</span><textarea rows={6} className="ml-form-input" value={builderForm.fieldsJson} onChange={(e) => setBuilderForm({ ...builderForm, fieldsJson: e.target.value })} /></label>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+                    <button type="submit" className="ml-btn ml-btn-primary">Publish Declarative Form</button>
+                  </div>
                 </form>
               ) : null}
 
-              <div className="emr-form-grid module-form-grid">
-                <label className="wide module-form-field">
-                  <span>Select Active Clinical Form</span>
-                  <select className="module-form-input" value={selectedFormTplId} onChange={(e) => { setSelectedFormTplId(e.target.value); setFormValues({}); }}>
-                    <option value="">Choose form template...</option>
-                    {formTemplates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>{tpl.title} ({tpl.specialty} · v{tpl.version || 1})</option>
-                    ))}
-                  </select>
-                </label>
-                {selectedFormTemplate && Array.isArray(selectedFormTemplate.fields)
-                  ? selectedFormTemplate.fields.map((field: any) => {
-                      if (field.visibleWhen?.field && String(formValues[field.visibleWhen.field] ?? "") !== String(field.visibleWhen.equals ?? "")) {
-                        return null;
-                      }
-                      const val = formValues[field.key] ?? "";
-                      return (
-                        <label key={field.key} className="module-form-field">
-                          <span>{field.label} {field.required ? "*" : ""}</span>
-                          {field.type === "select" || field.type === "dropdown" ? (
-                            <select className="module-form-input" value={val} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })}>
-                              <option value="">Select...</option>
-                              {(field.options || []).map((opt: any) => <option key={String(opt)} value={String(opt)}>{String(opt)}</option>)}
-                            </select>
-                          ) : field.type === "longtext" || field.type === "textarea" ? (
-                            <textarea className="module-form-input" value={val} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })} />
-                          ) : field.type === "checkbox" ? (
-                            <input type="checkbox" checked={Boolean(val)} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.checked })} />
-                          ) : (
-                            <input
-                              type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
-                              className="module-form-input"
-                              value={val}
-                              placeholder={field.placeholder || ""}
-                              onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })}
-                            />
-                          )}
-                        </label>
-                      );
-                    })
-                  : null}
-              </div>
-              {selectedFormTemplate ? (
-                <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
-                  <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => void submitDynamicForm("DRAFT")}>Save Draft</button>
-                  <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={() => void submitDynamicForm("SUBMITTED")}>Submit Form</button>
-                  <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px", background: "#059669" }} onClick={() => void submitDynamicForm("FINALIZED")}>Finalize Form</button>
+              <div className="ml-form-section">
+                <div className="ml-form-grid-2">
+                  <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}>
+                    <span>Select Active Clinical Form</span>
+                    <select className="ml-form-input" value={selectedFormTplId} onChange={(e) => { setSelectedFormTplId(e.target.value); setFormValues({}); }}>
+                      <option value="">Choose form template...</option>
+                      {formTemplates.map((tpl) => (
+                        <option key={tpl.id} value={tpl.id}>{tpl.title} ({tpl.specialty} · v{tpl.version || 1})</option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedFormTemplate && Array.isArray(selectedFormTemplate.fields)
+                    ? selectedFormTemplate.fields.map((field: any) => {
+                        if (field.visibleWhen?.field && String(formValues[field.visibleWhen.field] ?? "") !== String(field.visibleWhen.equals ?? "")) {
+                          return null;
+                        }
+                        const val = formValues[field.key] ?? "";
+                        return (
+                          <label key={field.key} className="ml-form-field">
+                            <span>{field.label} {field.required ? <em className="ml-form-required">*</em> : null}</span>
+                            {field.type === "select" || field.type === "dropdown" ? (
+                              <select className="ml-form-input" value={val} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })}>
+                                <option value="">Select...</option>
+                                {(field.options || []).map((opt: any) => <option key={String(opt)} value={String(opt)}>{String(opt)}</option>)}
+                              </select>
+                            ) : field.type === "longtext" || field.type === "textarea" ? (
+                              <textarea className="ml-form-input" value={val} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })} />
+                            ) : field.type === "checkbox" ? (
+                              <span className="ml-form-check-row"><input type="checkbox" checked={Boolean(val)} onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.checked })} /><span>{field.placeholder || "Yes"}</span></span>
+                            ) : (
+                              <input
+                                type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+                                className="ml-form-input"
+                                value={val}
+                                placeholder={field.placeholder || ""}
+                                onChange={(e) => setFormValues({ ...formValues, [field.key]: e.target.value })}
+                              />
+                            )}
+                          </label>
+                        );
+                      })
+                    : null}
                 </div>
-              ) : null}
+                {selectedFormTemplate ? (
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "12px", paddingTop: "12px", borderTop: "1px solid var(--ml-divider)" }}>
+                    <button type="button" className="ml-btn ml-btn-secondary" onClick={() => void submitDynamicForm("DRAFT")}>Save Draft</button>
+                    <button type="button" className="ml-btn ml-btn-primary" onClick={() => void submitDynamicForm("SUBMITTED")}>Submit Form</button>
+                    <button type="button" className="ml-btn ml-btn-success" onClick={() => void submitDynamicForm("FINALIZED")}>Finalize Form</button>
+                  </div>
+                ) : null}
+              </div>
 
-              <div style={{ marginTop: "16px" }}>
+              <div>
                 <h4>Completed Patient Form Submissions ({(timelineBundle?.formEntries || []).length})</h4>
                 {(timelineBundle?.formEntries || []).map((entry: any) => (
-                  <div key={entry.id} style={{ padding: "8px 10px", border: "1px solid #cbd5e1", marginBottom: "6px", fontSize: "12px" }}>
+                  <div key={entry.id} style={{ padding: "8px 12px", border: "1px solid var(--ml-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)", marginBottom: "6px", fontSize: "0.78rem" }}>
                     <strong>{entry.template?.title} (v{entry.templateVersion || 1})</strong> · [{entry.status || "SUBMITTED"}] · {formatDate(entry.createdAt)}
                   </div>
                 ))}
@@ -1203,29 +1230,34 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
 
           {/* 5. CONSENT & CLINICAL SIGNATURES */}
           {activeTab === "consent" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card ml-card" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <div className="emr-card-head"><h2>Consent Workflows &amp; Clinician Signatures</h2></div>
-              <form onSubmit={submitConsentWorkflow} style={{ marginBottom: "16px", padding: "12px", border: "1px solid #cbd5e1", background: "#f8fafc" }}>
-                <div className="emr-form-grid module-form-grid">
-                  <label className="module-form-field"><span>Consent Type</span><select className="module-form-input" value={consentForm.consentType} onChange={(e) => setConsentForm({ ...consentForm, consentType: e.target.value })}><option value="PROCEDURE_SPECIFIC_CONSENT">Procedure Consent</option><option value="SURGICAL_CONSENT">Surgical Consent</option><option value="ANAESTHESIA_CONSENT">Anaesthesia Consent</option><option value="BLOOD_TRANSFUSION_CONSENT">Blood Transfusion Consent</option><option value="HIV_TESTING_CONSENT">HIV Testing Consent</option></select></label>
-                  <label className="module-form-field"><span>Consented / Declined By</span><input className="module-form-input" value={consentForm.consentGivenBy} onChange={(e) => setConsentForm({ ...consentForm, consentGivenBy: e.target.value })} placeholder={fullName(patient)} /></label>
-                  <label className="module-form-field"><span>Relationship</span><select className="module-form-input" value={consentForm.relationshipToPatient} onChange={(e) => setConsentForm({ ...consentForm, relationshipToPatient: e.target.value })}><option value="SELF">SELF</option><option value="PARENT">PARENT</option><option value="LEGAL_GUARDIAN">LEGAL_GUARDIAN</option><option value="HEALTHCARE_PROXY">HEALTHCARE_PROXY</option></select></label>
-                  <label className="module-form-field"><span>Witness Name</span><input className="module-form-input" value={consentForm.witnessName} onChange={(e) => setConsentForm({ ...consentForm, witnessName: e.target.value })} placeholder="Clinical witness full name" /></label>
-                  <label className="module-form-field"><span>Patient / Guardian Signature Reference</span><input className="module-form-input" value={consentForm.patientSignature} onChange={(e) => setConsentForm({ ...consentForm, patientSignature: e.target.value })} placeholder="Signed attestation / ref" /></label>
-                  <label className="module-form-field"><span>Witness Signature Reference</span><input className="module-form-input" value={consentForm.witnessSignature} onChange={(e) => setConsentForm({ ...consentForm, witnessSignature: e.target.value })} placeholder="Witness attestation / ref" /></label>
-                  <label className="module-form-field"><span>Decision</span><select className="module-form-input" value={consentForm.decision} onChange={(e) => setConsentForm({ ...consentForm, decision: e.target.value })}><option value="CONSENTED">ACCEPTED / CONSENTED</option><option value="DECLINED">DECLINED</option></select></label>
+              <form onSubmit={submitConsentWorkflow} className="ml-form-section">
+                <div className="ml-form-section-head">
+                  <h4>Record Informed Consent</h4>
                 </div>
-                <button type="submit" className="emr-primary-btn" style={{ marginTop: "8px", borderRadius: "0px" }}>Record Informed Consent</button>
+                <div className="ml-form-grid-2">
+                  <label className="ml-form-field"><span>Consent Type</span><select className="ml-form-input" value={consentForm.consentType} onChange={(e) => setConsentForm({ ...consentForm, consentType: e.target.value })}><option value="PROCEDURE_SPECIFIC_CONSENT">Procedure Consent</option><option value="SURGICAL_CONSENT">Surgical Consent</option><option value="ANAESTHESIA_CONSENT">Anaesthesia Consent</option><option value="BLOOD_TRANSFUSION_CONSENT">Blood Transfusion Consent</option><option value="HIV_TESTING_CONSENT">HIV Testing Consent</option></select></label>
+                  <label className="ml-form-field"><span>Consented / Declined By</span><input className="ml-form-input" value={consentForm.consentGivenBy} onChange={(e) => setConsentForm({ ...consentForm, consentGivenBy: e.target.value })} placeholder={fullName(patient)} /></label>
+                  <label className="ml-form-field"><span>Relationship</span><select className="ml-form-input" value={consentForm.relationshipToPatient} onChange={(e) => setConsentForm({ ...consentForm, relationshipToPatient: e.target.value })}><option value="SELF">SELF</option><option value="PARENT">PARENT</option><option value="LEGAL_GUARDIAN">LEGAL_GUARDIAN</option><option value="HEALTHCARE_PROXY">HEALTHCARE_PROXY</option></select></label>
+                  <label className="ml-form-field"><span>Witness Name</span><input className="ml-form-input" value={consentForm.witnessName} onChange={(e) => setConsentForm({ ...consentForm, witnessName: e.target.value })} placeholder="Clinical witness full name" /></label>
+                  <label className="ml-form-field"><span>Patient / Guardian Signature Reference</span><input className="ml-form-input" value={consentForm.patientSignature} onChange={(e) => setConsentForm({ ...consentForm, patientSignature: e.target.value })} placeholder="Signed attestation / ref" /></label>
+                  <label className="ml-form-field"><span>Witness Signature Reference</span><input className="ml-form-input" value={consentForm.witnessSignature} onChange={(e) => setConsentForm({ ...consentForm, witnessSignature: e.target.value })} placeholder="Witness attestation / ref" /></label>
+                  <label className="ml-form-field"><span>Decision</span><select className="ml-form-input" value={consentForm.decision} onChange={(e) => setConsentForm({ ...consentForm, decision: e.target.value })}><option value="CONSENTED">ACCEPTED / CONSENTED</option><option value="DECLINED">DECLINED</option></select></label>
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+                  <button type="submit" className="ml-btn ml-btn-primary">Record Informed Consent</button>
+                </div>
               </form>
               <h4>Recorded Patient Consents ({(timelineBundle?.consents || []).length})</h4>
               {(timelineBundle?.consents || []).map((c: any) => (
-                <div key={c.id || c.consentId} style={{ padding: "8px", border: "1px solid #cbd5e1", marginBottom: "6px", fontSize: "12px" }}>
+                <div key={c.id || c.consentId} style={{ padding: "8px 12px", border: "1px solid var(--ml-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)", marginBottom: "6px", fontSize: "0.78rem" }}>
                   <strong>{c.consentType}</strong> [{c.decision || c.status}] · By {c.consentGivenBy} ({c.relationshipToPatient}) · {formatDate(c.completedAt || c.createdAt)}
                 </div>
               ))}
-              <h4 style={{ marginTop: "14px" }}>Verified Clinician Signatures ({(timelineBundle?.signatures || []).length})</h4>
+              <h4>Verified Clinician Signatures ({(timelineBundle?.signatures || []).length})</h4>
               {(timelineBundle?.signatures || []).map((s: any) => (
-                <div key={s.signatureId} style={{ padding: "8px", border: "1px solid #86efac", background: "#f0fdf4", marginBottom: "6px", fontSize: "12px" }}>
+                <div key={s.signatureId} style={{ padding: "8px 12px", border: "1px solid var(--ml-success-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-success-soft)", marginBottom: "6px", fontSize: "0.78rem" }}>
                   <strong>{s.signatoryName} ({s.signatoryRole})</strong> · v{s.documentVersion} · Method {s.signatureMethod} · {formatDate(s.signedAt)}
                 </div>
               ))}

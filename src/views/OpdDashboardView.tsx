@@ -1,12 +1,24 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { OrderInbox } from "../components/layout/OrderInbox";
-import { Layers } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
 type OpdModal = "triage" | "consultation" | "referral" | "queue" | "waiting" | "orders" | null;
 const CHECKED_IN_STATES_KEY = "hmis_patient_module_states";
+
+const opdFormStages: Array<{
+  key: Exclude<OpdModal, null>;
+  label: string;
+  description: string;
+}> = [
+  { key: "queue", label: "Queue Patient", description: "Route to a service point" },
+  { key: "waiting", label: "Waiting List", description: "Check in and review patients" },
+  { key: "triage", label: "Triage Assessment", description: "Capture vitals and urgency" },
+  { key: "consultation", label: "Consultation Note", description: "Document clinical review" },
+  { key: "orders", label: "Clinical Orders", description: "Request diagnostics or care" },
+  { key: "referral", label: "Issue Referral", description: "Route the patient onward" },
+];
 
 const ICD_HINTS = [
   { code: "J18.1", label: "Lobar pneumonia, unspecified", terms: ["pneumon", "consolidation", "productive cough", "fever"] },
@@ -217,8 +229,13 @@ export function OpdDashboardView() {
         setQueueDestination("LABORATORY");
         setModal("queue");
       }
+      if (action === "orders-worklist") setShowOrdersWorklist(true);
+      if (action === "call-next") void handleCallNext();
       if (action === "open-waiting-list") setModal("waiting");
       if (action === "orders") setModal("orders");
+      if (action === "triage" || action === "consultation" || action === "referral") {
+        openWorkflow(action);
+      }
     };
     window.addEventListener("hmis:opd-sidebar-action", handleSidebarAction);
     return () => window.removeEventListener("hmis:opd-sidebar-action", handleSidebarAction);
@@ -411,6 +428,15 @@ export function OpdDashboardView() {
       }));
     }
     setModal(workflow);
+  };
+
+  const handleFormStageChange = (stage: Exclude<OpdModal, null>) => {
+    if (stage === "triage" || stage === "consultation" || stage === "referral") {
+      openWorkflow(stage);
+      return;
+    }
+
+    setModal(stage);
   };
 
   const handleCallNext = async () => {
@@ -797,46 +823,6 @@ export function OpdDashboardView() {
             Triage, consultation, orders, prescriptions, follow-up, and referrals from one workbench.
           </div>
         </div>
-        <div className="opd-action-bar">
-          <button
-            onClick={() => setShowOrdersWorklist(true)}
-            className="opd-workflow-btn"
-            style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
-            type="button"
-          >
-            <Layers size={14} /> Orders Worklist
-          </button>
-          <button
-            onClick={handleCallNext}
-            className="opd-workflow-btn opd-workflow-btn-call"
-            type="button"
-            aria-label="Call next patient"
-            title="Call next patient"
-          >
-            <ModuleIcon name="campaign" /> Call Next
-          </button>
-          <button
-            onClick={() => openWorkflow("triage")}
-            className="opd-workflow-btn opd-workflow-btn-triage"
-            type="button"
-          >
-            <ModuleIcon name="fact_check" /> Triage Assessment
-          </button>
-          <button
-            onClick={() => openWorkflow("consultation")}
-            className="opd-workflow-btn opd-workflow-btn-consult"
-            type="button"
-          >
-            <ModuleIcon name="stethoscope" /> OPD Consultation
-          </button>
-          <button
-            onClick={() => openWorkflow("referral")}
-            className="opd-workflow-btn opd-workflow-btn-referral"
-            type="button"
-          >
-            <ModuleIcon name="sync_alt" /> OPD Referral
-          </button>
-        </div>
       </div>
 
       {/* Stats Cards Row */}
@@ -966,37 +952,68 @@ export function OpdDashboardView() {
 
       {/* Modals */}
       {modal && (
-        <div className="module-form-overlay">
+        <div className="module-form-overlay" role="dialog" aria-modal="true" onClick={() => setModal(null)}>
           <div
             className={`module-form-panel module-form-panel-opd opd-mode-${modal}`}
+            onClick={(e) => e.stopPropagation()}
             style={{
               "--module-form-accent": modal === "triage" ? "#059669" : modal === "referral" ? "#7c3aed" : "#2563eb",
               "--module-form-accent-dark": modal === "triage" ? "#064e3b" : modal === "referral" ? "#2e1065" : "#102554",
             } as any}
           >
-            <div className="module-form-header">
-              <div>
-                <p className="module-form-kicker">
-                  {modal === "waiting"
-                    ? "OPD queue"
-                    : modal === "queue" || modal === "orders"
-                    ? "OPD workflow"
-                    : "Active patient"}
-                </p>
-                <h3 className="module-form-title">
-                  {modal === "waiting"
-                    ? "Open Waiting List"
-                    : modal === "queue"
-                    ? "Queue Patient"
-                    : modal === "orders"
-                    ? `Orders · ${patientDisplay(activeToken)}`
-                    : `${patientDisplay(activeToken)} · ${activeToken?.tokenNumber || "No token"}`}
-                </h3>
+            <aside className="opd-form-rail" aria-label="OPD form stages">
+              <div className="opd-form-rail-heading">
+                <span className="opd-form-rail-kicker">OPD WORKFLOW</span>
+                <strong>Patient care stages</strong>
+                <small>Move between the queue, clinical forms and referral steps.</small>
               </div>
-              <button className="module-modal-close" onClick={() => setModal(null)} type="button">
-                ×
-              </button>
-            </div>
+              <nav className="opd-form-steps" aria-label="Form stages">
+                {opdFormStages.map((stage, index) => (
+                  <button
+                    key={stage.key}
+                    className={`opd-form-step ${modal === stage.key ? "is-active" : ""}`}
+                    type="button"
+                    onClick={() => handleFormStageChange(stage.key)}
+                    aria-current={modal === stage.key ? "step" : undefined}
+                  >
+                    <span className="opd-form-step-number">{index + 1}</span>
+                    <span className="opd-form-step-copy">
+                      <strong>{stage.label}</strong>
+                      <small>{stage.description}</small>
+                    </span>
+                  </button>
+                ))}
+              </nav>
+              <div className="opd-form-rail-footer">
+                <span>Current patient</span>
+                <strong>{activeToken ? patientDisplay(activeToken) : "No patient selected"}</strong>
+              </div>
+            </aside>
+
+            <div className="opd-form-main">
+              <div className="module-form-header">
+                <div>
+                  <p className="module-form-kicker">
+                    {modal === "waiting"
+                      ? "OPD queue"
+                      : modal === "queue" || modal === "orders"
+                      ? "OPD workflow"
+                      : "Active patient"}
+                  </p>
+                  <h3 className="module-form-title">
+                    {modal === "waiting"
+                      ? "Open Waiting List"
+                      : modal === "queue"
+                      ? "Queue Patient"
+                      : modal === "orders"
+                      ? `Orders · ${patientDisplay(activeToken)}`
+                      : `${patientDisplay(activeToken)} · ${activeToken?.tokenNumber || "No token"}`}
+                  </h3>
+                </div>
+                <button className="module-modal-close" onClick={() => setModal(null)} type="button">
+                  ×
+                </button>
+              </div>
 
             {/* Queue Modal */}
             {modal === "queue" && (
@@ -1484,6 +1501,7 @@ export function OpdDashboardView() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}
@@ -1530,4 +1548,3 @@ export function OpdDashboardView() {
     </div>
   );
 }
-

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { parseApiFailure } from "../components/workspace/WorkspaceUi";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
 type AmbulanceModal = "dispatch" | "scene" | "preArrival" | "gps" | "maintenance" | "fleet" | "refusal" | "noPatient" | "deceased" | null;
@@ -267,6 +268,8 @@ export default function AmbulanceView() {
   const [deceasedForm, setDeceasedForm] = useState(defaultDeceasedForm);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -278,20 +281,25 @@ export default function AmbulanceView() {
   const loadData = async () => {
     try {
       setLoading(true);
+      setLoadError("");
+      setLoadDenied(false);
       const results = await Promise.allSettled([
         api.get("/emergency/ambulance/dashboard"),
         api.get("/emergency/ambulance/dispatches", { params: { limit: 300 } }),
         api.get("/emergency/ambulance/fleet"),
-        api.get("/emergency/ambulance/location-logs", { params: { limit: 300 } }).catch(() => ({ data: [] })),
-        api.get("/emergency/ambulance/fuel-logs", { params: { limit: 300 } }).catch(() => ({ data: [] })),
-        api.get("/patients", { params: { limit: 300 } }).catch(() => ({ data: [] })),
-        api.get("/staff", { params: { limit: 300 } }).catch(() => ({ data: [] })),
+        api.get("/emergency/ambulance/location-logs", { params: { limit: 300 } }),
+        api.get("/emergency/ambulance/fuel-logs", { params: { limit: 300 } }),
+        api.get("/patients", { params: { limit: 300 } }),
+        api.get("/staff", { params: { limit: 300 } }),
       ]);
-      const rejected = results.find((result) => result.status === "rejected") as PromiseRejectedResult | undefined;
-      const status = Number(rejected?.reason?.response?.status || 0);
-      if (status === 401) {
-        setNotice("Your HMIS session has expired. Please log in again, then reopen Ambulance & Dispatch.");
-        return;
+      const primaryRejected = [results[0], results[1], results[2]].find(
+        (result) => result.status === "rejected",
+      ) as PromiseRejectedResult | undefined;
+      if (primaryRejected) {
+        const info = parseApiFailure(primaryRejected.reason, "Some ambulance dispatch data could not be loaded.");
+        setLoadDenied(info.denied);
+        setLoadError(info.message);
+        setNotice(info.message);
       }
       const valueAt = (index: number) => {
         const result = results[index];
@@ -304,10 +312,11 @@ export default function AmbulanceView() {
       setFuelLogs(rowsFromResponse(valueAt(4)));
       setPatients(rowsFromResponse(valueAt(5)));
       setStaff(rowsFromResponse(valueAt(6)));
-      if (rejected) setNotice("Some ambulance data could not be loaded. Check the backend service and refresh.");
     } catch (err) {
-      console.error("Failed to load ambulance data", err);
-      setNotice("Failed to load ambulance module data.");
+      const info = parseApiFailure(err, "Failed to load ambulance module data.");
+      setLoadDenied(info.denied);
+      setLoadError(info.message);
+      setNotice(info.message);
     } finally {
       setLoading(false);
     }
@@ -744,13 +753,16 @@ export default function AmbulanceView() {
         subtitle="Call reception, dispatch, GPS tracking, pre-hospital care, pre-arrival alerts, maintenance, and response analytics."
         icon={<ModuleIcon name="ambulance" />}
         stats={[
-          { label: "Active Dispatches", value: dashboard?.dispatch?.active || 0, color: "#dc2626" },
-          { label: "Fleet Available", value: dashboard?.fleet?.available || 0, color: "#16a34a" },
-          { label: "Maintenance", value: dashboard?.fleet?.maintenance || 0, color: "#64748b" },
-          { label: "Avg Response", value: `${dashboard?.dispatch?.averageResponseMinutes || 0} min`, color: "#2563eb" },
-          { label: "Total Dispatches", value: dashboard?.dispatch?.total || 0, color: "#7c3aed" },
-          { label: "Revenue", value: `Ksh ${Number(dashboard?.finance?.revenue || 0).toLocaleString()}`, color: "#0d9488" },
+          { label: "Active Dispatches", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : (dashboard?.dispatch?.active || 0), color: "#dc2626" },
+          { label: "Fleet Available", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : (dashboard?.fleet?.available || 0), color: "#16a34a" },
+          { label: "Maintenance", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : (dashboard?.fleet?.maintenance || 0), color: "#64748b" },
+          { label: "Avg Response", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : `${dashboard?.dispatch?.averageResponseMinutes || 0} min`, color: "#2563eb" },
+          { label: "Total Dispatches", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : (dashboard?.dispatch?.total || 0), color: "#7c3aed" },
+          { label: "Revenue", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : `Ksh ${Number(dashboard?.finance?.revenue || 0).toLocaleString()}`, color: "#0d9488" },
         ]}
+        errorMessage={loadError}
+        errorDenied={loadDenied}
+        onRetry={() => void loadData()}
         columns={[
           { label: "Vehicle", key: "vehicle" },
           { label: "Scene Address", key: "location" },

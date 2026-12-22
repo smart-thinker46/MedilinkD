@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { parseApiFailure, WorkspaceErrorBanner, WorkspacePagination } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 type RadModal = "request" | "schedule" | "study" | "report" | "dose" | null;
 type RadWorkflow = "monitor" | "waiting" | "queue" | null;
@@ -143,6 +146,10 @@ export default function RadiologyView() {
   const [requestForm, setRequestForm] = useState(requestDefaults);
   const [scheduleForm, setScheduleForm] = useState(scheduleDefaults);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [saving, setSaving] = useState("");
   const [notice, setNotice] = useState("");
   const [workflow, setWorkflow] = useState<RadWorkflow>(null);
@@ -150,28 +157,49 @@ export default function RadiologyView() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError("");
+    setLoadDenied(false);
     try {
-      const [requestRes, dashboardRes, studyRes, queueRes, patientRes, staffRes, modalityRes] = await Promise.all([
-        api.get("/radiology/requests", { params: { limit: 800 } }).catch(() => ({ data: [] })),
-        api.get("/radiology/dashboard").catch(() => ({ data: {} })),
-        api.get("/radiology/studies").catch(() => ({ data: [] })),
-        api.get("/opd/queue/board", { params: { departmentId: "RADIOLOGY" } }).catch(() => ({ data: {} })),
-        api.get("/tenant/patients", { params: { limit: 800 } }).catch(() => ({ data: [] })),
-        api.get("/staff").catch(() => ({ data: [] })),
-        api.get("/radiology/modalities").catch(() => ({ data: [] })),
+      const [requestRes, dashboardRes, studyRes, queueRes, patientRes, staffRes, modalityRes] = await Promise.allSettled([
+        api.get("/radiology/requests", { params: { limit: 800 } }),
+        api.get("/radiology/dashboard"),
+        api.get("/radiology/studies"),
+        api.get("/opd/queue/board", { params: { departmentId: "RADIOLOGY" } }),
+        api.get("/tenant/patients", { params: { limit: 800 } }),
+        api.get("/staff"),
+        api.get("/radiology/modalities"),
       ]);
-      const rows = unwrapRows(requestRes.data);
+      const rows = requestRes.status === "fulfilled" ? unwrapRows(requestRes.value.data) : [];
       setRequests(rows);
-      setDashboard(dashboardRes.data || {});
-      setStudies(unwrapRows(studyRes.data));
-      setPatients(unwrapRows(patientRes.data));
-      setStaff(unwrapRows(staffRes.data));
-      setConfiguredModalities(unwrapRows(modalityRes.data));
-      const queuePayload = queueRes.data?.data || queueRes.data || {};
+      setDashboard(dashboardRes.status === "fulfilled" ? dashboardRes.value.data || {} : {});
+      setStudies(studyRes.status === "fulfilled" ? unwrapRows(studyRes.value.data) : []);
+      setPatients(patientRes.status === "fulfilled" ? unwrapRows(patientRes.value.data) : []);
+      setStaff(staffRes.status === "fulfilled" ? unwrapRows(staffRes.value.data) : []);
+      setConfiguredModalities(modalityRes.status === "fulfilled" ? unwrapRows(modalityRes.value.data) : []);
+      const queuePayload =
+        queueRes.status === "fulfilled" ? queueRes.value.data?.data || queueRes.value.data || {} : {};
       setQueueTokens(Array.isArray(queuePayload?.tokens) ? queuePayload.tokens : []);
-      setSelected((current: any) => (current && rows.some((row: any) => row.id === current.id) ? rows.find((row: any) => row.id === current.id) : rows[0] || null));
+      setSelected((current: any) =>
+        current && rows.some((row: any) => row.id === current.id)
+          ? rows.find((row: any) => row.id === current.id)
+          : rows[0] || null,
+      );
+      const criticalErr =
+        requestRes.status === "rejected"
+          ? requestRes.reason
+          : dashboardRes.status === "rejected"
+            ? dashboardRes.reason
+            : null;
+      if (criticalErr) {
+        const info = parseApiFailure(criticalErr, "Radiology worklist could not be loaded.");
+        setLoadDenied(info.denied);
+        setLoadError(info.message);
+      }
     } catch (error: any) {
-      setNotice(error?.response?.data?.message || "Radiology data could not be loaded.");
+      const info = parseApiFailure(error, "Radiology data could not be loaded.");
+      setLoadDenied(info.denied);
+      setLoadError(info.message);
+      setNotice(info.message);
     } finally {
       setLoading(false);
     }
@@ -239,21 +267,49 @@ export default function RadiologyView() {
   );
   const isQueueOnlyPatient = Boolean(selected?.isQueueToken);
 
+  const pagedVisible = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * pageSize;
+    return visible.slice(start, start + pageSize);
+  }, [visible, page, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, modalityFilter]);
+
   const stats = useMemo(() => {
     const totals = dashboard?.totals || {};
+    const unavailableText = loadError ? (loadDenied ? "Restricted" : "Load failed") : null;
     return [
-      { label: "RIS Worklist", value: totals.pendingReports ?? visible.length, color: "#1e3a8a" },
-      { label: "STAT", value: totals.statCases ?? requests.filter((row) => urgencyLabel(row) === "STAT").length, color: "#dc2626" },
-      { label: "Performed", value: totals.performed ?? requests.filter((row) => statusLabel(row) === "PERFORMED").length, color: "#f59e0b" },
-      { label: "Reported", value: totals.reported ?? requests.filter((row) => statusLabel(row) === "REPORTED").length, color: "#16a34a" },
-      { label: "Avg TAT", value: `${totals.averageTurnaroundHours || 0}h`, color: "#7c3aed" },
+      { label: "RIS Worklist", value: unavailableText ?? (totals.pendingReports ?? visible.length), color: "#1e3a8a" },
+      { label: "STAT", value: unavailableText ?? (totals.statCases ?? requests.filter((row) => urgencyLabel(row) === "STAT").length), color: "#dc2626" },
+      { label: "Performed", value: unavailableText ?? (totals.performed ?? requests.filter((row) => statusLabel(row) === "PERFORMED").length), color: "#f59e0b" },
+      { label: "Reported", value: unavailableText ?? (totals.reported ?? requests.filter((row) => statusLabel(row) === "REPORTED").length), color: "#16a34a" },
+      { label: "Avg TAT", value: unavailableText ?? `${totals.averageTurnaroundHours || 0}h`, color: "#7c3aed" },
     ];
-  }, [dashboard, requests, visible.length]);
+  }, [dashboard, requests, visible.length, loadError, loadDenied]);
 
   const setToast = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice((current) => (current === message ? "" : current)), 5000);
   };
+
+  useWorkspaceSectionSync({
+    moduleId: 9,
+    onOverview: () => {
+      setModal(null);
+      setWorkflow(null);
+      setShowOrdersWorklist(false);
+    },
+    onAction: (_id, modalKey) => {
+      if (modalKey === "request" || modalKey === "schedule" || modalKey === "study" || modalKey === "report" || modalKey === "dose") {
+        setWorkflow(null);
+        setShowOrdersWorklist(false);
+        setModal(modalKey);
+      }
+    },
+  });
 
   const runAction = async (label: string, fn: () => Promise<void>) => {
     setSaving(label);
@@ -461,10 +517,10 @@ export default function RadiologyView() {
           <p className="pv-subtitle">RIS worklist, PACS study access, structured reporting, dose tracking, and TAT monitoring.</p>
         </div>
         <div className="nursing-header-actions">
-          <button type="button" className="nursing-secondary-btn rad-btn rad-btn-neutral" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="rad-btn rad-btn-primary" style={{ background: '#059669', borderColor: '#059669' }} onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
-          <button type="button" className="rad-btn rad-btn-primary" onClick={() => openModal("request")}><UserPlus size={15} /> New Request</button>
-          <button type="button" className="rad-btn rad-btn-info" disabled={!selected} onClick={() => openModal("schedule")}><CalendarPlus size={15} /> Schedule</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
+          <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => openModal("request")}><UserPlus size={15} /> New Request</button>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" disabled={!selected} onClick={() => openModal("schedule")}><CalendarPlus size={15} /> Schedule</button>
         </div>
       </div>
 
@@ -501,7 +557,16 @@ export default function RadiologyView() {
         </section>
       ) : null}
 
-      <div style={modal || workflow || showOrdersWorklist ? { display: "none" } : undefined}>
+      <div style={workflow || showOrdersWorklist ? { display: "none" } : undefined}>
+
+      {loadError ? (
+        <WorkspaceErrorBanner
+          title={loadDenied ? "Radiology Access Restricted" : "Radiology Worklist Load Error"}
+          message={loadError}
+          denied={loadDenied}
+          onRetry={loadDenied ? undefined : () => void load()}
+        />
+      ) : null}
 
       <div className="pv-stats nursing-stats-grid">
         {stats.map((stat) => (
@@ -533,7 +598,7 @@ export default function RadiologyView() {
             <table className="pv-table">
               <thead><tr><th>Priority</th><th>Patient</th><th>Exam</th><th>TAT</th><th>Status</th></tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={5} className="pv-empty">Loading RIS worklist...</td></tr> : visible.length === 0 ? <tr><td colSpan={5} className="pv-empty">No imaging requests found.</td></tr> : visible.map((row) => (
+                {loading ? <tr><td colSpan={5} className="pv-empty">Loading RIS worklist...</td></tr> : pagedVisible.length === 0 ? <tr><td colSpan={5} className="pv-empty">{loadError ? "Unable to load imaging requests." : "No imaging requests found."}</td></tr> : pagedVisible.map((row) => (
                   <tr key={row.id} className={selected?.id === row.id ? "nursing-selected-row" : ""} onClick={() => setSelected(row)}>
                     <td><span className={`rad-priority is-${urgencyLabel(row).toLowerCase()}`}>{urgencyLabel(row)}</span></td>
                     <td><strong>{patientName(row)}</strong><br /><small>{patientCode(row)}</small></td>
@@ -545,6 +610,17 @@ export default function RadiologyView() {
               </tbody>
             </table>
           </div>
+          <WorkspacePagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={visible.length}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            itemLabel="studies"
+          />
         </section>
 
         <section className="nursing-care-panel">
@@ -605,89 +681,94 @@ export default function RadiologyView() {
       </div>
       </div>
 
-      {modal ? (
-        <section className="ml-inline-panel" aria-label="Radiology Form">
-          <form onSubmit={modal === "request" ? saveRequest : modal === "schedule" ? saveSchedule : modal === "study" ? createStudy : modal === "report" ? saveReport : saveDose}>
-            <div className="ml-inline-panel-head">
-              <div>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Radiology</div>
-                <h2>{modal === "request" ? "New Imaging Request" : modal === "schedule" ? "Schedule Study" : modal === "study" ? "PACS Study" : modal === "dose" ? "Radiation Dose" : "Structured Report"}</h2>
-              </div>
-              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal(null)}>← Back to Worklist</button>
-            </div>
-            <div className="ml-inline-panel-body">
-              <div className="module-form-grid">
-                {modal === "request" ? <>
-                  <Field label="Patient" wide>
-                    <select className="module-form-input" value={requestForm.patientId} onChange={(e) => setRequestForm({ ...requestForm, patientId: e.target.value, visitId: "" })} required>
-                      <option value="">Select a registered patient</option>
-                      {patients.map((patient) => <option key={patient.id} value={patient.id}>{[patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") || "Patient"} · {patient.patientCode || patient.mrn || patient.id}</option>)}
-                    </select>
-                    {!patients.length ? <small className="form-help">No patient records were returned. Refresh after registering the patient.</small> : null}
-                  </Field>
-                  <Field label="Checked-in visit ID"><input className="module-form-input" value={requestForm.visitId} onChange={(e) => setRequestForm({ ...requestForm, visitId: e.target.value })} placeholder="Optional visit UUID (uses patient context when blank)" /></Field>
-                  <Field label="Requesting clinician" wide>
-                    <select className="module-form-input" value={requestForm.doctorId} onChange={(e) => setRequestForm({ ...requestForm, doctorId: e.target.value })}>
-                      <option value="">Use my staff profile</option>
-                      {staff.map((person) => <option key={person.id} value={person.id}>{[person.firstName, person.lastName].filter(Boolean).join(" ") || person.name || "Staff member"}{person.roleTitle ? ` · ${person.roleTitle}` : ""}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Modality"><select className="module-form-input" value={requestForm.imagingType} onChange={(e) => setRequestForm({ ...requestForm, imagingType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
-                  <Field label="Examination"><input className="module-form-input" value={requestForm.procedureName} onChange={(e) => setRequestForm({ ...requestForm, procedureName: e.target.value })} required placeholder="Chest X-ray PA, CT Abdomen..." /></Field>
-                  <Field label="Body region"><input className="module-form-input" value={requestForm.bodyRegion} onChange={(e) => setRequestForm({ ...requestForm, bodyRegion: e.target.value })} /></Field>
-                  <Field label="Priority"><select className="module-form-input" value={requestForm.urgency} onChange={(e) => setRequestForm({ ...requestForm, urgency: e.target.value })}><option>ROUTINE</option><option>URGENT</option><option>STAT</option></select></Field>
-                  <Field label="Contrast"><label className="rad-check"><input type="checkbox" checked={requestForm.contrastRequired} onChange={(e) => setRequestForm({ ...requestForm, contrastRequired: e.target.checked })} /> Contrast required</label></Field>
-                  <Field label="Contrast type"><input className="module-form-input" value={requestForm.contrastType} onChange={(e) => setRequestForm({ ...requestForm, contrastType: e.target.value })} /></Field>
-                  <Field label="Provisional diagnosis"><input className="module-form-input" value={requestForm.provisionalDiagnosis} onChange={(e) => setRequestForm({ ...requestForm, provisionalDiagnosis: e.target.value })} /></Field>
-                  <Field label="Clinical indication" wide><textarea className="module-form-input" value={requestForm.clinicalIndication} onChange={(e) => setRequestForm({ ...requestForm, clinicalIndication: e.target.value })} required /></Field>
-                  <Field label="Special instructions" wide><textarea className="module-form-input" value={requestForm.specialInstructions} onChange={(e) => setRequestForm({ ...requestForm, specialInstructions: e.target.value })} /></Field>
-                </> : null}
-                {modal === "schedule" ? <>
-                  <Field label="Request"><input className="module-form-input" value={selected ? `${patientName(selected)} - ${selected.procedureName || selected.imagingType}` : ""} readOnly /></Field>
-                  <Field label="Modality"><select className="module-form-input" value={scheduleForm.modalityType} onChange={(e) => setScheduleForm({ ...scheduleForm, modalityType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
-                  <Field label="Modality ID">
-                    <select className="module-form-input" value={scheduleForm.modalityId} onChange={(e) => setScheduleForm({ ...scheduleForm, modalityId: e.target.value })}>
-                      <option value="">Select configured modality (optional)</option>
-                      {configuredModalities.filter((machine) => machine.available !== false).map((machine) => <option key={machine.modalityId} value={machine.modalityId}>{machine.modalityName || machine.modalityType} · {machine.roomName || "Configured machine"}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Scheduled time"><input type="datetime-local" className="module-form-input" value={scheduleForm.scheduledAt} onChange={(e) => setScheduleForm({ ...scheduleForm, scheduledAt: e.target.value })} required /></Field>
-                  <Field label="Duration minutes"><input type="number" min="5" className="module-form-input" value={scheduleForm.estimatedDurationMinutes} onChange={(e) => setScheduleForm({ ...scheduleForm, estimatedDurationMinutes: e.target.value })} /></Field>
-                  <Field label="Preparation"><label className="rad-check"><input type="checkbox" checked={scheduleForm.contrastPrepRequired} onChange={(e) => setScheduleForm({ ...scheduleForm, contrastPrepRequired: e.target.checked })} /> Contrast prep</label></Field>
-                  <Field label="Fasting"><label className="rad-check"><input type="checkbox" checked={scheduleForm.fastingRequired} onChange={(e) => setScheduleForm({ ...scheduleForm, fastingRequired: e.target.checked })} /> Fasting required</label></Field>
-                  <Field label="Preparation notes" wide><textarea className="module-form-input" value={scheduleForm.prepNotes} onChange={(e) => setScheduleForm({ ...scheduleForm, prepNotes: e.target.value })} /></Field>
-                </> : null}
-                {modal === "study" ? <>
-                  <Field label="PACS Study UID"><input className="module-form-input" value={studyForm.pacsStudyUid} onChange={(e) => setStudyForm({ ...studyForm, pacsStudyUid: e.target.value })} required /></Field>
-                  <Field label="Series UID"><input className="module-form-input" value={studyForm.pacsSeriesUid} onChange={(e) => setStudyForm({ ...studyForm, pacsSeriesUid: e.target.value })} /></Field>
-                  <Field label="Modality"><select className="module-form-input" value={studyForm.modalityType} onChange={(e) => setStudyForm({ ...studyForm, modalityType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
-                  <Field label="Image count"><input type="number" className="module-form-input" value={studyForm.imageCount} onChange={(e) => setStudyForm({ ...studyForm, imageCount: e.target.value })} /></Field>
-                  <Field label="PACS viewer URL" wide><input className="module-form-input" value={studyForm.viewerUrl} onChange={(e) => setStudyForm({ ...studyForm, viewerUrl: e.target.value })} placeholder="https://pacs/viewer/study/..." /></Field>
-                </> : null}
-                {modal === "report" ? <>
-                  <Field label="Technique" wide><textarea className="module-form-input" value={reportForm.technique} onChange={(e) => setReportForm({ ...reportForm, technique: e.target.value })} required /></Field>
-                  <Field label="Findings" wide><textarea className="module-form-input" value={reportForm.findings} onChange={(e) => setReportForm({ ...reportForm, findings: e.target.value })} required /></Field>
-                  <Field label="Impression" wide><textarea className="module-form-input" value={reportForm.impression} onChange={(e) => setReportForm({ ...reportForm, impression: e.target.value })} required /></Field>
-                  <Field label="Recommendations" wide><textarea className="module-form-input" value={reportForm.recommendations} onChange={(e) => setReportForm({ ...reportForm, recommendations: e.target.value })} /></Field>
-                  <Field label="KMPDB number"><input className="module-form-input" value={reportForm.kmpdbNumber} onChange={(e) => setReportForm({ ...reportForm, kmpdbNumber: e.target.value })} required /></Field>
-                  <Field label="Critical finding"><label className="rad-check"><input type="checkbox" checked={reportForm.criticalFindings} onChange={(e) => setReportForm({ ...reportForm, criticalFindings: e.target.checked })} /> Send urgent alert</label></Field>
-                  <Field label="Critical alert message" wide><textarea className="module-form-input" value={reportForm.criticalMessage} onChange={(e) => setReportForm({ ...reportForm, criticalMessage: e.target.value })} /></Field>
-                </> : null}
-                {modal === "dose" ? <>
-                  <Field label="Modality"><select className="module-form-input" value={doseForm.modalityType} onChange={(e) => setDoseForm({ ...doseForm, modalityType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
-                  <Field label="DLP"><input type="number" className="module-form-input" value={doseForm.doseLengthProduct} onChange={(e) => setDoseForm({ ...doseForm, doseLengthProduct: e.target.value })} /></Field>
-                  <Field label="CTDI"><input type="number" className="module-form-input" value={doseForm.ctDoseIndex} onChange={(e) => setDoseForm({ ...doseForm, ctDoseIndex: e.target.value })} /></Field>
-                  <Field label="DAP"><input type="number" className="module-form-input" value={doseForm.doseAreaProduct} onChange={(e) => setDoseForm({ ...doseForm, doseAreaProduct: e.target.value })} /></Field>
-                  <Field label="Effective dose mSv"><input type="number" className="module-form-input" value={doseForm.effectiveDoseMs} onChange={(e) => setDoseForm({ ...doseForm, effectiveDoseMs: e.target.value })} required /></Field>
-                  <Field label="Alert threshold mSv"><input type="number" className="module-form-input" value={doseForm.doseThresholdMs} onChange={(e) => setDoseForm({ ...doseForm, doseThresholdMs: e.target.value })} /></Field>
-                  <Field label="Notes" wide><textarea className="module-form-input" value={doseForm.notes} onChange={(e) => setDoseForm({ ...doseForm, notes: e.target.value })} /></Field>
-                </> : null}
-              </div>
-            </div>
-            <div className="ml-inline-panel-foot"><button type="button" className="ml-btn ml-btn-secondary" onClick={() => setModal(null)}>Cancel</button><button type="submit" className="ml-btn ml-btn-primary" disabled={Boolean(saving)}><Save size={15} /> {saving ? "Saving..." : "Save"}</button></div>
-          </form>
-        </section>
-      ) : null}
+      <FormDialog
+        open={Boolean(modal)}
+        onClose={() => setModal(null)}
+        title={
+          modal === "request"
+            ? "New Imaging Request"
+            : modal === "schedule"
+            ? "Schedule Study"
+            : modal === "study"
+            ? "PACS Study"
+            : modal === "dose"
+            ? "Radiation Dose"
+            : "Structured Report"
+        }
+        kicker="Radiology"
+        size="lg"
+        saving={Boolean(saving)}
+        onSubmit={modal === "request" ? saveRequest : modal === "schedule" ? saveSchedule : modal === "study" ? createStudy : modal === "report" ? saveReport : saveDose}
+        submitLabel="Save"
+      >
+        <div className="module-form-grid">
+          {modal === "request" ? <>
+            <Field label="Patient" wide>
+              <select className="module-form-input" value={requestForm.patientId} onChange={(e) => setRequestForm({ ...requestForm, patientId: e.target.value, visitId: "" })} required>
+                <option value="">Select a registered patient</option>
+                {patients.map((patient) => <option key={patient.id} value={patient.id}>{[patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") || "Patient"} · {patient.patientCode || patient.mrn || patient.id}</option>)}
+              </select>
+              {!patients.length ? <small className="form-help">No patient records were returned. Refresh after registering the patient.</small> : null}
+            </Field>
+            <Field label="Checked-in visit ID"><input className="module-form-input" value={requestForm.visitId} onChange={(e) => setRequestForm({ ...requestForm, visitId: e.target.value })} placeholder="Optional visit UUID (uses patient context when blank)" /></Field>
+            <Field label="Requesting clinician" wide>
+              <select className="module-form-input" value={requestForm.doctorId} onChange={(e) => setRequestForm({ ...requestForm, doctorId: e.target.value })}>
+                <option value="">Use my staff profile</option>
+                {staff.map((person) => <option key={person.id} value={person.id}>{[person.firstName, person.lastName].filter(Boolean).join(" ") || person.name || "Staff member"}{person.roleTitle ? ` · ${person.roleTitle}` : ""}</option>)}
+              </select>
+            </Field>
+            <Field label="Modality"><select className="module-form-input" value={requestForm.imagingType} onChange={(e) => setRequestForm({ ...requestForm, imagingType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
+            <Field label="Examination"><input className="module-form-input" value={requestForm.procedureName} onChange={(e) => setRequestForm({ ...requestForm, procedureName: e.target.value })} required placeholder="Chest X-ray PA, CT Abdomen..." /></Field>
+            <Field label="Body region"><input className="module-form-input" value={requestForm.bodyRegion} onChange={(e) => setRequestForm({ ...requestForm, bodyRegion: e.target.value })} /></Field>
+            <Field label="Priority"><select className="module-form-input" value={requestForm.urgency} onChange={(e) => setRequestForm({ ...requestForm, urgency: e.target.value })}><option>ROUTINE</option><option>URGENT</option><option>STAT</option></select></Field>
+            <Field label="Contrast"><label className="rad-check"><input type="checkbox" checked={requestForm.contrastRequired} onChange={(e) => setRequestForm({ ...requestForm, contrastRequired: e.target.checked })} /> Contrast required</label></Field>
+            <Field label="Contrast type"><input className="module-form-input" value={requestForm.contrastType} onChange={(e) => setRequestForm({ ...requestForm, contrastType: e.target.value })} /></Field>
+            <Field label="Provisional diagnosis"><input className="module-form-input" value={requestForm.provisionalDiagnosis} onChange={(e) => setRequestForm({ ...requestForm, provisionalDiagnosis: e.target.value })} /></Field>
+            <Field label="Clinical indication" wide><textarea className="module-form-input" value={requestForm.clinicalIndication} onChange={(e) => setRequestForm({ ...requestForm, clinicalIndication: e.target.value })} required /></Field>
+            <Field label="Special instructions" wide><textarea className="module-form-input" value={requestForm.specialInstructions} onChange={(e) => setRequestForm({ ...requestForm, specialInstructions: e.target.value })} /></Field>
+          </> : null}
+          {modal === "schedule" ? <>
+            <Field label="Request"><input className="module-form-input" value={selected ? `${patientName(selected)} - ${selected.procedureName || selected.imagingType}` : ""} readOnly /></Field>
+            <Field label="Modality"><select className="module-form-input" value={scheduleForm.modalityType} onChange={(e) => setScheduleForm({ ...scheduleForm, modalityType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
+            <Field label="Modality ID">
+              <select className="module-form-input" value={scheduleForm.modalityId} onChange={(e) => setScheduleForm({ ...scheduleForm, modalityId: e.target.value })}>
+                <option value="">Select configured modality (optional)</option>
+                {configuredModalities.filter((machine) => machine.available !== false).map((machine) => <option key={machine.modalityId} value={machine.modalityId}>{machine.modalityName || machine.modalityType} · {machine.roomName || "Configured machine"}</option>)}
+              </select>
+            </Field>
+            <Field label="Scheduled time"><input type="datetime-local" className="module-form-input" value={scheduleForm.scheduledAt} onChange={(e) => setScheduleForm({ ...scheduleForm, scheduledAt: e.target.value })} required /></Field>
+            <Field label="Duration minutes"><input type="number" min="5" className="module-form-input" value={scheduleForm.estimatedDurationMinutes} onChange={(e) => setScheduleForm({ ...scheduleForm, estimatedDurationMinutes: e.target.value })} /></Field>
+            <Field label="Preparation"><label className="rad-check"><input type="checkbox" checked={scheduleForm.contrastPrepRequired} onChange={(e) => setScheduleForm({ ...scheduleForm, contrastPrepRequired: e.target.checked })} /> Contrast prep</label></Field>
+            <Field label="Fasting"><label className="rad-check"><input type="checkbox" checked={scheduleForm.fastingRequired} onChange={(e) => setScheduleForm({ ...scheduleForm, fastingRequired: e.target.checked })} /> Fasting required</label></Field>
+            <Field label="Preparation notes" wide><textarea className="module-form-input" value={scheduleForm.prepNotes} onChange={(e) => setScheduleForm({ ...scheduleForm, prepNotes: e.target.value })} /></Field>
+          </> : null}
+          {modal === "study" ? <>
+            <Field label="PACS Study UID"><input className="module-form-input" value={studyForm.pacsStudyUid} onChange={(e) => setStudyForm({ ...studyForm, pacsStudyUid: e.target.value })} required /></Field>
+            <Field label="Series UID"><input className="module-form-input" value={studyForm.pacsSeriesUid} onChange={(e) => setStudyForm({ ...studyForm, pacsSeriesUid: e.target.value })} /></Field>
+            <Field label="Modality"><select className="module-form-input" value={studyForm.modalityType} onChange={(e) => setStudyForm({ ...studyForm, modalityType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
+            <Field label="Image count"><input type="number" className="module-form-input" value={studyForm.imageCount} onChange={(e) => setStudyForm({ ...studyForm, imageCount: e.target.value })} /></Field>
+            <Field label="PACS viewer URL" wide><input className="module-form-input" value={studyForm.viewerUrl} onChange={(e) => setStudyForm({ ...studyForm, viewerUrl: e.target.value })} placeholder="https://pacs/viewer/study/..." /></Field>
+          </> : null}
+          {modal === "report" ? <>
+            <Field label="Technique" wide><textarea className="module-form-input" value={reportForm.technique} onChange={(e) => setReportForm({ ...reportForm, technique: e.target.value })} required /></Field>
+            <Field label="Findings" wide><textarea className="module-form-input" value={reportForm.findings} onChange={(e) => setReportForm({ ...reportForm, findings: e.target.value })} required /></Field>
+            <Field label="Impression" wide><textarea className="module-form-input" value={reportForm.impression} onChange={(e) => setReportForm({ ...reportForm, impression: e.target.value })} required /></Field>
+            <Field label="Recommendations" wide><textarea className="module-form-input" value={reportForm.recommendations} onChange={(e) => setReportForm({ ...reportForm, recommendations: e.target.value })} /></Field>
+            <Field label="KMPDB number"><input className="module-form-input" value={reportForm.kmpdbNumber} onChange={(e) => setReportForm({ ...reportForm, kmpdbNumber: e.target.value })} required /></Field>
+            <Field label="Critical finding"><label className="rad-check"><input type="checkbox" checked={reportForm.criticalFindings} onChange={(e) => setReportForm({ ...reportForm, criticalFindings: e.target.checked })} /> Send urgent alert</label></Field>
+            <Field label="Critical alert message" wide><textarea className="module-form-input" value={reportForm.criticalMessage} onChange={(e) => setReportForm({ ...reportForm, criticalMessage: e.target.value })} /></Field>
+          </> : null}
+          {modal === "dose" ? <>
+            <Field label="Modality"><select className="module-form-input" value={doseForm.modalityType} onChange={(e) => setDoseForm({ ...doseForm, modalityType: e.target.value })}>{modalities.filter((m) => m !== "ALL").map((m) => <option key={m}>{m}</option>)}</select></Field>
+            <Field label="DLP"><input type="number" className="module-form-input" value={doseForm.doseLengthProduct} onChange={(e) => setDoseForm({ ...doseForm, doseLengthProduct: e.target.value })} /></Field>
+            <Field label="CTDI"><input type="number" className="module-form-input" value={doseForm.ctDoseIndex} onChange={(e) => setDoseForm({ ...doseForm, ctDoseIndex: e.target.value })} /></Field>
+            <Field label="DAP"><input type="number" className="module-form-input" value={doseForm.doseAreaProduct} onChange={(e) => setDoseForm({ ...doseForm, doseAreaProduct: e.target.value })} /></Field>
+            <Field label="Effective dose mSv"><input type="number" className="module-form-input" value={doseForm.effectiveDoseMs} onChange={(e) => setDoseForm({ ...doseForm, effectiveDoseMs: e.target.value })} required /></Field>
+            <Field label="Alert threshold mSv"><input type="number" className="module-form-input" value={doseForm.doseThresholdMs} onChange={(e) => setDoseForm({ ...doseForm, doseThresholdMs: e.target.value })} /></Field>
+            <Field label="Notes" wide><textarea className="module-form-input" value={doseForm.notes} onChange={(e) => setDoseForm({ ...doseForm, notes: e.target.value })} /></Field>
+          </> : null}
+        </div>
+      </FormDialog>
 
       {showOrdersWorklist && (
         <OrderInbox

@@ -59,70 +59,60 @@ export function LabRequestForm({ visitId, patientId, onSuccess }: LabRequestForm
   };
 
   return (
-    <form onSubmit={handleSubmit} className="bg-card p-6 rounded-2xl border border-border shadow-sm space-y-6">
-      <div className="form-title-block mb-4">
-        <div>
-          <h3 className="form-title">
-            <FlaskConical className="w-6 h-6 text-primary" />
-            Laboratory Request (CPOE)
-          </h3>
-          <p className="form-title-note">
-            Order diagnostic tests. Requests are immediately routed to the Laboratory queue.
-          </p>
-        </div>
+    <form onSubmit={handleSubmit} className="ml-form-section" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      <div className="ml-form-section-head">
+        <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <FlaskConical size={18} aria-hidden="true" />
+          <span>Laboratory Request (CPOE)</span>
+        </h4>
+        <p>Order diagnostic tests. Requests are immediately routed to the Laboratory queue.</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="form-label">Test Name *</label>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              list="common-tests"
-              className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
-              placeholder="e.g. Complete Blood Count (CBC)"
-              value={testName}
-              onChange={(e) => setTestName(e.target.value)}
-              required
-            />
-            <datalist id="common-tests">
-              {COMMON_TESTS.map(t => <option key={t} value={t} />)}
-            </datalist>
-          </div>
-        </div>
+      <div className="ml-form-grid-2">
+        <label className="ml-form-field">
+          <span>Test Name <em className="ml-form-required">*</em></span>
+          <input
+            type="text"
+            list="common-tests"
+            className="ml-form-input"
+            placeholder="e.g. Complete Blood Count (CBC)"
+            value={testName}
+            onChange={(e) => setTestName(e.target.value)}
+            required
+          />
+          <datalist id="common-tests">
+            {COMMON_TESTS.map((t) => <option key={t} value={t} />)}
+          </datalist>
+        </label>
 
-        <div className="space-y-1.5">
-          <label className="form-label">Priority</label>
+        <label className="ml-form-field">
+          <span>Priority</span>
           <select
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50 font-medium"
+            className="ml-form-input"
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
           >
             <option value="ROUTINE">ROUTINE</option>
-            <option value="URGENT" className="text-amber-600">URGENT</option>
-            <option value="STAT" className="text-red-600">STAT (Immediate)</option>
+            <option value="URGENT">URGENT</option>
+            <option value="STAT">STAT (Immediate)</option>
           </select>
-        </div>
+        </label>
 
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="form-label">Clinical Notes / Indication</label>
+        <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}>
+          <span>Clinical Notes / Indication</span>
           <textarea
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50 min-h-[80px]"
+            className="ml-form-input"
             placeholder="Reason for test, relevant clinical history..."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
-        </div>
+        </label>
       </div>
 
-      <div className="pt-4 flex justify-end">
-        <button
-          disabled={loading}
-          type="submit"
-          className="px-8 py-3 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90 transition-all shadow-md flex items-center gap-2 disabled:opacity-50"
-        >
-          <Send className="w-5 h-5" />
-          {loading ? "Routing..." : "Order Lab Test"}
+      <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: "8px", borderTop: "1px solid var(--ml-divider)" }}>
+        <button disabled={loading} type="submit" className="ml-btn ml-btn-primary">
+          <Send size={15} />
+          <span>{loading ? "Routing..." : "Order Lab Test"}</span>
         </button>
       </div>
     </form>

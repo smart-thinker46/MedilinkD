@@ -6,6 +6,7 @@ import { navigateToPath } from "../lib/navigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { ArrowLeft, BedDouble, Activity, ClipboardList, Layers } from "lucide-react";
 import { OrderInbox } from "../components/layout/OrderInbox";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 type IpdModal = "admission" | "allocate" | "transfer" | "charge" | "discharge" | "queue" | "chart" | null;
 
@@ -110,6 +111,8 @@ export default function IpdView() {
   const [dashboard, setDashboard] = useState<any>({});
   const [wards, setWards] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
   const [modal, setModal] = useState<IpdModal>(null);
   const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [selectedAdmission, setSelectedAdmission] = useState<any>(null);
@@ -135,6 +138,8 @@ export default function IpdView() {
     loadInFlight.current = (async () => {
       try {
         setLoading(true);
+        setLoadError("");
+        setLoadDenied(false);
         const [dashboardResult, wardsResult] = await Promise.allSettled([
           api.get("/ipd/dashboard"),
           api.get("/wards"),
@@ -151,11 +156,22 @@ export default function IpdView() {
           const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : payload?.data?.wards;
           setWards(Array.isArray(rows) ? rows : []);
         }
-        const rateLimited = [dashboardError, wardsError].some((error: any) => error?.response?.status === 429);
-        if (rateLimited) {
-          setNotice("IPD data is temporarily rate-limited. Existing data remains visible; it will refresh automatically.");
-        } else if (dashboardError || wardsError) {
-          setNotice("Some inpatient data could not be refreshed. Please try again shortly.");
+        const firstErr: any = dashboardError || wardsError;
+        if (firstErr) {
+          const status = Number(firstErr?.response?.status || 0);
+          const serverMsg = String(firstErr?.response?.data?.message || firstErr?.message || "").trim();
+          const denied = status === 403;
+          setLoadDenied(denied);
+          if (status === 429) {
+            setLoadError("Inpatient endpoints are temporarily rate-limited. Retrying automatically shortly.");
+            setNotice("IPD data is temporarily rate-limited. Existing data remains visible; it will refresh automatically.");
+          } else if (status === 401) {
+            setLoadError("Your HMIS session has expired. Sign in again to load inpatient admissions and beds.");
+          } else if (denied) {
+            setLoadError(serverMsg || "Your role does not have permission to view inpatient dashboard records.");
+          } else {
+            setLoadError(serverMsg || "Some inpatient data could not be loaded from the server.");
+          }
         }
       } finally {
         setLoading(false);
@@ -213,6 +229,29 @@ export default function IpdView() {
   );
 
   const losReviewCount = activeAdmissions.filter((row: any) => Number(row?.lengthOfStayDays || 0) >= 7).length;
+
+  useWorkspaceSectionSync({
+    moduleId: 2,
+    onOverview: () => {
+      setModal(null);
+      setShowOrdersWorklist(false);
+    },
+    onAction: (action) => {
+      if (action === "admission") {
+        startAdmission();
+      } else if (action === "allocate") {
+        const target = activeAdmissions.find((row: any) => !row?.currentBed) || activeAdmissions[0];
+        if (target) openAdmissionAction("allocate", target);
+        else setNotice("No active admission is waiting for bed allocation.");
+      } else if (action === "transfer") {
+        if (activeAdmissions[0]) openAdmissionAction("transfer", activeAdmissions[0]);
+        else setNotice("No active admission is available for transfer.");
+      } else if (action === "discharge") {
+        if (activeAdmissions[0]) openAdmissionAction("discharge", activeAdmissions[0]);
+        else setNotice("No active admission is available for discharge planning.");
+      }
+    },
+  });
   const pendingDischarges = activeAdmissions.filter((row: any) => String(row?.status || "").toUpperCase() === "DISCHARGE_REQUESTED").length;
 
   const startAdmission = () => {
@@ -544,13 +583,16 @@ export default function IpdView() {
         subtitle="Admissions, ward worklists, bed allocation, transfer, daily billing, discharge control, and LOS review."
         icon={<ModuleIcon name="local_hospital" />}
         stats={[
-          { label: "Active Admissions", value: dashboard?.totals?.activeAdmissions || 0, color: "#1e3a8a" },
-          { label: "Available Beds", value: dashboard?.totals?.bedsAvailable || 0, color: "#16a34a" },
-          { label: "Pending Discharges", value: pendingDischarges, color: "#d97706" },
-          { label: "Bed Occupancy", value: `${dashboard?.totals?.bedOccupancyRate || 0}%`, color: "#0891b2" },
-          { label: "Avg LOS", value: `${dashboard?.totals?.averageLengthOfStayDays || 0}d`, color: "#7c3aed" },
-          { label: "LOS Review Alerts", value: losReviewCount, color: "#dc2626" },
+          { label: "Active Admissions", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : (dashboard?.totals?.activeAdmissions ?? activeAdmissions.length), color: "#1e3a8a" },
+          { label: "Available Beds", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : (dashboard?.totals?.bedsAvailable ?? availableBeds.length), color: "#16a34a" },
+          { label: "Pending Discharges", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : pendingDischarges, color: "#d97706" },
+          { label: "Bed Occupancy", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : `${dashboard?.totals?.bedOccupancyRate || 0}%`, color: "#0891b2" },
+          { label: "Avg LOS", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : `${dashboard?.totals?.averageLengthOfStayDays || 0}d`, color: "#7c3aed" },
+          { label: "LOS Review Alerts", value: loadError ? (loadDenied ? "Restricted" : "Load failed") : losReviewCount, color: "#dc2626" },
         ]}
+        errorMessage={loadError}
+        errorDenied={loadDenied}
+        onRetry={() => void loadData()}
         columns={[
           { label: "Patient", key: "patient" },
           { label: "Ward", key: "ward" },
@@ -962,7 +1004,7 @@ export default function IpdView() {
 
       {showOrdersWorklist && (
         <OrderInbox
-          destinationModule="IPD"
+          destinationModule="INPATIENT"
           onClose={() => setShowOrdersWorklist(false)}
         />
       )}

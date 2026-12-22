@@ -10212,7 +10212,45 @@ export interface ClinicalOrderCreatePayload {
   allowDuplicate?: boolean;
 }
 
-export async function fetchClinicalOrders(params: ClinicalOrderListParams = {}) {
+export const ORDER_MODULE_ALIAS_MAP: Record<string, string[]> = {
+  INPATIENT: ["INPATIENT", "IPD", "WARD"],
+  IPD: ["INPATIENT", "IPD", "WARD"],
+  WARD: ["INPATIENT", "WARD", "IPD"],
+  LABORATORY: ["LABORATORY", "LAB"],
+  LAB: ["LABORATORY", "LAB"],
+  THEATRE: ["THEATRE", "OT"],
+  OT: ["THEATRE", "OT"],
+  RADIOLOGY: ["RADIOLOGY", "IMAGING"],
+  IMAGING: ["RADIOLOGY", "IMAGING"],
+  EMERGENCY: ["EMERGENCY", "ED", "ER"],
+};
+
+export function normalizeCanonicalOrderModule(mod?: string): string {
+  const upper = String(mod || "").trim().toUpperCase();
+  if (!upper) return "";
+  if (upper === "IPD" || upper === "WARD") return "INPATIENT";
+  if (upper === "LAB") return "LABORATORY";
+  if (upper === "OT") return "THEATRE";
+  if (upper === "IMAGING") return "RADIOLOGY";
+  if (upper === "ED" || upper === "ER") return "EMERGENCY";
+  return upper;
+}
+
+export function resolveOrderModuleAliases(mod?: string): string[] {
+  const upper = String(mod || "").trim().toUpperCase();
+  if (!upper) return [];
+  return ORDER_MODULE_ALIAS_MAP[upper] || [upper];
+}
+
+export interface ClinicalOrderListResult {
+  data: any[];
+  total: number;
+  error?: string;
+  status?: number;
+  denied?: boolean;
+}
+
+export async function fetchClinicalOrders(params: ClinicalOrderListParams = {}): Promise<ClinicalOrderListResult> {
   const query = new URLSearchParams();
   if (params.facilityId) query.set("facilityId", params.facilityId);
   if (params.patientId) query.set("patientId", params.patientId);
@@ -10226,14 +10264,87 @@ export async function fetchClinicalOrders(params: ClinicalOrderListParams = {}) 
   if (params.limit) query.set("limit", String(params.limit));
 
   const qs = query.toString() ? `?${query.toString()}` : "";
-  const res = await apiFetch(`/orchestration/orders${qs}`);
-  if (!res.ok) {
-    return { data: [], total: 0 };
+  try {
+    const res = await apiFetch(`/orchestration/orders${qs}`);
+    const body = await parseJsonSafe(res);
+    if (!res.ok) {
+      const denied = res.status === 403;
+      return {
+        data: [],
+        total: 0,
+        status: res.status,
+        denied,
+        error: toErrorMessage(
+          body,
+          denied
+            ? "Permission restricted for clinical orders."
+            : res.status === 401
+              ? "Session expired. Please sign in again."
+              : `Orders endpoint returned HTTP ${res.status}.`,
+        ),
+      };
+    }
+    const rows = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : [];
+    return {
+      data: rows,
+      total: typeof body?.total === "number" ? body.total : rows.length,
+    };
+  } catch (err: any) {
+    return {
+      data: [],
+      total: 0,
+      error: String(err?.message || "Could not load clinical orders."),
+    };
   }
-  const body = await parseJsonSafe(res);
+}
+
+export async function fetchDepartmentClinicalOrders(
+  params: ClinicalOrderListParams & { destinationModules?: string[] } = {},
+): Promise<ClinicalOrderListResult> {
+  const aliases = params.destinationModules?.length
+    ? Array.from(new Set(params.destinationModules.map((m) => String(m).trim().toUpperCase()).filter(Boolean)))
+    : params.destinationModule
+      ? resolveOrderModuleAliases(params.destinationModule)
+      : [];
+
+  if (aliases.length <= 1) {
+    return fetchClinicalOrders({
+      ...params,
+      destinationModule: aliases[0] || params.destinationModule,
+    });
+  }
+
+  const results = await Promise.all(
+    aliases.map((dest) => fetchClinicalOrders({ ...params, destinationModule: dest })),
+  );
+  const succeeded = results.filter((r) => !r.error);
+  if (succeeded.length === 0) {
+    const deniedResult = results.find((r) => r.denied);
+    const firstErr = deniedResult || results[0];
+    return {
+      data: [],
+      total: 0,
+      status: firstErr?.status,
+      denied: Boolean(deniedResult),
+      error: firstErr?.error || "Could not load departmental clinical orders.",
+    };
+  }
+
+  const deduped = new Map<string, any>();
+  for (const res of succeeded) {
+    for (const row of res.data) {
+      const key = String(row?.id || row?.orderNumber || `${row?.patientId}-${row?.createdAt}-${deduped.size}`);
+      if (!deduped.has(key)) deduped.set(key, row);
+    }
+  }
+  const merged = Array.from(deduped.values()).sort((a, b) => {
+    const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return tb - ta;
+  });
   return {
-    data: Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : [],
-    total: typeof body?.total === "number" ? body.total : (body?.data?.length ?? 0),
+    data: merged,
+    total: merged.length,
   };
 }
 

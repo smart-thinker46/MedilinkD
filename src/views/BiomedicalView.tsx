@@ -2,6 +2,8 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Cable, GraduationCap, PackagePlus, RefreshCw, Search, Settings2, ShieldAlert, X } from "lucide-react";
 import { api } from "../lib/api";
+import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const nowLocal = () => new Date().toISOString().slice(0, 16);
@@ -32,6 +34,21 @@ export default function BiomedicalView() {
   const [selected, setSelected] = useState<any>(null);
   const [activeStat, setActiveStat] = useState<string | null>(null);
   const [modal, setModal] = useState<"device" | "calibration" | "interface" | "training" | "recall" | "safety" | "incident" | "commission" | "transfer" | "">("");
+
+  useWorkspaceSectionSync({
+    moduleId: 61,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "calibration") { setCalibrationForm(emptyCalibration); setModal("calibration"); }
+      else if (action === "interface") { setInterfaceForm(emptyInterface); setModal("interface"); }
+      else if (action === "training") { setTrainingForm(emptyTraining); setModal("training"); }
+      else if (action === "recall") { setRecallForm(emptyRecall); setModal("recall"); }
+      else if (action === "safety") { setSafetyHoldForm(emptySafetyHold); setModal("safety"); }
+      else if (action === "commission") { setCommissionForm(emptyCommission); setModal("commission"); }
+      else if (action === "transfer") { setTransferForm(emptyTransfer); setModal("transfer"); }
+      else if (action === "incident") { setIncidentForm(emptyIncident); setModal("incident"); }
+    },
+  });
   const [deviceForm, setDeviceForm] = useState(emptyDevice);
   const [calibrationForm, setCalibrationForm] = useState(emptyCalibration);
   const [interfaceForm, setInterfaceForm] = useState(emptyInterface);
@@ -42,6 +59,8 @@ export default function BiomedicalView() {
   const [commissionForm, setCommissionForm] = useState(emptyCommission);
   const [transferForm, setTransferForm] = useState(emptyTransfer);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
 
@@ -52,31 +71,47 @@ export default function BiomedicalView() {
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError("");
+    setLoadDenied(false);
     try {
-      const [dashRes, deviceRes, calRes, intRes, trainRes, staffRes, recallRes, holdRes, incidentRes, workOrderRes] = await Promise.all([
+      const [dashRes, deviceRes, calRes, intRes, trainRes, staffRes, recallRes, holdRes, incidentRes, workOrderRes] = await Promise.allSettled([
         api.get("/facility-ops/biomedical/dashboard"),
         api.get("/facility-ops/biomedical/devices"),
         api.get("/facility-ops/biomedical/calibrations"),
         api.get("/facility-ops/biomedical/interfaces"),
         api.get("/facility-ops/biomedical/training"),
-        api.get("/staff").catch(() => ({ data: [] })),
-        api.get("/facility-ops/biomedical/recalls").catch(() => ({ data: [] })),
-        api.get("/facility-ops/biomedical/safety-holds").catch(() => ({ data: [] })),
-        api.get("/facility-ops/biomedical/incidents").catch(() => ({ data: [] })),
-        api.get("/facility-ops/work-orders").catch(() => ({ data: [] })),
+        api.get("/staff"),
+        api.get("/facility-ops/biomedical/recalls"),
+        api.get("/facility-ops/biomedical/safety-holds"),
+        api.get("/facility-ops/biomedical/incidents"),
+        api.get("/facility-ops/work-orders"),
       ]);
-      setDashboard(dashRes.data || null);
-      setDevices(Array.isArray(deviceRes.data) ? deviceRes.data : []);
-      setCalibrations(Array.isArray(calRes.data) ? calRes.data : []);
-      setInterfaces(Array.isArray(intRes.data) ? intRes.data : []);
-      setTraining(Array.isArray(trainRes.data) ? trainRes.data : []);
-      setStaff(Array.isArray(staffRes.data) ? staffRes.data : []);
-      setRecalls(Array.isArray(recallRes.data) ? recallRes.data : []);
-      setSafetyHolds(Array.isArray(holdRes.data) ? holdRes.data : []);
-      setIncidents(Array.isArray(incidentRes.data) ? incidentRes.data : []);
-      setWorkOrders(Array.isArray(workOrderRes.data) ? workOrderRes.data : []);
+      setDashboard(dashRes.status === "fulfilled" ? dashRes.value.data || null : null);
+      setDevices(deviceRes.status === "fulfilled" && Array.isArray(deviceRes.value.data) ? deviceRes.value.data : []);
+      setCalibrations(calRes.status === "fulfilled" && Array.isArray(calRes.value.data) ? calRes.value.data : []);
+      setInterfaces(intRes.status === "fulfilled" && Array.isArray(intRes.value.data) ? intRes.value.data : []);
+      setTraining(trainRes.status === "fulfilled" && Array.isArray(trainRes.value.data) ? trainRes.value.data : []);
+      setStaff(staffRes.status === "fulfilled" && Array.isArray(staffRes.value.data) ? staffRes.value.data : []);
+      setRecalls(recallRes.status === "fulfilled" && Array.isArray(recallRes.value.data) ? recallRes.value.data : []);
+      setSafetyHolds(holdRes.status === "fulfilled" && Array.isArray(holdRes.value.data) ? holdRes.value.data : []);
+      setIncidents(incidentRes.status === "fulfilled" && Array.isArray(incidentRes.value.data) ? incidentRes.value.data : []);
+      setWorkOrders(workOrderRes.status === "fulfilled" && Array.isArray(workOrderRes.value.data) ? workOrderRes.value.data : []);
+      const criticalErr =
+        deviceRes.status === "rejected"
+          ? deviceRes.reason
+          : dashRes.status === "rejected"
+            ? dashRes.reason
+            : null;
+      if (criticalErr) {
+        const info = parseApiFailure(criticalErr, "Biomedical Equipment data could not be loaded.");
+        setLoadDenied(info.denied);
+        setLoadError(info.message);
+      }
     } catch (err: any) {
-      showNotice(String(err?.response?.data?.message || err?.message || "Biomedical Equipment data could not be loaded."), "error");
+      const info = parseApiFailure(err, "Biomedical Equipment data could not be loaded.");
+      setLoadDenied(info.denied);
+      setLoadError(info.message);
+      showNotice(info.message, "error");
     } finally {
       setLoading(false);
     }
@@ -347,7 +382,16 @@ export default function BiomedicalView() {
         </div>
       </header>
 
-      <section className="biomed-stats">{stats.map((stat) => <button type="button" className="biomed-stat" style={{ borderLeftColor: stat.color }} key={stat.label} onClick={() => setActiveStat(stat.label)} aria-label={`View ${stat.label}`}><div><span>{stat.label}</span><strong>{stat.value}</strong></div><i style={{ color: stat.color }}>{stat.icon}</i></button>)}</section>
+      {loadError ? (
+        <WorkspaceErrorBanner
+          title={loadDenied ? "Biomedical Access Restricted" : "Biomedical Data Load Error"}
+          message={loadError}
+          denied={loadDenied}
+          onRetry={loadDenied ? undefined : () => void loadData()}
+        />
+      ) : null}
+
+      <section className="biomed-stats">{stats.map((stat) => <button type="button" className="biomed-stat" style={{ borderLeftColor: stat.color }} key={stat.label} onClick={() => setActiveStat(stat.label)} aria-label={`View ${stat.label}`}><div><span>{stat.label}</span><strong>{loadError ? (loadDenied ? "Restricted" : "Load failed") : stat.value}</strong></div><i style={{ color: stat.color }}>{stat.icon}</i></button>)}</section>
 
       <section className="biomed-filter-panel">
         <label className="biomed-search"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search UDI, model, device, analyser, staff..." /></label>

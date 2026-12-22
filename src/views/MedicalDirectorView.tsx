@@ -2,6 +2,9 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, ClipboardCheck, FileText, HeartPulse, Maximize2, Minimize2, Plus, RefreshCw, ShieldAlert, Stethoscope, X } from "lucide-react";
 import { api } from "../lib/api";
+import { FormDialog } from "../components/workspace/FormDialog";
+import { ActionOverflowMenu } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 const unwrap = (value: any) => value?.data ?? value;
 const rows = (value: any) => { const data = unwrap(value); return Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []; };
@@ -54,15 +57,16 @@ export default function MedicalDirectorView() {
 
   useEffect(() => {
     void load();
-    if (typeof window === "undefined") return;
-    const onSection = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
-      if (detail?.moduleId !== 43) return;
-      if (detail.itemId === "overview") setModal(null);
-    };
-    window.addEventListener("hmis:workspace-section-select", onSection);
-    return () => window.removeEventListener("hmis:workspace-section-select", onSection);
   }, []);
+
+  useWorkspaceSectionSync({
+    moduleId: 43,
+    onOverview: () => setModal(null),
+    onAction: (_actionId, modalKey) => {
+      const found = actions.find(([, ep]) => ep === modalKey);
+      if (found) setModal({ label: found[0], endpoint: found[1] });
+    },
+  });
 
   const totals = dashboard?.totals || dashboard || {};
   const stats = [
@@ -90,12 +94,42 @@ export default function MedicalDirectorView() {
   return <main className="medical-director-page">
     <header className="medical-director-header"><div><span>Clinical Governance</span><h1>Medical Director Dashboard</h1><p>Patient safety, clinical performance, governance actions, and medical leadership oversight.</p></div><div className="medical-director-actions"><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()} disabled={loading}><RefreshCw size={15} /> Refresh</button><button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => setModal({ label: "Mortality Review", endpoint: "mortality-reviews" })}><Plus size={15} /> Mortality Review</button><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal({ label: "Clinical Protocol", endpoint: "clinical-protocols" })}><Plus size={15} /> Clinical Protocol</button></div></header>
     {notice ? <div className="medical-director-notice">{notice}</div> : null}
-    <div style={modal ? { display: "none" } : undefined}>
+    <div>
     <section className="medical-director-stats">{stats.map(([label, value, Icon, tone]) => <article className={`md-stat ${tone}`} key={label}><div><span>{label}</span><strong>{value}</strong></div><Icon size={22} /></article>)}</section>
-    <section className="medical-director-toolbar"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search governance records..." /><div className="md-action-wrap">{actions.filter(([, endpoint]) => endpoint !== "mortality-reviews" && endpoint !== "clinical-protocols").map(([label, endpoint]) => <button key={endpoint} type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal({ label, endpoint })}><Plus size={14} /> {label}</button>)}</div></section>
+    <section className="medical-director-toolbar">
+      <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search governance records..." />
+      <ActionOverflowMenu
+        label="Record Governance Action"
+        items={actions
+          .filter(([, endpoint]) => endpoint !== "mortality-reviews" && endpoint !== "clinical-protocols")
+          .map(([label, endpoint]) => ({
+            id: endpoint,
+            label,
+            icon: <Plus size={14} />,
+            onClick: () => setModal({ label, endpoint }),
+          }))}
+      />
+    </section>
     <section className="medical-director-grid"><article className="md-panel"><header><h2>Patient Safety Alerts</h2><span>{collections["clinical-risk-alerts"]?.length || 0} records</span></header><div className="md-list">{(collections["clinical-risk-alerts"] || []).slice(0, 8).map((row) => <button key={row.id} className="md-list-row"><strong>{pretty(row.alertType || row.title || "Clinical risk")}</strong><span>{pretty(row.severity)} · {pretty(row.status)}</span><small>{row.patient?.patientCode || row.patientId || "Protected patient"} · {dateText(row.detectedAt)}</small></button>)}{!collections["clinical-risk-alerts"]?.length ? <p className="md-empty">No clinical risk alerts.</p> : null}</div></article><article className="md-panel"><header><h2>Mortality & Complication Reviews</h2><span>{(collections["mortality-reviews"]?.length || 0) + (collections["complication-reports"]?.length || 0)} records</span></header><div className="md-list">{[...(collections["mortality-reviews"] || []), ...(collections["complication-reports"] || [])].slice(0, 8).map((row, index) => <button key={row.id || index} className="md-list-row"><strong>{pretty(row.reviewType || row.complicationType || "Clinical review")}</strong><span>{pretty(row.reviewStatus || row.status)}</span><small>{dateText(row.createdAt || row.reportedAt)}</small></button>)}{!collections["mortality-reviews"]?.length && !collections["complication-reports"]?.length ? <p className="md-empty">No mortality or complication reviews.</p> : null}</div></article></section>
     <section className={`md-panel md-performance ${expandedPerformance ? "is-expanded" : ""}`}><header><div><h2>Doctor Performance Scores</h2><p>Read-only performance visibility from authoritative clinical governance records.</p></div><button type="button" className="md-expand-btn" onClick={() => setExpandedPerformance((current) => !current)} aria-label={expandedPerformance ? "Collapse performance table" : "Expand performance table"}>{expandedPerformance ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></header><div className="md-table-wrap"><table><thead><tr><th>Doctor</th><th>Score</th><th>Risk</th><th>Metric date</th></tr></thead><tbody>{performance.length ? performance.map((row, index) => <tr key={row.id || index}><td>{[row.doctorProfile?.staff?.firstName, row.doctorProfile?.staff?.lastName].filter(Boolean).join(" ") || row.doctorName || "Doctor"}</td><td>{row.overallScore ?? row.score ?? "-"}</td><td>{pretty(row.riskFlag || row.risk || "-")}</td><td>{dateText(row.metricDate || row.createdAt)}</td></tr>) : <tr><td colSpan={4}>No performance scores recorded.</td></tr>}</tbody></table></div></section>
     </div>
-    {modal ? <section className="ml-inline-panel" aria-label={modal.label}><form onSubmit={createRecord}><header className="ml-inline-panel-head"><div><div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--ml-text-muted)" }}>Medical Governance</div><h2>{modal.label}</h2><p>Record an item in the authoritative clinical governance workflow.</p></div><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal(null)}>← Back to Dashboard</button></header><div className="ml-inline-panel-body"><div className="md-form-grid"><label>Title<input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required placeholder="Record title" /></label><label>Severity<select value={form.severity} onChange={(event) => setForm({ ...form, severity: event.target.value })}><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></label><label>Status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option>OPEN</option><option>IN_PROGRESS</option><option>PENDING</option><option>APPROVED</option><option>CLOSED</option></select></label><label>Doctor profile ID<input value={form.doctorProfileId} onChange={(event) => setForm({ ...form, doctorProfileId: event.target.value })} placeholder="Optional" /></label><label className="wide">Details<textarea value={form.details} onChange={(event) => setForm({ ...form, details: event.target.value })} required placeholder="Describe the governance item" /></label></div></div><footer className="ml-inline-panel-foot"><button type="button" className="ml-btn ml-btn-secondary" onClick={() => setModal(null)}>Cancel</button><button type="submit" className="ml-btn ml-btn-primary"><ClipboardCheck size={16} /> Save record</button></footer></form></section> : null}
+    <FormDialog
+      open={Boolean(modal)}
+      onClose={() => setModal(null)}
+      title={modal?.label || "Medical Governance Record"}
+      subtitle="Record an item in the authoritative clinical governance workflow."
+      kicker="Medical Governance"
+      size="md"
+      onSubmit={createRecord}
+      submitLabel="Save record"
+    >
+      <div className="ml-form-grid">
+        <label className="ml-form-field"><span>Title *</span><input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required placeholder="Record title" /></label>
+        <label className="ml-form-field"><span>Severity</span><select value={form.severity} onChange={(event) => setForm({ ...form, severity: event.target.value })}><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></label>
+        <label className="ml-form-field"><span>Status</span><select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option>OPEN</option><option>IN_PROGRESS</option><option>PENDING</option><option>APPROVED</option><option>CLOSED</option></select></label>
+        <label className="ml-form-field"><span>Doctor profile ID</span><input value={form.doctorProfileId} onChange={(event) => setForm({ ...form, doctorProfileId: event.target.value })} placeholder="Optional" /></label>
+        <label className="ml-form-field is-wide"><span>Details *</span><textarea value={form.details} onChange={(event) => setForm({ ...form, details: event.target.value })} required placeholder="Describe the governance item" /></label>
+      </div>
+    </FormDialog>
   </main>;
 }

@@ -35,6 +35,10 @@ import { LoadingSpinner } from "./components/loading/LoadingSpinner";
 import { useLoadingContext } from "./components/loading/LoadingContext";
 import { PatientDrawer } from "./components/patients/PatientDrawer";
 import { PatientRegistrationForm } from "./components/patients/PatientRegistrationForm";
+import { PatientIdCardDialog } from "./components/patients/PatientIdCardDialog";
+import { DuplicateReviewDialog } from "./components/patients/DuplicateReviewDialog";
+import { PatientWorkspacePopups, type PatientWorkspaceActionKey } from "./components/patients/PatientWorkspacePopups";
+import { PatientQueueDialog } from "./components/queue/PatientQueueDialog";
 import { MoveToTrashModal } from "./components/layout/MoveToTrashModal";
 import { hmisConfirm } from "./components/workspace/ConfirmDialogProvider";
 import { OpdDashboardView } from "./views/OpdDashboardView";
@@ -1405,7 +1409,7 @@ function PatientsView() {
   const [exportingCsv, setExportingCsv] = useState(false);
   const [error, setError] = useState("");
   const [workspaceAction, setWorkspaceAction] = useState<
-    "monitor" | "duplicates" | "insurance" | "portal" | "photo" | "vulnerability" | "merge" | "identity-card" | null
+    "monitor" | "duplicates" | "insurance" | "portal" | "photo" | "vulnerability" | "merge" | "identity-card" | "status" | null
   >(null);
   const [workspaceIdentityCard, setWorkspaceIdentityCard] = useState<any>(null);
   const [workspaceQuery, setWorkspaceQuery] = useState("");
@@ -2029,6 +2033,7 @@ function PatientsView() {
     vulnerability: "Vulnerability Flagging",
     merge: "Patient Merge",
     "identity-card": "Patient ID Card / QR",
+    status: "Patient Lifecycle Status",
   };
   const vulnerabilityOptions = [
     "Elderly 70+",
@@ -2625,206 +2630,43 @@ function PatientsView() {
         ))}
       </div>
 
-      {workspaceAction && (
-        <div className="patient-workspace-backdrop" onClick={() => setWorkspaceAction(null)}>
-        <section className="patient-workspace-panel patient-workspace-slide" onClick={(event) => event.stopPropagation()}>
-          <div className="patient-workspace-head">
-            <div>
-              <h3>{workspaceTitles[workspaceAction]}</h3>
-              <p>Use this tool without changing the main registration form fields.</p>
-            </div>
-            <button type="button" className="patient-workspace-close" onClick={() => setWorkspaceAction(null)}>
-              ×
-            </button>
-          </div>
-
-          {workspaceAction === "monitor" ? (
-            <div className="patient-workspace-list">
-              {monitoredQueuePatients.length > 0 ? (
-                monitoredQueuePatients.map(({ patient, queueModule }) => (
-                  <div className="patient-workspace-row" key={`monitor-${patient.id}`}>
-                    <Icon type="users" size={18} />
-                    <div>
-                      <strong>{patient.name}</strong>
-                      <small>
-                        MRN {patient.regNo || patient.id} · Queued to {String(queueModule)}
-                      </small>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="patient-workspace-empty">
-                  No patient has been queued from this module yet.
-                </div>
-              )}
-            </div>
-          ) : workspaceAction === "duplicates" ? (
-            <div className="patient-workspace-list">
-              {duplicateCandidates.length === 0 ? (
-                <div className="patient-workspace-empty">
-                  No high-confidence duplicate records found in the current patient list.
-                </div>
-              ) : (
-                duplicateCandidates.map((pair) => (
-                  <div key={`${pair.patient.id}-${pair.other.id}`} className="patient-workspace-row">
-                    <Icon type="manage_search" size={18} />
-                    <div>
-                      <strong>{pair.patient.name} ↔ {pair.other.name}</strong>
-                      <small>
-                        Confidence {pair.score}% · {pair.patient.regNo || pair.patient.id} / {pair.other.regNo || pair.other.id}
-                      </small>
-                    </div>
-                    <button
-                      type="button"
-                      className="patient-workspace-action"
-                      onClick={() => {
-                        setWorkspaceAction("merge");
-                        setWorkspacePrimaryId(pair.patient.id);
-                        setWorkspaceSecondaryId(pair.other.id);
-                      }}
-                    >
-                      Review Merge
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          ) : (
-            <div className="patient-workspace-grid">
-              <label className="patient-workspace-field patient-workspace-span">
-                <span>Search patient by name, phone, national ID, or MRN</span>
-                <input
-                  value={workspaceQuery}
-                  onChange={(event) => setWorkspaceQuery(event.target.value)}
-                  placeholder="Start typing to find a registered patient..."
-                />
-              </label>
-              <label className="patient-workspace-field">
-                <span>Primary patient</span>
-                <select value={workspacePrimaryId} onChange={(event) => setWorkspacePrimaryId(event.target.value)}>
-                  <option value="">Select patient</option>
-                  {workspaceMatches.map((patient) => (
-                    <option key={patient.id} value={patient.id}>
-                      {patientLabel(patient)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {workspaceAction === "merge" && (
-                <label className="patient-workspace-field">
-                  <span>Duplicate record to retire</span>
-                  <select value={workspaceSecondaryId} onChange={(event) => setWorkspaceSecondaryId(event.target.value)}>
-                    <option value="">Select duplicate</option>
-                    {patients
-                      .filter((patient) => patient.id !== workspacePrimaryId)
-                      .map((patient) => (
-                        <option key={patient.id} value={patient.id}>
-                          {patientLabel(patient)}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
-
-              {workspaceAction === "photo" && (
-                <label className="patient-workspace-field">
-                  <span>Captured photo reference</span>
-                  <input
-                    value={workspacePhotoUrl}
-                    onChange={(event) => setWorkspacePhotoUrl(event.target.value)}
-                    placeholder="Paste uploaded image URL or file reference"
-                  />
-                </label>
-              )}
-
-              {workspaceAction === "vulnerability" && (
-                <div className="patient-workspace-field patient-workspace-span">
-                  <span>Special handling flags</span>
-                  <div className="patient-flag-grid">
-                    {vulnerabilityOptions.map((flag) => (
-                      <label key={flag}>
-                        <input
-                          type="checkbox"
-                          checked={workspaceFlags.includes(flag)}
-                          onChange={(event) =>
-                            setWorkspaceFlags((current) =>
-                              event.target.checked
-                                ? [...current, flag]
-                                : current.filter((item) => item !== flag),
-                            )
-                          }
-                        />
-                        {flag}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {workspaceAction === "identity-card" && workspaceIdentityCard ? (
-                <div className="patient-id-card-result patient-workspace-span">
-                  <div className="patient-id-card-brand">
-                    {workspaceIdentityCard.hospital?.logoUrl ? (
-                      <img src={resolveAssetUrl(workspaceIdentityCard.hospital.logoUrl)} alt="Hospital logo" className="patient-id-card-logo" />
-                    ) : (
-                      <div className="patient-id-card-mark">+</div>
-                    )}
-                    <div className="patient-id-card-hospital-copy">
-                      <span>{workspaceIdentityCard.hospital?.name || "Hospital"}</span>
-                      <strong>Patient Identity Card</strong>
-                      <small>{workspaceIdentityCard.hospital?.address || "Location not configured"}</small>
-                      <small>Tel: {workspaceIdentityCard.hospital?.phone || "Phone not configured"}</small>
-                    </div>
-                    {workspaceIdentityCard.qrImageUrl ? (
-                      <img src={workspaceIdentityCard.qrImageUrl} alt="Patient identity QR code" className="patient-id-card-header-qr" style={{ width: 44, height: 44 }} />
-                    ) : null}
-                  </div>
-                  <div className="patient-id-card-body">
-                    {workspaceIdentityCard.photoUrl ? (
-                      <img src={resolveAssetUrl(workspaceIdentityCard.photoUrl)} alt="Patient" className="patient-id-card-photo" />
-                    ) : (
-                      <div className="patient-id-card-photo patient-id-card-photo-empty">
-                        {String(workspaceIdentityCard.name || "P").slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="patient-id-card-fields">
-                      <div><span>Patient name</span><strong>{workspaceIdentityCard.name || "Patient"}</strong></div>
-                      <div><span>Medical record number</span><strong>{workspaceIdentityCard.mrn || "—"}</strong></div>
-                      <div><span>Date of birth</span><strong>{workspaceIdentityCard.dateOfBirth ? new Date(workspaceIdentityCard.dateOfBirth).toLocaleDateString() : "Not captured"}</strong></div>
-                      <div><span>Patient phone</span><strong>{workspaceIdentityCard.phone || "Not captured"}</strong></div>
-                      <div><span>Sex</span><strong>{workspaceIdentityCard.gender || "Not captured"}</strong></div>
-                    </div>
-                  </div>
-                  <div className="patient-id-card-actions">
-                    <button type="button" className="patient-workspace-submit" onClick={printIdentityCard}>
-                      Print / Save ID Card
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="patient-workspace-footer patient-workspace-span">
-                <button type="button" className="patient-workspace-submit" onClick={handleWorkspaceSubmit}>
-                  {workspaceAction === "insurance"
-                    ? "Verify Eligibility"
-                    : workspaceAction === "portal"
-                      ? "Create Portal Access"
-                      : workspaceAction === "photo"
-                        ? "Save Patient Photo"
-                        : workspaceAction === "vulnerability"
-                          ? "Save Vulnerability Flags"
-                          : workspaceAction === "identity-card"
-                            ? "Prepare ID Card"
-                            : "Record Merge Review"}
-                </button>
-                {workspaceStatus ? <strong>{workspaceStatus}</strong> : null}
-              </div>
-            </div>
-          )}
-        </section>
-        </div>
-      )}
+      <PatientWorkspacePopups
+        action={
+          workspaceAction &&
+          workspaceAction !== "identity-card" &&
+          workspaceAction !== "duplicates"
+            ? (workspaceAction as PatientWorkspaceActionKey)
+            : null
+        }
+        onClose={() => setWorkspaceAction(null)}
+        patients={patients}
+        monitoredQueue={monitoredQueuePatients.map((item) => ({
+          patient: item.patient,
+          queueModule: String(item.queueModule || "GENERAL"),
+          queuedAt: (item.patient as any)?.queuedAt || (item.patient as any)?.updatedAt || (item.patient as any)?.createdAt,
+          priority: (item.patient as any)?.priority || "ROUTINE",
+        }))}
+        vulnerabilityOptions={vulnerabilityOptions}
+        primaryId={workspacePrimaryId}
+        onPrimaryIdChange={setWorkspacePrimaryId}
+        secondaryId={workspaceSecondaryId}
+        onSecondaryIdChange={setWorkspaceSecondaryId}
+        selectedFlags={workspaceFlags}
+        onFlagsChange={setWorkspaceFlags}
+        photoUrl={workspacePhotoUrl}
+        onPhotoUrlChange={setWorkspacePhotoUrl}
+        statusMessage={workspaceStatus}
+        onSubmitLegacyAction={handleWorkspaceSubmit}
+        onPatientsChanged={async () => {
+          const latest = await fetchTenantPatients(undefined, facility?.id);
+          const mapped = latest.map(toFrontendPatient);
+          setPatients(mapped);
+          setStatsPatients(mapped);
+        }}
+        onNavigate={(path) => {
+          window.dispatchEvent(new CustomEvent("hmis:navigate", { detail: { path } }));
+        }}
+      />
 
       <div style={formOpen || selectedPatient ? { display: "none" } : undefined}>
       <div className="pv-table-meta">
@@ -2956,7 +2798,6 @@ function PatientsView() {
 
       {formOpen && (
         <PatientRegistrationForm
-          inline
           isOpen={formOpen}
           onClose={() => {
             setFormOpen(false);
@@ -3007,76 +2848,74 @@ function PatientsView() {
         />
       )}
 
-      {duplicateDetailsOpen && duplicatePatient ? (
-        <div className="patient-duplicate-modal" onClick={() => setDuplicateDetailsOpen(false)}>
-          <div className="patient-duplicate-panel" onClick={(event) => event.stopPropagation()}>
-            <div className="patient-duplicate-panel-head">
-              <h3>Possible Duplicate Patient</h3>
-              <button type="button" onClick={() => setDuplicateDetailsOpen(false)}>×</button>
-            </div>
-            <div className="patient-duplicate-detail-grid">
-              <span>Name</span><strong>{duplicatePatient.name || "—"}</strong>
-              <span>MRN</span><strong>{duplicatePatient.regNo || duplicatePatient.id}</strong>
-              <span>Phone</span><strong>{duplicatePatient.phone || "—"}</strong>
-              <span>National ID</span><strong>{duplicatePatient.nationalId || "—"}</strong>
-              <span>Date of Birth</span><strong>{String((duplicatePatient as any).dateOfBirth || "").slice(0, 10) || "—"}</strong>
-              <span>Gender</span><strong>{duplicatePatient.gender || "—"}</strong>
-            </div>
-            <div className="patient-duplicate-panel-actions">
-              <button type="button" onClick={autofillDuplicatePatient}>Auto Fill</button>
-              <button type="button" onClick={requestDuplicateMerge}>Request Merge</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <PatientIdCardDialog
+        open={workspaceAction === "identity-card"}
+        onClose={() => setWorkspaceAction(null)}
+        patients={patients}
+        initialPatientId={workspacePrimaryId || checkedInPatientId || ""}
+        facility={facility}
+        onStatus={(msg) => {
+          setWorkspaceStatus(msg);
+          showActionNotice(msg);
+        }}
+      />
 
-      {queuePatient ? (
-        <div className="patient-form-modal patient-queue-backdrop" onClick={() => !queueSaving && setQueuePatient(null)}>
-          <div className="patient-form-panel patient-queue-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="patient-form-header patient-queue-header">
-              <div className="patient-form-header-main">
-                <div className="patient-form-icon">
-                  <Icon type="calendar" size={20} />
-                </div>
-                <div>
-                  <h2 className="form-title">Queue Patient Next</h2>
-                  <p className="form-title-note">{queuePatient.name} is checked in. Select the next module before they appear elsewhere.</p>
-                </div>
-              </div>
-              <button type="button" className="patient-form-close patient-queue-close" onClick={() => setQueuePatient(null)} disabled={queueSaving}>
-                ×
-              </button>
-            </div>
-            <div className="patient-queue-body">
-              <label className="form-field patient-queue-field">
-                <span>Destination module *</span>
-                <input
-                  className="form-input"
-                  list="desktop-patient-queue-destinations"
-                  value={queueDestinationInput}
-                  onChange={(event) => setQueueDestinationInput(event.target.value)}
-                  placeholder="Type or select module, e.g. Outpatient / OPD"
-                  autoFocus
-                />
-                <datalist id="desktop-patient-queue-destinations">
-                  {patientQueueDestinations.map((destination) => (
-                    <option key={`${destination.departmentId}-${destination.label}`} value={destination.label} />
-                  ))}
-                </datalist>
-                <small>Queued patients become visible in the selected module queue only.</small>
-              </label>
-              <div className="form-actions">
-                <button type="button" className="form-cancel" onClick={() => setQueuePatient(null)} disabled={queueSaving}>
-                  Cancel
-                </button>
-                <button type="button" className="form-submit" onClick={queuePatientNext} disabled={queueSaving}>
-                  {queueSaving ? "Queuing..." : "Queue Patient"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <DuplicateReviewDialog
+        open={workspaceAction === "duplicates" || (duplicateDetailsOpen && Boolean(duplicatePatient))}
+        onClose={() => {
+          if (workspaceAction === "duplicates") setWorkspaceAction(null);
+          setDuplicateDetailsOpen(false);
+        }}
+        patients={patients}
+        onStatus={(msg) => {
+          setWorkspaceStatus(msg);
+          showActionNotice(msg);
+        }}
+        onMerged={async () => {
+          const latest = await fetchTenantPatients(undefined, facility?.id);
+          const mapped = latest.map(toFrontendPatient);
+          setPatients(mapped);
+          setStatsPatients(mapped);
+        }}
+      />
+
+      <PatientQueueDialog
+        open={Boolean(queuePatient)}
+        onClose={() => setQueuePatient(null)}
+        sourceModule="patient.registration"
+        sourceLabel="Patient Registration"
+        defaultDestination="OPD"
+        lockedPatient={
+          queuePatient
+            ? {
+                id: queuePatient.id,
+                name: queuePatient.name,
+                mrn: queuePatient.regNo || queuePatient.id,
+                phone: queuePatient.phone,
+              }
+            : null
+        }
+        destinations={patientQueueDestinations}
+        onQueued={({ patient, destination, token }) => {
+          const tokenNumber = token?.tokenNumber || patient.mrn;
+          const queuedPatient = {
+            ...queuePatient!,
+            queueStatus: destination.departmentId as Patient["queueStatus"],
+            queueModule: destination.label,
+            queueToken: tokenNumber,
+            queueSource: "patient.registration",
+            queuedFromPatientRegistration: true,
+            regNo: queuePatient!.regNo || tokenNumber,
+          };
+          rememberQueuedPatientLock(patient.id);
+          publishPatientModuleState(queuedPatient, true);
+          setPatients(
+            patients.map((p) => (p.id === patient.id ? { ...p, ...queuedPatient } : p)),
+          );
+          showActionNotice(`${patient.name} queued to ${destination.label}.`);
+          setQueueDestinationInput("");
+        }}
+      />
 
       {selectedPatient && (
         <PatientDrawer

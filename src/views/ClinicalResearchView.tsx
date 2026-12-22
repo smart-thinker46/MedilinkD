@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardCheck, FileCheck2, FileText, FlaskConical, Plus, RefreshCw, Search, ShieldCheck, TimerReset, UserPlus, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 
@@ -29,7 +30,7 @@ const formatDateTime = (value: any) => {
   return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 const patientName = (row: any) => [row?.firstName, row?.lastName].filter(Boolean).join(" ") || row?.patientCode || row?.mrn || "Unnamed patient";
-const toneFromNotice = (notice: string) => (/failed|blocked|expired|overdue|required|suspended|alert|cannot/i.test(notice) ? "warning" : "success");
+const toneFromNotice = (notice: string) => (/failed|blocked|expired|overdue|required|suspended|alert|cannot|could not|not licensed|not permitted|restricted|unavailable|unauthorized|403|401|error/i.test(notice) ? "warning" : "success");
 
 type FieldSpec = { name: string; label: string; type: string; required?: boolean; min?: number; max?: number };
 
@@ -207,6 +208,17 @@ export default function ClinicalResearchView() {
     }
     return true;
   };
+
+  useWorkspaceSectionSync({
+    moduleId: 32,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "protocol") setModal("protocol");
+      else if (action === "enroll") openEnroll();
+      else if (action === "ae") openAe();
+      else if (action === "crf") openCrf();
+    },
+  });
 
   const openEnroll = () => {
     if (!requireProtocol()) return;

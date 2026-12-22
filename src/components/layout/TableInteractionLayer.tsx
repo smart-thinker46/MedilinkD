@@ -262,16 +262,19 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
 
       const refresh = () => {
         const rows = Array.from(body.rows);
-        const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+        const dataRows = rows.filter(
+          (row) => !(row.cells.length === 1 && row.cells[0]?.colSpan > 1),
+        );
+        const pages = Math.max(1, Math.ceil(dataRows.length / pageSize));
         page = Math.min(page, pages - 1);
         rows.forEach((row, index) => {
           row.hidden =
-            rows.length > pageSize &&
+            dataRows.length > pageSize &&
             (index < page * pageSize || index >= (page + 1) * pageSize);
         });
-        pagination.hidden = rows.length <= pageSize;
-        status.textContent = rows.length
-          ? `Page ${page + 1} of ${pages} · ${rows.length} rows`
+        pagination.hidden = dataRows.length <= pageSize;
+        status.textContent = dataRows.length
+          ? `Page ${page + 1} of ${pages} · ${dataRows.length} rows`
           : "No rows";
         previous.disabled = page <= 0;
         next.disabled = page >= pages - 1;

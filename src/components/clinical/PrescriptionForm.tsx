@@ -127,57 +127,53 @@ export function PrescriptionForm({ visitId, patientId, activeMedications = [], a
   };
 
   return (
-    <form onSubmit={handleSubmit} className="bg-card p-6 rounded-2xl border border-border shadow-sm space-y-6">
-      <div className="form-title-block mb-4">
-        <div>
-          <h3 className="form-title">
-            <Pill className="w-6 h-6 text-primary" />
-            Computerized Provider Order Entry (CPOE)
-          </h3>
-          <p className="form-title-note">
-            Prescribe medications digitally. Orders are routed to the Pharmacy automatically.
-          </p>
-        </div>
+    <form onSubmit={handleSubmit} className="ml-form-section" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      <div className="ml-form-section-head">
+        <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <Pill size={18} aria-hidden="true" />
+          <span>Computerized Provider Order Entry (CPOE)</span>
+        </h4>
+        <p>Prescribe medications digitally. Orders are routed to the Pharmacy automatically.</p>
       </div>
 
       {(allergyWarning || interactionWarning) && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-900 flex gap-3 animate-in fade-in">
-          <AlertTriangle className="w-5 h-5 shrink-0" />
+        <div className="ml-form-error" role="alert">
+          <AlertTriangle size={16} aria-hidden="true" />
           <div>
-            <h4 className="font-bold text-sm">{allergyWarning ? "Drug-Allergy Hard Stop" : "Interaction Alert"}</h4>
-            <p className="text-sm mt-1">{allergyWarning || interactionWarning}</p>
+            <strong>{allergyWarning ? "Drug-Allergy Hard Stop" : "Interaction Alert"}:</strong>{" "}
+            <span>{allergyWarning || interactionWarning}</span>
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="space-y-1.5 md:col-span-2">
-          <label className="form-label">Drug Name *</label>
+      <div className="ml-form-grid-2">
+        <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}>
+          <span>Drug Name <em className="ml-form-required">*</em></span>
           <input
             type="text"
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             placeholder="e.g. Amoxicillin 500mg"
             value={drugName}
             onChange={(e) => setDrugName(e.target.value)}
             required
           />
-        </div>
+        </label>
 
-        <div className="space-y-1.5">
-          <label className="form-label">Dosage (per intake)</label>
+        <label className="ml-form-field">
+          <span>Dosage (per intake)</span>
           <input
             type="number"
             min="1"
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             value={dosage}
             onChange={(e) => setDosage(e.target.value)}
           />
-        </div>
+        </label>
 
-        <div className="space-y-1.5">
-          <label className="form-label">Route</label>
+        <label className="ml-form-field">
+          <span>Route</span>
           <select
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             value={route}
             onChange={(e) => setRoute(e.target.value)}
           >
@@ -187,12 +183,12 @@ export function PrescriptionForm({ visitId, patientId, activeMedications = [], a
             <option>SC (Subcutaneous)</option>
             <option>Topical</option>
           </select>
-        </div>
+        </label>
 
-        <div className="space-y-1.5">
-          <label className="form-label">Frequency</label>
+        <label className="ml-form-field">
+          <span>Frequency</span>
           <select
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             value={frequency}
             onChange={(e) => setFrequency(e.target.value)}
           >
@@ -203,49 +199,49 @@ export function PrescriptionForm({ visitId, patientId, activeMedications = [], a
             <option>PRN (As needed)</option>
             <option>STAT (Immediately)</option>
           </select>
-        </div>
+        </label>
 
-        <div className="space-y-1.5">
-          <label className="form-label">Duration (Days)</label>
+        <label className="ml-form-field">
+          <span>Duration (Days)</span>
           <input
             type="number"
             min="1"
-            className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50"
+            className="ml-form-input"
             value={durationDays}
             onChange={(e) => setDurationDays(e.target.value)}
             disabled={frequency === "STAT (Immediately)"}
           />
-        </div>
+        </label>
+
+        <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}>
+          <span>Pharmacy / Nursing Notes</span>
+          <textarea
+            className="ml-form-input"
+            placeholder="Special instructions..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </label>
       </div>
 
-      <div className="p-4 bg-primary/5 border border-primary/10 rounded-xl flex items-center justify-between">
-        <div className="flex items-center gap-2 text-primary font-medium">
-          <Calculator className="w-5 h-5" />
-          Auto-Calculated Quantity:
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)", border: "1px solid var(--ml-border)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, fontSize: "0.82rem", color: "var(--ml-brand)" }}>
+          <Calculator size={16} />
+          <span>Auto-Calculated Quantity:</span>
         </div>
-        <div className="text-xl font-bold text-primary">
-          {calculatedQuantity} {Number(calculatedQuantity) === 1 ? 'unit' : 'units'}
-        </div>
+        <strong style={{ fontSize: "0.95rem", color: "var(--ml-brand)" }}>
+          {calculatedQuantity} {Number(calculatedQuantity) === 1 ? "unit" : "units"}
+        </strong>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="form-label">Pharmacy / Nursing Notes</label>
-        <textarea
-          className="w-full px-4 py-3 bg-background border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/50 min-h-[80px]"
-          placeholder="Special instructions..."
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </div>
-
-      <div className="pt-4 flex justify-end">
+      <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: "8px", borderTop: "1px solid var(--ml-divider)" }}>
         <button
           disabled={loading || !!interactionWarning || !!allergyWarning}
           type="submit"
-          className="px-8 py-3 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90 transition-all shadow-md flex items-center gap-2 disabled:opacity-50"
+          className="ml-btn ml-btn-primary"
         >
-          <Send className="w-5 h-5" />
-          {loading ? "Routing..." : "Sign & Route to Pharmacy"}
+          <Send size={15} />
+          <span>{loading ? "Routing..." : "Sign & Route to Pharmacy"}</span>
         </button>
       </div>
     </form>

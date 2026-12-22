@@ -6,10 +6,11 @@ import { AppointmentForm } from "../components/appointments/AppointmentForm";
 import { api } from "../lib/api";
 import { setPatientQueueStatus } from "../lib/patientQueueState";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 const noticeTone = (message: string) => {
   const lower = message.toLowerCase();
-  if (lower.includes("failed") || lower.includes("error")) return "error";
+  if (lower.includes("failed") || lower.includes("error") || lower.includes("unable") || lower.includes("cannot")) return "error";
   if (lower.includes("no due") || lower.includes("enabled")) return "warning";
   if (lower.includes("notified") || lower.includes("offered")) return "info";
   return "success";
@@ -41,6 +42,23 @@ export default function AppointmentsView() {
   const [checkedInQueuePatients, setCheckedInQueuePatients] = useState<Record<string, boolean>>({});
   const [activeQueuePatient, setActiveQueuePatient] = useState<any | null>(null);
   const [appointmentStats, setAppointmentStats] = useState<any>({});
+
+  useWorkspaceSectionSync({
+    moduleId: 4,
+    onOverview: () => {
+      setIsFormOpen(false);
+      setWaitingListOpen(false);
+    },
+    onAction: (action) => {
+      if (action === "book") {
+        setSelectedSlot(null);
+        setSidebarInitialData(null);
+        setActiveQueuePatient(null);
+        setFormMode("booking");
+        setIsFormOpen(true);
+      }
+    },
+  });
 
   const load = async () => {
     setLoading(true);

@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
+import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -282,8 +284,11 @@ export default function NicuView() {
   const [lastJaundice, setLastJaundice] = useState<any>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadDenied, setLoadDenied] = useState(false);
   const [saving, setSaving] = useState("");
   const [waitingListOpen, setWaitingListOpen] = useState(false);
+  const [queueDialogOpen, setQueueDialogOpen] = useState(false);
   const [waitingListLoading, setWaitingListLoading] = useState(false);
   const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
   const [spellForm, setSpellForm] = useState(emptySpell);
@@ -301,28 +306,52 @@ export default function NicuView() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError("");
+    setLoadDenied(false);
     try {
-      const [dashRes, incRes, admRes, chartRes, bedsRes] = await Promise.all([
-        api.get("/nicu/dashboard").catch(() => ({ data: {} })),
-        api.get("/nicu/incubators", { params: { search: search.trim() || undefined } }).catch(() => ({ data: { items: [] } })),
-        api.get("/nicu/admissions", { params: { search: search.trim() || undefined } }).catch(() => ({ data: { items: [] } })),
-        api.get("/nicu/daily-charts", { params: { limit: 200 } }).catch(() => ({ data: { items: [] } })),
-        api.get("/nicu/beds").catch(() => ({ data: [] })),
+      const [dashRes, incRes, admRes, chartRes, bedsRes] = await Promise.allSettled([
+        api.get("/nicu/dashboard"),
+        api.get("/nicu/incubators", { params: { search: search.trim() || undefined } }),
+        api.get("/nicu/admissions", { params: { search: search.trim() || undefined } }),
+        api.get("/nicu/daily-charts", { params: { limit: 200 } }),
+        api.get("/nicu/beds"),
       ]);
-      const admRows = unwrapItems(admRes.data);
-      const chartRows = unwrapItems(chartRes.data);
-      setDashboard(dashRes.data || {});
-      setIncubators(unwrapItems(incRes.data));
+      const admRows = admRes.status === "fulfilled" ? unwrapItems(admRes.value.data) : [];
+      const chartRows = chartRes.status === "fulfilled" ? unwrapItems(chartRes.value.data) : [];
+      setDashboard(dashRes.status === "fulfilled" ? dashRes.value.data || {} : {});
+      setIncubators(incRes.status === "fulfilled" ? unwrapItems(incRes.value.data) : []);
       setAdmissions(admRows);
       setCharts(chartRows);
-      setAvailableBeds(Array.isArray(bedsRes.data) ? bedsRes.data : unwrapItems(bedsRes.data));
+      setAvailableBeds(
+        bedsRes.status === "fulfilled"
+          ? Array.isArray(bedsRes.value.data)
+            ? bedsRes.value.data
+            : unwrapItems(bedsRes.value.data)
+          : [],
+      );
+      const primaryErr =
+        admRes.status === "rejected"
+          ? admRes.reason
+          : dashRes.status === "rejected"
+            ? dashRes.reason
+            : incRes.status === "rejected"
+              ? incRes.reason
+              : null;
+      if (primaryErr) {
+        const info = parseApiFailure(primaryErr, "NICU worklist data could not be loaded.");
+        setLoadDenied(info.denied);
+        setLoadError(info.message);
+      }
       const patientId = selectedPatientId || admRows[0]?.patientId || chartRows[0]?.patientId || "";
       if (patientId) {
         setSelectedPatientId(patientId);
         await loadPatientTrends(patientId, admRows.find((a: any) => a.patientId === patientId));
       }
     } catch (error: any) {
-      showNotice(error?.response?.data?.message || "NICU data could not be loaded.", "error");
+      const info = parseApiFailure(error, "NICU data could not be loaded.");
+      setLoadDenied(info.denied);
+      setLoadError(info.message);
+      showNotice(info.message, "error");
     } finally {
       setLoading(false);
     }
@@ -686,7 +715,7 @@ export default function NicuView() {
         showNotice("NICU patient monitoring is ready. Select an admission to continue neonatal care.");
       }
       if (action === "queue-patient") {
-        showNotice("Use Patient Registration to select a patient and queue them to NICU.", "warning");
+        setQueueDialogOpen(true);
       }
     };
     const handleWaitingList = (event: Event) => {
@@ -1021,6 +1050,15 @@ export default function NicuView() {
         </div>
       ) : null}
 
+      {loadError ? (
+        <WorkspaceErrorBanner
+          title={loadDenied ? "NICU Access Restricted" : "NICU Data Issue"}
+          message={loadError}
+          denied={loadDenied}
+          onRetry={loadDenied ? undefined : () => void load()}
+        />
+      ) : null}
+
       <section className="nicu-stats">
         {stats.map((stat) => {
           const Icon = stat.icon;
@@ -1028,8 +1066,8 @@ export default function NicuView() {
             <article key={stat.label}>
               <Icon size={19} />
               <span>{stat.label}</span>
-              <strong>{Number(stat.value || 0).toLocaleString()}</strong>
-              <i>{loading ? "loading" : "live"}</i>
+              <strong>{loadError ? (loadDenied ? "Restricted" : "Load failed") : Number(stat.value || 0).toLocaleString()}</strong>
+              <i>{loading ? "loading" : loadError ? "retry above" : "live"}</i>
             </article>
           );
         })}
@@ -1825,6 +1863,27 @@ export default function NicuView() {
           </div>
         </NicuModal>
       ) : null}
+
+      <PatientQueueDialog
+        open={queueDialogOpen}
+        onClose={() => setQueueDialogOpen(false)}
+        sourceModule="nicu"
+        sourceLabel="NICU"
+        defaultDestination="NICU"
+        lockedPatient={
+          selectedAdmission?.patientId
+            ? {
+                id: String(selectedAdmission.patientId),
+                name: String(selectedAdmission.patientName || selectedAdmission.babyName || "Newborn"),
+                mrn: selectedAdmission.patientCode || "",
+              }
+            : null
+        }
+        onQueued={({ patient, destination }) => {
+          showNotice(`${patient.name} queued to ${destination.label}.`);
+          void loadWaitingList();
+        }}
+      />
     </main>
   );
 }
