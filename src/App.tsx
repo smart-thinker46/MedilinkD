@@ -8934,8 +8934,27 @@ export default function App() {
     showLoader("license");
     try {
       const currentFacilityCode = normalizeFacilityCode(licenseFacilityCode);
+      let activeFacilityId =
+        facility?.id && facility.id !== "facility" && facility.id !== "global"
+          ? String(facility.id).trim()
+          : "";
+      if (!activeFacilityId) {
+        try {
+          const savedRaw = localStorage.getItem(ACCOUNT_STORAGE_KEY);
+          if (savedRaw) {
+            const parsed = JSON.parse(savedRaw);
+            const savedId = String(parsed?.backendFacilityId || "").trim();
+            if (savedId && savedId !== "facility" && savedId !== "global") {
+              activeFacilityId = savedId;
+            }
+          }
+        } catch {
+          // ignore malformed local registration cache
+        }
+      }
       const response = (await activateLicense({
         licenseKey: normalizedKey,
+        ...(activeFacilityId ? { facilityId: activeFacilityId } : {}),
       })) as LicenseState;
       const resolvedFacilityCode = normalizeFacilityCode(
         String(response?.facilityCode || currentFacilityCode || ""),
@@ -8944,12 +8963,38 @@ export default function App() {
         setStoredFacilityCode(resolvedFacilityCode);
         setLicenseFacilityCode(resolvedFacilityCode);
       }
+      const resolvedFacilityId = String(
+        (response as any)?.facilityId || activeFacilityId || "",
+      ).trim();
+      if (resolvedFacilityId) {
+        setFacility((prev: any) => ({ ...prev, id: resolvedFacilityId }));
+        try {
+          const savedRaw = localStorage.getItem(ACCOUNT_STORAGE_KEY);
+          if (savedRaw) {
+            const parsed = JSON.parse(savedRaw);
+            localStorage.setItem(
+              ACCOUNT_STORAGE_KEY,
+              JSON.stringify({
+                ...parsed,
+                backendFacilityId: resolvedFacilityId,
+                ...(resolvedFacilityCode ? { registrationNumber: resolvedFacilityCode } : {}),
+              }),
+            );
+          }
+        } catch {
+          // ignore malformed local registration cache
+        }
+      }
       setLicenseStatus(response);
       setLicenseKey("");
       if (response?.active) {
+        localStorage.setItem("hmis_license_active", "true");
         setLicenseError("");
         const hasSession =
           sessionStorage.getItem(SESSION_STORAGE_KEY) === "active";
+        if (hasSession) {
+          void refreshAccessToken();
+        }
         setAuthScreen(hasSession ? "app" : "login");
       } else {
         setLicenseError("License activation failed. Please confirm the key.");

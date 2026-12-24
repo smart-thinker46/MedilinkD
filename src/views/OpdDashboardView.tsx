@@ -1,24 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { OrderInbox } from "../components/layout/OrderInbox";
+import { OpdWorkflowFormsModal, type OpdModal } from "../components/opd/OpdWorkflowFormsModal";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
-type OpdModal = "triage" | "consultation" | "referral" | "queue" | "waiting" | "orders" | null;
 const CHECKED_IN_STATES_KEY = "hmis_patient_module_states";
-
-const opdFormStages: Array<{
-  key: Exclude<OpdModal, null>;
-  label: string;
-  description: string;
-}> = [
-  { key: "queue", label: "Queue Patient", description: "Route to a service point" },
-  { key: "waiting", label: "Waiting List", description: "Check in and review patients" },
-  { key: "triage", label: "Triage Assessment", description: "Capture vitals and urgency" },
-  { key: "consultation", label: "Consultation Note", description: "Document clinical review" },
-  { key: "orders", label: "Clinical Orders", description: "Request diagnostics or care" },
-  { key: "referral", label: "Issue Referral", description: "Route the patient onward" },
-];
 
 const ICD_HINTS = [
   { code: "J18.1", label: "Lobar pneumonia, unspecified", terms: ["pneumon", "consolidation", "productive cough", "fever"] },
@@ -43,10 +30,13 @@ const defaultTriage = {
   gcs_total: "",
   blood_glucose_mmol_l: "",
   pregnancy_status: "Not applicable",
+  weeks_gestation: "",
+  allergies_confirmed: "true",
   clinical_observations: "",
 };
 
 const defaultConsultation = {
+  chief_complaint: "",
   history: "",
   pastMedicalHistory: "",
   surgicalHistory: "",
@@ -57,6 +47,7 @@ const defaultConsultation = {
   systemsReview: "",
   examination: "",
   assessment: "",
+  additional_diagnoses: "",
   plan: "",
   prescription: "",
   labTestName: "",
@@ -64,20 +55,6 @@ const defaultConsultation = {
   followUpInstructions: "",
   clinicalJustification: "",
   disposition: "Discharge home",
-};
-
-const consultationFieldMeta: Record<string, { label: string; hint: string }> = {
-  history: { label: "History of presenting illness", hint: "Add the relevant notes and supporting details." },
-  pastMedicalHistory: { label: "Past medical history", hint: "Record chronic conditions, admissions and important medical history." },
-  surgicalHistory: { label: "Past surgical history", hint: "Record previous operations and significant procedures." },
-  medicationHistory: { label: "Medication history", hint: "List current, recent and over-the-counter medicines." },
-  allergies: { label: "Allergies and adverse reactions", hint: "Record the allergen, reaction and severity, or state none known." },
-  familyHistory: { label: "Family history", hint: "Record relevant hereditary or familial conditions." },
-  socialHistory: { label: "Social history", hint: "Capture occupation, substance use, living situation and relevant context." },
-  systemsReview: { label: "Review of systems", hint: "Document relevant positive and negative findings." },
-  examination: { label: "Clinical examination", hint: "Record objective examination findings and measurements." },
-  assessment: { label: "Assessment / diagnosis", hint: "Summarise the clinical impression and working diagnosis." },
-  plan: { label: "Treatment plan", hint: "Document treatment, safety-netting and next clinical steps." },
 };
 
 const defaultReferral = {
@@ -97,8 +74,6 @@ const defaultOrder = {
   orderDetails: "",
 };
 
-const triageLevelOptions = ["1-Immediate", "2-Urgent", "3-Semi-urgent", "4-Non-urgent"];
-const urgencyOptions = ["Routine", "Urgent", "Emergency"];
 const opdQueueDestinations = [
   { label: "Laboratory", departmentId: "LABORATORY", queueType: "LABORATORY", tokenPrefix: "LAB" },
   { label: "Radiology", departmentId: "RADIOLOGY", queueType: "RADIOLOGY", tokenPrefix: "RAD" },
@@ -106,9 +81,6 @@ const opdQueueDestinations = [
   { label: "Inpatient", departmentId: "INPATIENT", queueType: "INPATIENT", tokenPrefix: "IPD" },
   { label: "Emergency", departmentId: "EMERGENCY", queueType: "EMERGENCY", tokenPrefix: "ER" },
 ];
-const optionalTriageFields = new Set(["pregnancy_status", "clinical_observations", "blood_glucose_mmol_l"]);
-const numericTriageFields = new Set(["temperature_c", "pulse_bpm", "respiratory_rate", "spo2", "weight_kg", "height_cm", "pain_score", "gcs_total", "blood_glucose_mmol_l"]);
-const narrativeTriageFields = new Set(["chief_complaint", "clinical_observations"]);
 
 const noticeTone = (message: string) => {
   const lower = message.toLowerCase();
@@ -166,7 +138,7 @@ export function OpdDashboardView() {
   const [consultForm, setConsultForm] = useState(defaultConsultation);
   const [referralForm, setReferralForm] = useState(defaultReferral);
   const [orderForm, setOrderForm] = useState(defaultOrder);
-  const [orderFlags] = useState({
+  const [orderFlags, setOrderFlags] = useState({
     lab: false,
     radiology: false,
     pharmacy: false,
@@ -179,6 +151,9 @@ export function OpdDashboardView() {
   const [checkedInPatient, setCheckedInPatient] = useState<any>(null);
   const [queuePatientId, setQueuePatientId] = useState("");
   const [queueDestination, setQueueDestination] = useState("LABORATORY");
+  const [queuePriority, setQueuePriority] = useState("NORMAL");
+  const [queueLane, setQueueLane] = useState("GENERAL");
+  const [queueNotes, setQueueNotes] = useState("");
   const [waitingSearch, setWaitingSearch] = useState("");
   const [waitingCheckInDate, setWaitingCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [search, setSearch] = useState("");
@@ -418,6 +393,7 @@ export function OpdDashboardView() {
     if (workflow === "consultation") {
       setConsultForm((previous) => ({
         ...previous,
+        chief_complaint: previous.chief_complaint || triageForm.chief_complaint || resolvedToken.statusReason || "",
         assessment: previous.assessment || resolvedToken.statusReason || "",
       }));
     }
@@ -486,16 +462,18 @@ export function OpdDashboardView() {
     }
     setSaving(true);
     try {
+      const priorityNum = queuePriority === "EMERGENCY" ? 1 : queuePriority === "URGENT" ? 2 : 3;
       const payload = {
         patientId,
         visitId: patientToken.visitId,
         departmentId: destination.departmentId,
         queueType: destination.queueType,
         tokenPrefix: destination.tokenPrefix,
-        queueLane: "GENERAL",
-        priority: 3,
+        queueLane: queueLane || "GENERAL",
+        priority: priorityNum,
+        priorityLevel: queuePriority,
         source: "opd",
-        notes: `Queued from Outpatient / OPD to ${destination.label}`,
+        notes: queueNotes.trim() || `Queued from Outpatient / OPD to ${destination.label}`,
       };
       await api.post("/opd/queue/token", payload).catch((error) => {
         if ([404, 405].includes(error?.response?.status)) return api.post("/queue/token", payload);
@@ -602,9 +580,10 @@ export function OpdDashboardView() {
         visitId: activeToken.visitId,
         queueToken: activeToken.tokenNumber,
         doctorId: activeToken.doctorId,
-        chiefComplaint: triageForm.chief_complaint || activeToken.statusReason,
+        chiefComplaint: consultForm.chief_complaint || triageForm.chief_complaint || activeToken.statusReason,
         clinicalExamination: consultForm.examination,
         diagnosis: consultForm.assessment,
+        additionalDiagnoses: consultForm.additional_diagnoses,
         treatmentPlan: consultForm.plan,
         completionNotes: consultForm.history,
         notes: [
@@ -823,6 +802,13 @@ export function OpdDashboardView() {
             Triage, consultation, orders, prescriptions, follow-up, and referrals from one workbench.
           </div>
         </div>
+        <div className="pv-header-actions">
+          <button className="opd-header-action" type="button" onClick={() => setModal("waiting")}>
+            <ModuleIcon name="clinical_clipboard" className="w-4 h-4" />
+            <span>OPD Waiting List</span>
+            <b>{waitingCount}</b>
+          </button>
+        </div>
       </div>
 
       {/* Stats Cards Row */}
@@ -832,14 +818,18 @@ export function OpdDashboardView() {
             type="button"
             key={stat.label}
             className={`pv-stat-card is-clickable ${activeStat === stat.label ? "is-active" : ""}`}
-            style={{ borderLeftColor: stat.color || "#1e3a8a" }}
+            style={{ "--opd-stat-color": stat.color || "#1e3a8a" } as React.CSSProperties}
+            data-stat-label={stat.label}
             aria-pressed={activeStat === stat.label}
             onClick={() => {
               setActiveStat(stat.label);
               document.querySelector(".pv-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
           >
-            <p className="pv-stat-label">{stat.label}</p>
+            <div className="opd-stat-heading">
+              <span className="opd-stat-marker" aria-hidden="true" />
+              <p className="pv-stat-label">{stat.label}</p>
+            </div>
             <p className="pv-stat-value">{stat.value}</p>
             {stat.note ? <p className="pv-stat-note">{stat.note}</p> : null}
           </button>
@@ -950,561 +940,69 @@ export function OpdDashboardView() {
         </table>
       </div>
 
-      {/* Modals */}
-      {modal && (
-        <div className="module-form-overlay" role="dialog" aria-modal="true" onClick={() => setModal(null)}>
-          <div
-            className={`module-form-panel module-form-panel-opd opd-mode-${modal}`}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              "--module-form-accent": modal === "triage" ? "#059669" : modal === "referral" ? "#7c3aed" : "#2563eb",
-              "--module-form-accent-dark": modal === "triage" ? "#064e3b" : modal === "referral" ? "#2e1065" : "#102554",
-            } as any}
-          >
-            <aside className="opd-form-rail" aria-label="OPD form stages">
-              <div className="opd-form-rail-heading">
-                <span className="opd-form-rail-kicker">OPD WORKFLOW</span>
-                <strong>Patient care stages</strong>
-                <small>Move between the queue, clinical forms and referral steps.</small>
-              </div>
-              <nav className="opd-form-steps" aria-label="Form stages">
-                {opdFormStages.map((stage, index) => (
-                  <button
-                    key={stage.key}
-                    className={`opd-form-step ${modal === stage.key ? "is-active" : ""}`}
-                    type="button"
-                    onClick={() => handleFormStageChange(stage.key)}
-                    aria-current={modal === stage.key ? "step" : undefined}
-                  >
-                    <span className="opd-form-step-number">{index + 1}</span>
-                    <span className="opd-form-step-copy">
-                      <strong>{stage.label}</strong>
-                      <small>{stage.description}</small>
-                    </span>
-                  </button>
-                ))}
-              </nav>
-              <div className="opd-form-rail-footer">
-                <span>Current patient</span>
-                <strong>{activeToken ? patientDisplay(activeToken) : "No patient selected"}</strong>
-              </div>
-            </aside>
-
-            <div className="opd-form-main">
-              <div className="module-form-header">
-                <div>
-                  <p className="module-form-kicker">
-                    {modal === "waiting"
-                      ? "OPD queue"
-                      : modal === "queue" || modal === "orders"
-                      ? "OPD workflow"
-                      : "Active patient"}
-                  </p>
-                  <h3 className="module-form-title">
-                    {modal === "waiting"
-                      ? "Open Waiting List"
-                      : modal === "queue"
-                      ? "Queue Patient"
-                      : modal === "orders"
-                      ? `Orders · ${patientDisplay(activeToken)}`
-                      : `${patientDisplay(activeToken)} · ${activeToken?.tokenNumber || "No token"}`}
-                  </h3>
-                </div>
-                <button className="module-modal-close" onClick={() => setModal(null)} type="button">
-                  ×
-                </button>
-              </div>
-
-            {/* Queue Modal */}
-            {modal === "queue" && (
-              <div className="module-form-body">
-                <div className="module-form-grid">
-                  <label className="module-form-field is-wide">
-                    <span>Patient</span>
-                    <select
-                      className="module-form-input"
-                      value={queuePatientId}
-                      onChange={(e) => setQueuePatientId(e.target.value)}
-                      required
-                    >
-                      <option value="">Select a patient from the OPD worklist</option>
-                      {queueCandidates.map((token) => (
-                        <option key={token.patientId} value={token.patientId}>
-                          {patientDisplay(token)} · {token.tokenNumber || "No token"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Queue to module</span>
-                    <select
-                      className="module-form-input"
-                      value={queueDestination}
-                      onChange={(e) => setQueueDestination(e.target.value)}
-                      required
-                    >
-                      {opdQueueDestinations.map((d) => (
-                        <option key={d.departmentId} value={d.departmentId}>
-                          {d.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <div className="module-form-footer">
-                  <button
-                    className="topbar-logout-btn module-form-submit"
-                    onClick={submitQueuePatient}
-                    disabled={saving || queueCandidates.length === 0}
-                    type="button"
-                  >
-                    {saving ? "Queueing..." : "Queue Patient"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Waiting List Modal */}
-            {modal === "waiting" && (
-              <div className="module-form-body">
-                <div className="opd-waiting-overview">
-                  <div>
-                    <span>Queue patients</span>
-                    <strong>{tokens.filter((t) => ["WAITING", "CALLED"].includes(String(t.status || "").toUpperCase())).length}</strong>
-                  </div>
-                  <div>
-                    <span>Showing</span>
-                    <strong>{waitingTokens.length}</strong>
-                  </div>
-                </div>
-                <div className="opd-waiting-toolbar">
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#475569" }}>Check-in date:</span>
-                    <input
-                      type="date"
-                      value={waitingCheckInDate}
-                      onChange={(e) => setWaitingCheckInDate(e.target.value)}
-                      style={{ padding: "4px 8px", fontSize: "0.78rem", border: "1px solid #cbd5e1", borderRadius: "4px" }}
-                    />
-                  </div>
-                  <input
-                    type="search"
-                    value={waitingSearch}
-                    onChange={(e) => setWaitingSearch(e.target.value)}
-                    placeholder="Search patient, MRN or token"
-                    aria-label="Search OPD waiting list"
-                  />
-                  <button type="button" onClick={() => void load()} disabled={saving}>
-                    Refresh
-                  </button>
-                </div>
-                <div className="opd-waiting-list">
-                  {waitingTokens.length === 0 ? (
-                    <p className="opd-waiting-empty">No patients are currently waiting.</p>
-                  ) : (
-                    waitingTokens.map((token, idx) => (
-                      <div className="opd-waiting-row" key={token.tokenId || token.id || idx}>
-                        <button
-                          type="button"
-                          className="opd-waiting-select"
-                          onClick={() => {
-                            setSelectedToken(token);
-                            setModal(null);
-                          }}
-                        >
-                          <strong>{patientDisplay(token)}</strong>
-                          <span>
-                            <b>{token.tokenNumber || "No token"}</b>
-                            <em>{token.priority || "NORMAL"}</em>
-                            <i>{token.status || "WAITING"}</i>
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          className="opd-waiting-checkin"
-                          disabled={saving}
-                          onClick={() =>
-                            void (String(token.status || "").toUpperCase() === "IN_SERVICE"
-                              ? checkOutWaitingPatient(token)
-                              : checkInWaitingPatient(token))
-                          }
-                        >
-                          {saving
-                            ? "Updating..."
-                            : String(token.status || "").toUpperCase() === "IN_SERVICE"
-                            ? "Check out"
-                            : "Check in"}
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Triage Modal */}
-            {modal === "triage" && (
-              <div className="module-form-body">
-                <div className="module-form-grid">
-                  {Object.keys(defaultTriage).map((key) => (
-                    <label key={key} className="module-form-field">
-                      <span>{key.replace(/_/g, " ")}</span>
-                      {key === "triage_level" ? (
-                        <select
-                          required
-                          className="module-form-input"
-                          value={triageForm.triage_level}
-                          onChange={(e) => setTriageForm((p) => ({ ...p, triage_level: e.target.value }))}
-                        >
-                          {triageLevelOptions.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      ) : narrativeTriageFields.has(key) ? (
-                        <textarea
-                          required={!optionalTriageFields.has(key)}
-                          className="module-form-input module-form-textarea"
-                          rows={4}
-                          value={(triageForm as any)[key]}
-                          onChange={(e) => setTriageForm((p) => ({ ...p, [key]: e.target.value }))}
-                        />
-                      ) : (
-                        <input
-                          required={!optionalTriageFields.has(key)}
-                          type={numericTriageFields.has(key) ? "number" : "text"}
-                          className="module-form-input"
-                          value={(triageForm as any)[key]}
-                          onChange={(e) => setTriageForm((p) => ({ ...p, [key]: e.target.value }))}
-                        />
-                      )}
-                    </label>
-                  ))}
-                </div>
-                <div className="module-form-footer">
-                  <button
-                    className="topbar-logout-btn module-form-submit"
-                    onClick={submitTriage}
-                    disabled={saving}
-                    type="button"
-                  >
-                    {saving ? "Saving..." : "Save Triage"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Orders Modal */}
-            {modal === "orders" && (
-              <div className="module-form-body">
-                <div className="module-form-grid opd-order-grid">
-                  <label className="module-form-field">
-                    <span>Order type</span>
-                    <select
-                      className="module-form-input"
-                      value={orderForm.orderType}
-                      onChange={(e) =>
-                        setOrderForm((p) => ({
-                          ...p,
-                          orderType: e.target.value,
-                          destinationModule:
-                            e.target.value === "LAB"
-                              ? "LABORATORY"
-                              : e.target.value === "RADIOLOGY" || e.target.value === "PHARMACY" || e.target.value === "PRESCRIPTION"
-                              ? e.target.value === "RADIOLOGY"
-                                ? "RADIOLOGY"
-                                : "PHARMACY"
-                              : "OPD",
-                        }))
-                      }
-                    >
-                      <option value="LAB">Laboratory</option>
-                      <option value="RADIOLOGY">Radiology</option>
-                      <option value="PHARMACY">Pharmacy</option>
-                      <option value="PRESCRIPTION">Prescription</option>
-                      <option value="PROCEDURE">Procedure</option>
-                      <option value="REFERRAL">Internal referral</option>
-                      <option value="FOLLOW_UP">Follow-up</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Priority</span>
-                    <select
-                      className="module-form-input"
-                      value={orderForm.priority}
-                      onChange={(e) => setOrderForm((p) => ({ ...p, priority: e.target.value }))}
-                    >
-                      <option value="ROUTINE">Routine</option>
-                      <option value="URGENT">Urgent</option>
-                      <option value="STAT">STAT</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Clinical indication</span>
-                    <textarea
-                      className="module-form-input module-form-textarea"
-                      rows={3}
-                      value={orderForm.clinicalIndication}
-                      onChange={(e) => setOrderForm((p) => ({ ...p, clinicalIndication: e.target.value }))}
-                      placeholder="Why is this order clinically required?"
-                    />
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Order details</span>
-                    <textarea
-                      className="module-form-input module-form-textarea"
-                      rows={5}
-                      value={orderForm.orderDetails}
-                      onChange={(e) => setOrderForm((p) => ({ ...p, orderDetails: e.target.value }))}
-                      placeholder="Test, medication, procedure or referral details"
-                    />
-                  </label>
-                </div>
-                <div className="module-form-footer">
-                  <button
-                    className="topbar-logout-btn module-form-submit"
-                    onClick={submitOrder}
-                    disabled={saving}
-                    type="button"
-                  >
-                    {saving ? "Saving..." : "Create Order"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Consultation Workbench Modal */}
-            {modal === "consultation" && (
-              <div className="module-form-body opd-consult-workbench">
-                <aside className="pv-section" style={{ minWidth: "260px", background: "#f8fafc", padding: "16px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
-                  <h4 className="text-sm font-bold" style={{ color: "#0f172a", marginBottom: "8px" }}>Patient Clinical Context</h4>
-                  <div style={{ fontSize: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
-                    <p><strong>Name:</strong> {patientContext ? `${patientContext.firstName || ""} ${patientContext.lastName || ""}` : (activeToken?.patientName || "Patient")}</p>
-                    <p><strong>MRN:</strong> {patientContext?.patientCode || activeToken?.mrn || "—"}</p>
-                    <p><strong>Age/Gender:</strong> {patientContext?.gender || "—"} · DOB: {patientContext?.dateOfBirth ? new Date(patientContext.dateOfBirth).toLocaleDateString() : "—"}</p>
-                    <p style={{ color: "#b91c1c" }}><strong>Allergies:</strong> {patientContext?.allergies || "No known allergies documented"}</p>
-                    <p><strong>Blood Group:</strong> {patientContext?.bloodGroup || "—"}</p>
-                    <div style={{ borderTop: "1px solid #cbd5e1", paddingTop: "6px", marginTop: "4px" }}>
-                      <strong>Triage Vitals:</strong>
-                      <p>BP: {activeToken?.bloodPressure || triageForm.blood_pressure || "—"}</p>
-                      <p>Pulse: {activeToken?.pulse || triageForm.pulse_bpm || "—"} bpm · SpO2: {activeToken?.spo2 || triageForm.spo2 || "—"}%</p>
-                      <p>Temp: {triageForm.temperature_c || "—"} °C · Pain: {triageForm.pain_score || "—"}/10</p>
-                      <p>Priority: <span style={{ fontWeight: 700, color: activeToken?.priorityColor || "#16a34a" }}>{activeToken?.priority || "NORMAL"}</span></p>
-                    </div>
-                  </div>
-                </aside>
-                <section className="pv-section">
-                  {(
-                    [
-                      "history",
-                      "pastMedicalHistory",
-                      "surgicalHistory",
-                      "medicationHistory",
-                      "allergies",
-                      "familyHistory",
-                      "socialHistory",
-                      "systemsReview",
-                      "examination",
-                      "assessment",
-                      "plan",
-                    ] as const
-                  ).map((key) => (
-                    <label key={key} className="module-form-field is-wide">
-                      <span className="opd-consult-label">{consultationFieldMeta[key].label}</span>
-                      <small className="opd-consult-hint">{consultationFieldMeta[key].hint}</small>
-                      <textarea
-                        required
-                        className="module-form-input module-form-textarea opd-consult-textarea"
-                        rows={4}
-                        value={consultForm[key]}
-                        onChange={(e) => setConsultForm((p) => ({ ...p, [key]: e.target.value }))}
-                      />
-                    </label>
-                  ))}
-                  <label className="module-form-field is-wide" style={{ borderTop: "2px solid #e2e8f0", paddingTop: "14px", marginTop: "14px" }}>
-                    <span className="opd-consult-label" style={{ fontWeight: 700, color: "#1e3a8a", fontSize: "14px" }}>Encounter Disposition (Mandatory)</span>
-                    <small className="opd-consult-hint">Document final ambulatory outcome before closing encounter.</small>
-                    <select
-                      className="module-form-input"
-                      value={consultForm.disposition || "Discharge home"}
-                      onChange={(e) => setConsultForm((p) => ({ ...p, disposition: e.target.value }))}
-                      required
-                      style={{ padding: "8px 12px", borderRadius: "6px", border: "1px solid #94a3b8", fontWeight: 600 }}
-                    >
-                      <option value="Discharge home">Discharge home (Complete visit)</option>
-                      <option value="Follow-up in OPD">Follow-up in OPD clinic</option>
-                      <option value="Refer internally">Refer internally to Specialist</option>
-                      <option value="Refer externally">Refer externally to another hospital</option>
-                      <option value="Admit to Inpatient">Admit to Inpatient (IPD admission request)</option>
-                      <option value="Emergency escalation">Emergency escalation (Transfer to ER)</option>
-                      <option value="Await investigation">Await investigation results</option>
-                      <option value="Procedure required">Procedure required</option>
-                    </select>
-                  </label>
-                  {icdSuggestions.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {icdSuggestions.map((item) => (
-                        <button
-                          key={item.code}
-                          type="button"
-                          className="pv-badge"
-                          onClick={() => setConsultForm((p) => ({ ...p, assessment: `${item.code} ${item.label}` }))}
-                        >
-                          {item.code} {item.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {cdssWarning && (
-                    <div className="p-3 rounded border border-red-200 bg-red-50 text-red-700 text-sm">
-                      {cdssWarning}
-                    </div>
-                  )}
-                  {readinessReport && (
-                    <div style={{ marginTop: "12px", padding: "10px", background: readinessReport.isReadyForClosure ? "#f0fdf4" : "#fef2f2", border: `1px solid ${readinessReport.isReadyForClosure ? "#86efac" : "#fca5a5"}`, borderRadius: "0px", fontSize: "0.85rem" }}>
-                      <div style={{ fontWeight: 700, color: readinessReport.isReadyForClosure ? "#166534" : "#991b1b" }}>
-                        Encounter Readiness Check: {readinessReport.isReadyForClosure ? "ELIGIBLE FOR CLOSURE" : "DISCHARGE BLOCKED"}
-                      </div>
-                      {readinessReport.blockingIssues?.length > 0 && (
-                        <ul style={{ margin: "6px 0 0 16px", padding: 0, color: "#991b1b" }}>
-                          {readinessReport.blockingIssues.map((issue: string, idx: number) => (
-                            <li key={idx}>{issue}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {readinessReport.warnings?.length > 0 && (
-                        <ul style={{ margin: "6px 0 0 16px", padding: 0, color: "#854d0e" }}>
-                          {readinessReport.warnings.map((warn: string, idx: number) => (
-                            <li key={idx}>Warning: {warn}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                  {showAddendumBox && (
-                    <div style={{ marginTop: "12px", padding: "10px", background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "0px" }}>
-                      <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#334155", marginBottom: "4px" }}>
-                        Clinical Note Addendum (Appended to signed record)
-                      </label>
-                      <textarea
-                        value={addendumText}
-                        onChange={(e) => setAddendumText(e.target.value)}
-                        placeholder="Document post-signature amendments, clinical clarifications or patient updates..."
-                        rows={3}
-                        style={{ width: "100%", padding: "8px", border: "1px solid #94a3b8", borderRadius: "0px", fontSize: "0.85rem" }}
-                      />
-                      <div style={{ marginTop: "6px", display: "flex", gap: "8px" }}>
-                        <button
-                          type="button"
-                          onClick={handleAddAddendum}
-                          disabled={saving}
-                          style={{ padding: "6px 12px", background: "#2563eb", color: "#fff", border: "none", borderRadius: "0px", fontSize: "0.82rem", cursor: "pointer" }}
-                        >
-                          Submit Signed Addendum
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => { setShowAddendumBox(false); setAddendumText(""); }}
-                          style={{ padding: "6px 12px", background: "#f1f5f9", color: "#475569", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "0.82rem", cursor: "pointer" }}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </section>
-                <div className="module-form-footer is-wide" style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap", alignItems: "center" }}>
-                  <button
-                    type="button"
-                    onClick={checkEncounterReadiness}
-                    style={{ padding: "8px 12px", background: "#f8fafc", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "0.85rem", cursor: "pointer", fontWeight: 600 }}
-                  >
-                    Check Discharge Readiness
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddendumBox((p) => !p)}
-                    style={{ padding: "8px 12px", background: "#f8fafc", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: "0px", fontSize: "0.85rem", cursor: "pointer", fontWeight: 600 }}
-                  >
-                    Add Clinical Addendum
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSignEncounter}
-                    disabled={saving}
-                    style={{ padding: "8px 12px", background: "#059669", color: "#fff", border: "none", borderRadius: "0px", fontSize: "0.85rem", cursor: "pointer", fontWeight: 600 }}
-                  >
-                    Sign Clinical Note
-                  </button>
-                  <button
-                    className="topbar-logout-btn module-form-submit"
-                    onClick={submitConsultation}
-                    disabled={saving}
-                    type="button"
-                    style={{ borderRadius: "0px" }}
-                  >
-                    {saving ? "Saving..." : "Complete Consultation"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Referral Modal */}
-            {modal === "referral" && (
-              <div className="module-form-body">
-                <div className="module-form-grid">
-                  {Object.keys(defaultReferral).map((key) => (
-                    <label
-                      key={key}
-                      className={`module-form-field ${key.includes("reason") || key.includes("summary") ? "is-wide" : ""}`}
-                    >
-                      <span>{key.replace(/_/g, " ")}</span>
-                      {key.includes("reason") || key.includes("summary") ? (
-                        <textarea
-                          required
-                          className="module-form-input min-h-[90px]"
-                          value={(referralForm as any)[key]}
-                          onChange={(e) => setReferralForm((p) => ({ ...p, [key]: e.target.value }))}
-                        />
-                      ) : key === "urgency" ? (
-                        <select
-                          className="module-form-input"
-                          value={referralForm.urgency}
-                          onChange={(e) => setReferralForm((p) => ({ ...p, urgency: e.target.value }))}
-                        >
-                          {urgencyOptions.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          className="module-form-input"
-                          value={(referralForm as any)[key]}
-                          onChange={(e) => setReferralForm((p) => ({ ...p, [key]: e.target.value }))}
-                        />
-                      )}
-                    </label>
-                  ))}
-                </div>
-                <div className="module-form-footer">
-                  <button
-                    className="topbar-logout-btn module-form-submit"
-                    onClick={submitReferral}
-                    disabled={saving}
-                    type="button"
-                  >
-                    {saving ? "Saving..." : "Generate Referral"}
-                  </button>
-                </div>
-              </div>
-            )}
-            </div>
-          </div>
-        </div>
-      )}
+      <OpdWorkflowFormsModal
+        modal={modal}
+        onClose={() => setModal(null)}
+        onStageChange={handleFormStageChange}
+        activeToken={activeToken}
+        patientName={activeToken ? patientDisplay(activeToken) : "No patient selected"}
+        saving={saving}
+        queuePatientId={queuePatientId}
+        onQueuePatientIdChange={setQueuePatientId}
+        queueDestination={queueDestination}
+        onQueueDestinationChange={setQueueDestination}
+        queuePriority={queuePriority}
+        onQueuePriorityChange={setQueuePriority}
+        queueLane={queueLane}
+        onQueueLaneChange={setQueueLane}
+        queueNotes={queueNotes}
+        onQueueNotesChange={setQueueNotes}
+        queueCandidates={queueCandidates}
+        queueDestinations={opdQueueDestinations}
+        patientDisplayFn={patientDisplay}
+        onSubmitQueue={() => void submitQueuePatient()}
+        tokens={tokens}
+        waitingTokens={waitingTokens}
+        waitingCheckInDate={waitingCheckInDate}
+        onWaitingCheckInDateChange={setWaitingCheckInDate}
+        waitingSearch={waitingSearch}
+        onWaitingSearchChange={setWaitingSearch}
+        onRefreshWaiting={() => void load()}
+        onSelectWaitingToken={(token) => {
+          setSelectedToken(token);
+          setModal(null);
+        }}
+        onCheckInWaiting={(token) => void checkInWaitingPatient(token)}
+        onCheckOutWaiting={(token) => void checkOutWaitingPatient(token)}
+        triageForm={triageForm}
+        onTriageFieldChange={(key, val) => setTriageForm((p) => ({ ...p, [key]: val }))}
+        onSubmitTriage={() => void submitTriage()}
+        patientContext={patientContext}
+        consultForm={consultForm}
+        onConsultFieldChange={(key, val) => setConsultForm((p) => ({ ...p, [key]: val }))}
+        orderFlags={orderFlags}
+        onOrderFlagChange={(key, val) => setOrderFlags((p) => ({ ...p, [key]: val }))}
+        icdSuggestions={icdSuggestions}
+        cdssWarning={cdssWarning}
+        readinessReport={readinessReport}
+        showAddendumBox={showAddendumBox}
+        onToggleAddendumBox={() => {
+          setShowAddendumBox((p) => !p);
+          if (showAddendumBox) setAddendumText("");
+        }}
+        addendumText={addendumText}
+        onAddendumTextChange={setAddendumText}
+        onSubmitAddendum={() => void handleAddAddendum()}
+        onCheckReadiness={() => void checkEncounterReadiness()}
+        onSignEncounter={() => void handleSignEncounter()}
+        onSubmitConsultation={() => void submitConsultation()}
+        orderForm={orderForm}
+        onOrderFormChange={(patch) => setOrderForm((p) => ({ ...p, ...patch }))}
+        onSubmitOrder={() => void submitOrder()}
+        referralForm={referralForm}
+        onReferralFieldChange={(key, val) => setReferralForm((p) => ({ ...p, [key]: val }))}
+        onSubmitReferral={() => void submitReferral()}
+      />
 
       {/* Action Toast */}
       {notice && (

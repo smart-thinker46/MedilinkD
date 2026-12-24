@@ -164,7 +164,7 @@ describe("Medilink Desktop — Unified Module Workspace Architecture & UX Redesi
       React.createElement(orderMod.OrderInbox, { destinationModule: "LAB", onClose: () => {}, inline: true }),
     );
     assert.match(orderHtml, /ml-inline-panel/);
-    assert.match(orderHtml, /Laboratory Order Inbox/);
+    assert.match(orderHtml, /Laboratory Order Worklist/);
     assert.match(orderHtml, /Routing: LABORATORY \+ LAB/);
     assert.match(orderHtml, /Back to Worklist/);
     assert.equal(orderHtml.includes("fixed inset-0"), false);
@@ -172,7 +172,7 @@ describe("Medilink Desktop — Unified Module Workspace Architecture & UX Redesi
     const ipdOrderHtml = renderToStaticMarkup(
       React.createElement(orderMod.OrderInbox, { destinationModule: "IPD", onClose: () => {}, inline: true }),
     );
-    assert.match(ipdOrderHtml, /Inpatient &amp; Ward Order Inbox/);
+    assert.match(ipdOrderHtml, /Inpatient &amp; Ward Order Worklist/);
     assert.match(ipdOrderHtml, /Routing: INPATIENT \+ IPD \+ WARD/);
     assert.equal(ipdOrderHtml.includes("fixed inset-0"), false);
 
@@ -760,5 +760,508 @@ describe("Medilink Desktop — Unified Module Workspace Architecture & UX Redesi
     assert.match(queueViewSrc, /4000/);
     assert.match(queueViewSrc, /hmis:patient-queued/);
     assert.match(queueViewSrc, /callRowToken/);
+  });
+
+  it("renders OpdWorkflowFormsModal using PatientRegistrationForm prf-* design across all 6 OPD forms", async () => {
+    const { OpdWorkflowFormsModal, OPD_FORM_STAGES } = await compileAndRequire(
+      "src/components/opd/OpdWorkflowFormsModal.tsx",
+      "opdWorkflowFormsModal.cjs",
+    );
+
+    assert.equal(OPD_FORM_STAGES.length, 6);
+
+    const baseProps = {
+      onClose: () => {},
+      onStageChange: () => {},
+      activeToken: {
+        patientId: "pat-1",
+        patientName: "Grace Wanjiku",
+        tokenNumber: "OPD-009",
+        status: "IN_SERVICE",
+        doctorName: "Dr. Mutua",
+      },
+      patientName: "Grace Wanjiku",
+      saving: false,
+      queuePatientId: "pat-1",
+      onQueuePatientIdChange: () => {},
+      queueDestination: "LABORATORY",
+      onQueueDestinationChange: () => {},
+      queuePriority: "NORMAL",
+      onQueuePriorityChange: () => {},
+      queueLane: "GENERAL",
+      onQueueLaneChange: () => {},
+      queueNotes: "",
+      onQueueNotesChange: () => {},
+      queueCandidates: [{ patientId: "pat-1", patientName: "Grace Wanjiku", tokenNumber: "OPD-009" }],
+      queueDestinations: [{ label: "Laboratory", departmentId: "LABORATORY" }],
+      patientDisplayFn: (r) => r.patientName || "Unknown",
+      onSubmitQueue: () => {},
+      tokens: [{ tokenId: "t-1", patientId: "pat-1", patientName: "Grace Wanjiku", tokenNumber: "OPD-009", status: "IN_SERVICE" }],
+      waitingTokens: [{ tokenId: "t-1", patientId: "pat-1", patientName: "Grace Wanjiku", tokenNumber: "OPD-009", status: "IN_SERVICE" }],
+      waitingCheckInDate: "2026-12-23",
+      onWaitingCheckInDateChange: () => {},
+      waitingSearch: "",
+      onWaitingSearchChange: () => {},
+      onRefreshWaiting: () => {},
+      onSelectWaitingToken: () => {},
+      onCheckInWaiting: () => {},
+      onCheckOutWaiting: () => {},
+      triageForm: {
+        chief_complaint: "Fever",
+        triage_level: "2-Urgent",
+        temperature_c: "38.4",
+        pulse_bpm: "96",
+        blood_pressure: "118/76",
+        respiratory_rate: "20",
+        spo2: "97",
+        weight_kg: "64",
+        height_cm: "166",
+        pain_score: "4",
+        gcs_total: "15",
+        blood_glucose_mmol_l: "5.4",
+        pregnancy_status: "Pregnant",
+        weeks_gestation: "24",
+        allergies_confirmed: "true",
+        clinical_observations: "",
+      },
+      onTriageFieldChange: () => {},
+      onSubmitTriage: () => {},
+      patientContext: { firstName: "Grace", lastName: "Wanjiku", patientCode: "MRN-109", bloodGroup: "O+", allergies: "Penicillin" },
+      consultForm: {
+        chief_complaint: "3-day fever",
+        history: "3-day fever",
+        pastMedicalHistory: "",
+        surgicalHistory: "",
+        medicationHistory: "",
+        allergies: "Penicillin",
+        familyHistory: "",
+        socialHistory: "",
+        systemsReview: "",
+        examination: "Alert, febrile",
+        assessment: "R50.9 Fever",
+        additional_diagnoses: "Viral syndrome",
+        plan: "CBC and antipyretic",
+        prescription: "",
+        labTestName: "CBC",
+        radiologyTestName: "",
+        followUpInstructions: "",
+        clinicalJustification: "",
+        disposition: "Discharge home",
+      },
+      onConsultFieldChange: () => {},
+      orderFlags: { lab: true, radiology: false, pharmacy: false, followUp: false },
+      onOrderFlagChange: () => {},
+      icdSuggestions: [{ code: "R50.9", label: "Fever, unspecified" }],
+      cdssWarning: "",
+      readinessReport: null,
+      showAddendumBox: false,
+      onToggleAddendumBox: () => {},
+      addendumText: "",
+      onAddendumTextChange: () => {},
+      onSubmitAddendum: () => {},
+      onCheckReadiness: () => {},
+      onSignEncounter: () => {},
+      onSubmitConsultation: () => {},
+      orderForm: {
+        orderType: "LAB",
+        destinationModule: "LABORATORY",
+        priority: "URGENT",
+        clinicalIndication: "Rule out infection",
+        orderDetails: "Complete Blood Count",
+      },
+      onOrderFormChange: () => {},
+      onSubmitOrder: () => {},
+      referralForm: {
+        referred_to_department: "SPECIALIST_CLINIC",
+        referred_to_doctor: "Dr. Kilonzo",
+        reason_for_referral: "Persistent pyrexia",
+        urgency: "Urgent",
+        clinical_summary: "Febrile 3 days",
+        externalFacility: "",
+      },
+      onReferralFieldChange: () => {},
+      onSubmitReferral: () => {},
+    };
+
+    for (const stage of ["queue", "waiting", "triage", "consultation", "orders", "referral"]) {
+      const html = renderToStaticMarkup(
+        React.createElement(OpdWorkflowFormsModal, { ...baseProps, modal: stage }),
+      );
+      assert.match(html, /prf-dialog-overlay/);
+      assert.match(html, /prf-sheet/);
+      assert.match(html, /prf-rail/);
+      assert.match(html, /prf-steps/);
+      assert.match(html, /prf-head/);
+      assert.match(html, /prf-body/);
+      assert.match(html, /prf-foot/);
+      if (stage === "triage") {
+        assert.match(html, /Weeks gestation/);
+        assert.match(html, /Allergies status confirmed/);
+      }
+      if (stage === "consultation") {
+        assert.match(html, /Additional \/ differential diagnoses/);
+      }
+    }
+  });
+
+  it("renders IpdWorkflowFormsModal using PatientRegistrationForm prf-* design across all 7 IPD forms", async () => {
+    const { IpdWorkflowFormsModal, IPD_FORM_STAGES } = await compileAndRequire(
+      "src/components/ipd/IpdWorkflowFormsModal.tsx",
+      "ipdWorkflowFormsModal.cjs",
+    );
+
+    assert.equal(IPD_FORM_STAGES.length, 7);
+
+    const baseProps = {
+      onClose: () => {},
+      onStageChange: () => {},
+      saving: false,
+      checkedInPatient: { patientId: "pat-ipd-1", patientName: "Peter Kamau", mrn: "MRN-301" },
+      selectedAdmission: {
+        id: "adm-1",
+        patientId: "pat-ipd-1",
+        patientName: "Peter Kamau",
+        status: "ADMITTED",
+        lengthOfStayDays: 3,
+        admissionSeverity: "URGENT",
+        allergies: "None",
+        admittingClinician: "Dr. Njoroge",
+        insuranceScheme: "SHA",
+        currentBed: { bedNumber: "B-12", ward: { name: "Male Medical" } },
+      },
+      activeAdmissions: [
+        {
+          id: "adm-1",
+          patientId: "pat-ipd-1",
+          patientName: "Peter Kamau",
+          currentBed: { bedNumber: "B-12", ward: { name: "Male Medical" } },
+        },
+      ],
+      availableBeds: [{ id: "bed-1", wardName: "Male Medical", bedNumber: "B-14", bedType: "Standard" }],
+      patientNameFn: (r) => r.patientName || "Unknown",
+      admissionBedLabelFn: (r) => (r.currentBed ? `${r.currentBed.ward.name} - ${r.currentBed.bedNumber}` : "No bed"),
+      losLabelFn: (d) => `${d}d 0h`,
+      admissionForm: {
+        admissionType: "ELECTIVE",
+        admissionSource: "OPD",
+        admissionSeverity: "ROUTINE",
+        requiredCareLevel: "GENERAL_WARD",
+        admittingClinician: "Dr. Njoroge",
+        initialDiagnosis: "Pneumonia",
+        admissionReason: "IV antibiotics",
+        allergies: "None",
+        insuranceScheme: "SHA",
+        insurancePreAuth: "PA-9921",
+        authorizationStatus: "APPROVED",
+        expectedLengthOfStayDays: "4",
+        expectedDischargeDate: "2026-12-27",
+        initialDeposit: "5000",
+        bedId: "bed-1",
+        consentObtained: true,
+        notes: "",
+      },
+      onAdmissionFieldChange: () => {},
+      onSubmitAdmission: () => {},
+      bedAllocationMode: "occupy",
+      onBedAllocationModeChange: () => {},
+      onSubmitAllocate: () => {},
+      transferForm: { toBedId: "bed-1", reason: "Step-down", authorizedBy: "Dr. Njoroge" },
+      onTransferFieldChange: () => {},
+      onSubmitTransfer: () => {},
+      chargeForm: { description: "Daily bed charge", quantity: "1", unitPrice: "3000", notes: "" },
+      onChargeFieldChange: () => {},
+      onSubmitCharge: () => {},
+      queuePatientId: "pat-ipd-1",
+      onQueuePatientIdChange: () => {},
+      queueDestination: "NURSING",
+      onQueueDestinationChange: () => {},
+      queueDestinations: [{ label: "Nursing", departmentId: "NURSING" }],
+      onSubmitQueue: () => {},
+      onOpenWardWorkspace: () => {},
+      dischargeForm: {
+        finalDiagnosis: "Resolved pneumonia",
+        dischargeSummary: "Completed IV course",
+        outcome: "Improved",
+        conditionAtDischarge: "Improved",
+        dischargeMedications: "Amoxicillin 500mg TDS x 5d",
+        followUpDate: "2026-12-30",
+        followUpDoctor: "Dr. Njoroge",
+        followUpInstructions: "Return if fever recurs",
+        woundCareInstructions: "",
+        dietaryInstructions: "",
+        referringBackTo: "",
+        forceDischarge: false,
+      },
+      onDischargeFieldChange: () => {},
+      onSubmitDischarge: () => {},
+    };
+
+    for (const stage of ["admission", "allocate", "transfer", "chart", "charge", "queue", "discharge"]) {
+      const html = renderToStaticMarkup(
+        React.createElement(IpdWorkflowFormsModal, { ...baseProps, modal: stage }),
+      );
+      assert.match(html, /prf-dialog-overlay/);
+      assert.match(html, /prf-sheet/);
+      assert.match(html, /prf-rail/);
+      assert.match(html, /prf-steps/);
+      assert.match(html, /prf-head/);
+      assert.match(html, /prf-body/);
+      assert.match(html, /prf-foot/);
+      if (stage === "admission") {
+        assert.match(html, /Admission consent obtained/);
+        assert.match(html, /Pre-authorisation ref/);
+      }
+      if (stage === "discharge") {
+        assert.match(html, /Discharge medications/);
+        assert.match(html, /Condition at discharge/);
+      }
+    }
+  });
+
+  it("renders redesigned OrderInbox and UnifiedOrdersWorklist across modules with live sync and Escape support", async () => {
+    const { OrderInbox } = await compileAndRequire(
+      "src/components/layout/OrderInbox.tsx",
+      "orderInbox.cjs",
+    );
+
+    for (const mod of ["OPD", "INPATIENT", "LABORATORY", "RADIOLOGY", "PHARMACY", "NURSING", "EMERGENCY", "THEATRE", "BLOOD_BANK", "ICU"]) {
+      const html = renderToStaticMarkup(
+        React.createElement(OrderInbox, {
+          destinationModule: mod,
+          onClose: () => {},
+        }),
+      );
+      assert.match(html, /ml-orders-backdrop/);
+      assert.match(html, /ml-orders-modal-shell/);
+      assert.match(html, /ml-orders-modal-head/);
+      assert.match(html, /Order Worklist/);
+      assert.match(html, /ml-orders-sync-pill/);
+      assert.match(html, /ml-orders-split/);
+    }
+
+    const inboxSrc = fs.readFileSync(path.join(DESKTOP_ROOT, "src/components/layout/OrderInbox.tsx"), "utf8");
+    assert.match(inboxSrc, /Escape/);
+
+    const worklistSrc = fs.readFileSync(path.join(DESKTOP_ROOT, "src/components/orders/UnifiedOrdersWorklist.tsx"), "utf8");
+    assert.match(worklistSrc, /fetchClinicalOrderById/);
+    assert.match(worklistSrc, /RESULT_REVIEWED/);
+    assert.match(worklistSrc, /15000/);
+  });
+
+  it("provides unified top-right popup notifications with tone detection and synthesized sound", async () => {
+    const soundMod = await compileAndRequire(
+      "src/lib/notificationSound.ts",
+      "notificationSound.cjs",
+    );
+
+    assert.equal(soundMod.inferNotificationTone("module-toast is-success", "Patient saved successfully"), "success");
+    assert.equal(soundMod.inferNotificationTone("module-toast", "Admission failed: missing diagnosis"), "error");
+    assert.equal(soundMod.inferNotificationTone("module-notice-toast is-error", "Saved"), "error");
+    assert.equal(soundMod.inferNotificationTone("module-notice-toast is-warning", "Check in required"), "warning");
+    assert.equal(soundMod.inferNotificationTone("module-toast", "Please select a bed before transfer"), "warning");
+    assert.equal(soundMod.inferNotificationTone("module-toast", "Calling token OPD-004"), "info");
+    assert.equal(soundMod.isLoadingOnlyNotification("Loading inpatient module..."), true);
+    assert.equal(soundMod.isLoadingOnlyNotification("Loading failed with HTTP 500"), false);
+
+    soundMod.setNotificationSoundEnabled(false);
+    assert.equal(soundMod.isNotificationSoundEnabled(), false);
+    soundMod.setNotificationSoundEnabled(true);
+    assert.equal(soundMod.isNotificationSoundEnabled(), true);
+
+    const observerMod = await compileAndRequire(
+      "src/components/workspace/NotificationSoundObserver.tsx",
+      "notificationSoundObserver.cjs",
+    );
+    assert.match(observerMod.HMIS_TOAST_SELECTOR, /\.module-toast/);
+    assert.match(observerMod.HMIS_TOAST_SELECTOR, /\.module-notice-toast/);
+    assert.match(observerMod.HMIS_TOAST_SELECTOR, /\.patient-action-toast/);
+    assert.match(observerMod.HMIS_TOAST_SELECTOR, /\.prf-toast\.show/);
+
+    const mainSrc = fs.readFileSync(path.join(DESKTOP_ROOT, "src/main.tsx"), "utf8");
+    assert.match(mainSrc, /NotificationSoundObserver/);
+
+    const cssSrc = fs.readFileSync(path.join(DESKTOP_ROOT, "src/styles/module-workspace.css"), "utf8");
+    assert.match(cssSrc, /top:\s*76px\s*!important/);
+    assert.match(cssSrc, /right:\s*20px\s*!important/);
+    assert.match(cssSrc, /z-index:\s*10050\s*!important/);
+    assert.match(cssSrc, /@keyframes hmisToastSlideIn/);
+    assert.match(cssSrc, /data-hmis-toast-tone="error"/);
+    assert.match(cssSrc, /data-hmis-toast-tone="warning"/);
+  });
+
+  it("renders EmergencyWorkflowFormsModal using PatientRegistrationForm prf-* design across all 8 stages and 9 clinical tabs", async () => {
+    const { EmergencyWorkflowFormsModal, EMERGENCY_FORM_STAGES } = await compileAndRequire(
+      "src/components/emergency/EmergencyWorkflowFormsModal.tsx",
+      "emergencyWorkflowFormsModal.cjs",
+    );
+
+    assert.equal(EMERGENCY_FORM_STAGES.length, 8);
+
+    const baseProps = {
+      onClose: () => {},
+      onStageChange: () => {},
+      selectedCase: {
+        id: "er-case-1",
+        patientId: "pat-er-1",
+        patientName: "David Ochieng",
+        patientCode: "ER-2026-009",
+        triageLevel: "LEVEL_1",
+        bedLocation: "RESUS_BAY_1",
+      },
+      edBays: [{ id: "RESUS_BAY_1", name: "Resus Bay 1 (Red)" }],
+      registering: false,
+      submittingAction: false,
+      formData: {
+        identityType: "REGISTERED",
+        patientId: "pat-er-1",
+        gender: "UNKNOWN",
+        estimatedAge: "",
+        unknownCategory: "",
+        priority: "RED",
+        triageSystem: "SATS",
+        modeOfArrival: "AMBULANCE",
+        initialBay: "RESUS_BAY_1",
+        mechanismOfInjury: "RTA",
+        chiefComplaint: "Chest pain",
+        temperatureC: "36.8",
+        pulseBpm: "110",
+        bloodPressure: "90/60",
+        spo2: "94",
+        respiratoryRate: "24",
+        painScore: "8",
+        avpu: "Alert",
+        gcsTotal: "14",
+        notes: "",
+      },
+      onFormDataChange: () => {},
+      onSubmitRegister: () => {},
+      resusSeconds: 125,
+      resusTimerActive: true,
+      onToggleResusTimer: () => {},
+      resusEvents: [{ eventType: "CPR_CYCLE_START", elapsedTime: "02:05", rosc: false }],
+      resusForm: { eventType: "DEFIBRILLATION", dose: "200J Biphasic", rhythm: "VF", rosc: false, notes: "" },
+      onResusFormChange: () => {},
+      onSubmitResus: () => {},
+      traumaForm: {
+        mechanism: "RTA_HIGH_SPEED",
+        headAis: 2,
+        faceAis: 0,
+        chestAis: 3,
+        abdomenAis: 0,
+        extremitiesAis: 1,
+        externalAis: 0,
+        bloodLoss: "500 mL",
+        policeStation: "Central",
+        officerName: "Cpl. Mwangi",
+        obNumber: "OB 42/2026",
+        notes: "",
+      },
+      onTraumaFormChange: () => {},
+      calculatedIss: 14,
+      issSeverityLabel: { text: "Moderate", color: "#d97706" },
+      onSubmitTrauma: () => {},
+      statForm: {
+        serviceType: "LABORATORY",
+        testPreset: "ABG_LACTATE",
+        orderDetails: "ABG + Lactate",
+        clinicalNotes: "Hypotension",
+      },
+      onStatFormChange: () => {},
+      onSubmitStatOrder: () => {},
+      transferBay: "RESUS_BAY_1",
+      onTransferBayChange: () => {},
+      transferNotes: "",
+      onTransferNotesChange: () => {},
+      onSubmitBayTransfer: () => {},
+      clinicalTab: "vitals",
+      onClinicalTabChange: () => {},
+      vitalObsForm: {
+        systolicBp: "110",
+        diastolicBp: "70",
+        pulseRate: "98",
+        respiratoryRate: "20",
+        temperature: "37.0",
+        oxygenSaturation: "96",
+        gcs: "15",
+        disabilityAvpu: "Alert",
+        painScale: "4",
+        revisedAcuity: "",
+        notes: "",
+      },
+      onVitalObsFormChange: () => {},
+      onSubmitVitalObs: () => {},
+      clinicalNoteForm: { primarySurvey: "ABCDE ok", historyPresentIllness: "", physicalExam: "", workingDiagnosis: "ACS", plan: "", notes: "" },
+      onClinicalNoteFormChange: () => {},
+      onSubmitClinicalNote: () => {},
+      medForm: { medicationName: "Aspirin", dose: "300mg", route: "PO", status: "ADMINISTERED", prescriptionId: "", allergiesChecked: true, isHighAlert: true, witnessNurseName: "Nurse Mary", reason: "" },
+      onMedFormChange: () => {},
+      onSubmitMedication: () => {},
+      procForm: { procedureName: "IV Line", indication: "Fluids", findings: "Patent", complications: "None" },
+      onProcFormChange: () => {},
+      onSubmitProcedure: () => {},
+      referralForm: { referralType: "INTERNAL_SPECIALIST", targetDepartment: "CARDIOLOGY", urgency: "STAT", reason: "STEMI" },
+      onReferralFormChange: () => {},
+      onSubmitReferral: () => {},
+      handoverForm: { handoverType: "WARD_TRANSFER", receivingClinician: "Dr. Ali", situation: "ACS", background: "", assessment: "", recommendation: "" },
+      onHandoverFormChange: () => {},
+      onSubmitHandover: () => {},
+      reconcileForm: { patientId: "pat-er-1", confirmOverwrite: false, notes: "" },
+      onReconcileFormChange: () => {},
+      onSubmitReconcile: () => {},
+      billingForm: { serviceCode: "ED_CONSULT", serviceName: "ED Consult", amount: "2500", quantity: "1", description: "" },
+      onBillingFormChange: () => {},
+      onSubmitBilling: () => {},
+      caseTimeline: [{ type: "TRIAGE", createdAt: "2026-12-23T10:00:00Z", data: { level: "LEVEL_1" } }],
+      dispoForm: {
+        outcome: "DISCHARGED",
+        wardId: "",
+        bedId: "",
+        destinationWard: "Medical",
+        responsibleClinician: "Dr. Ali",
+        transferFacility: "",
+        finalDiagnosis: "Stable",
+        treatmentProvided: "Observed",
+        returnPrecautions: "Return if pain recurs",
+        lastKnownLocation: "",
+        staffNotified: "",
+        deathTime: "",
+        pronouncingDoctor: "",
+        notes: "",
+      },
+      onDispoFormChange: () => {},
+      onSubmitDisposition: () => {},
+      configForm: {
+        level1ReassessmentMinutes: "15",
+        level2ReassessmentMinutes: "30",
+        level3ReassessmentMinutes: "60",
+        level4ReassessmentMinutes: "120",
+        level5ReassessmentMinutes: "240",
+        referralEscalationSlaMinutes: "20",
+      },
+      onConfigFormChange: () => {},
+      onSubmitConfig: () => {},
+    };
+
+    for (const stage of ["register", "resus", "trauma", "stat", "bay", "clinical", "disposition", "config"]) {
+      const html = renderToStaticMarkup(
+        React.createElement(EmergencyWorkflowFormsModal, { ...baseProps, modal: stage }),
+      );
+      assert.match(html, /prf-dialog-overlay/);
+      assert.match(html, /prf-sheet/);
+      assert.match(html, /prf-rail/);
+      assert.match(html, /prf-steps/);
+      assert.match(html, /prf-head/);
+      assert.match(html, /prf-body/);
+      assert.match(html, /prf-foot/);
+    }
+
+    for (const tab of ["vitals", "note", "meds", "proc", "referral", "handover", "reconcile", "billing", "timeline"]) {
+      const html = renderToStaticMarkup(
+        React.createElement(EmergencyWorkflowFormsModal, { ...baseProps, modal: "clinical", clinicalTab: tab }),
+      );
+      assert.match(html, /prf-tags/);
+      if (tab === "meds") assert.match(html, /Witness nurse/);
+      if (tab === "handover") assert.match(html, /Structured ISBAR handover/);
+    }
   });
 });

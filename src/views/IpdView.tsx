@@ -5,10 +5,8 @@ import { api } from "../lib/api";
 import { navigateToPath } from "../lib/navigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { ArrowLeft, BedDouble, Activity, ClipboardList, Layers } from "lucide-react";
-import { OrderInbox } from "../components/layout/OrderInbox";
 import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
-
-type IpdModal = "admission" | "allocate" | "transfer" | "charge" | "discharge" | "queue" | "chart" | null;
+import { IpdWorkflowFormsModal, type IpdModal } from "../components/ipd/IpdWorkflowFormsModal";
 
 const ipdQueueDestinations = [
   { label: "Nursing", departmentId: "NURSING", queueType: "NURSING", tokenPrefix: "NUR" },
@@ -28,12 +26,14 @@ const defaultAdmissionForm = {
   admissionReason: "",
   allergies: "",
   insuranceScheme: "",
+  insurancePreAuth: "",
   authorizationStatus: "PENDING",
   expectedLengthOfStayDays: "3",
   expectedDischargeDate: "",
   paymentMode: "CASH",
   initialDeposit: "",
   bedId: "",
+  consentObtained: false,
   notes: "",
 };
 
@@ -54,6 +54,14 @@ const defaultDischargeForm = {
   finalDiagnosis: "",
   dischargeSummary: "",
   outcome: "Improved",
+  conditionAtDischarge: "Improved",
+  dischargeMedications: "",
+  followUpDate: "",
+  followUpDoctor: "",
+  followUpInstructions: "",
+  woundCareInstructions: "",
+  dietaryInstructions: "",
+  referringBackTo: "",
   forceDischarge: false,
   amaReason: "",
   risksExplained: false,
@@ -114,7 +122,6 @@ export default function IpdView() {
   const [loadError, setLoadError] = useState("");
   const [loadDenied, setLoadDenied] = useState(false);
   const [modal, setModal] = useState<IpdModal>(null);
-  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [selectedAdmission, setSelectedAdmission] = useState<any>(null);
   const [admissionForm, setAdmissionForm] = useState(defaultAdmissionForm);
   const [transferForm, setTransferForm] = useState(defaultTransferForm);
@@ -208,6 +215,30 @@ export default function IpdView() {
     [dashboard],
   );
 
+  useEffect(() => {
+    const handleSidebarAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action === "monitor-patient") {
+        window.setTimeout(() => document.querySelector(".ipd-table-wrap, .pv-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+        setNotice("Inpatient monitoring view is ready. Select an admission row to continue.");
+      }
+      if (action === "queue-patient") {
+        const target = selectedAdmission || activeAdmissions[0];
+        if (!target?.patientId) {
+          setNotice("No active inpatient is available to queue.");
+          return;
+        }
+        setSelectedAdmission(target);
+        setQueuePatientId(String(target.patientId));
+        setQueueDestination("NURSING");
+        setModal("queue");
+      }
+    };
+
+    window.addEventListener("hmis:ipd-sidebar-action", handleSidebarAction);
+    return () => window.removeEventListener("hmis:ipd-sidebar-action", handleSidebarAction);
+  }, [activeAdmissions, selectedAdmission]);
+
   const availableBeds = useMemo(
     () =>
       wards.flatMap((ward) =>
@@ -234,7 +265,6 @@ export default function IpdView() {
     moduleId: 2,
     onOverview: () => {
       setModal(null);
-      setShowOrdersWorklist(false);
     },
     onAction: (action) => {
       if (action === "admission") {
@@ -291,8 +321,7 @@ export default function IpdView() {
     setModal(action);
   };
 
-  const submitAdmission = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const submitAdmission = async () => {
     const patientId = String(checkedInPatient?.patientId || checkedInPatient?.id || "").trim();
     if (!patientId) {
       setNotice("Check in a patient first before creating an inpatient admission.");
@@ -312,12 +341,14 @@ export default function IpdView() {
         admissionReason: admissionForm.admissionReason,
         allergies: admissionForm.allergies,
         insuranceScheme: admissionForm.insuranceScheme,
+        insurancePreAuth: admissionForm.insurancePreAuth || undefined,
         authorizationStatus: admissionForm.authorizationStatus,
         expectedLengthOfStayDays: Number(admissionForm.expectedLengthOfStayDays || 0),
         expectedDischargeDate: admissionForm.expectedDischargeDate || undefined,
         paymentMode: admissionForm.paymentMode,
         initialDeposit: admissionForm.initialDeposit || 0,
         bedId: admissionForm.bedId || undefined,
+        consentObtained: Boolean(admissionForm.consentObtained),
         notes: admissionForm.notes,
       });
       setNotice("Patient admitted. Bed, ward worklist, and inpatient billing mode updated.");
@@ -333,8 +364,7 @@ export default function IpdView() {
 
   const [bedAllocationMode, setBedAllocationMode] = useState<"occupy" | "reserve">("occupy");
 
-  const allocateBed = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const allocateBed = async () => {
     if (!selectedAdmission?.id || !admissionForm.bedId) {
       setNotice("Select an admission and available bed.");
       return;
@@ -360,8 +390,7 @@ export default function IpdView() {
     }
   };
 
-  const transferBed = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const transferBed = async () => {
     if (!selectedAdmission?.id || !transferForm.toBedId) {
       setNotice("Select a destination bed for transfer.");
       return;
@@ -383,8 +412,7 @@ export default function IpdView() {
     }
   };
 
-  const queuePatient = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const queuePatient = async () => {
     const admission = activeAdmissions.find((row: any) => String(row?.patientId || "") === queuePatientId);
     const destination = ipdQueueDestinations.find((item) => item.departmentId === queueDestination);
     if (!admission?.patientId || !destination) {
@@ -417,8 +445,7 @@ export default function IpdView() {
     }
   };
 
-  const postDailyCharge = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const postDailyCharge = async () => {
     if (!selectedAdmission?.id) return;
     setSaving(true);
     try {
@@ -457,8 +484,7 @@ export default function IpdView() {
     }
   };
 
-  const finalDischarge = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const finalDischarge = async () => {
     if (!selectedAdmission?.id) return;
     setSaving(true);
     try {
@@ -466,6 +492,14 @@ export default function IpdView() {
         finalDiagnosis: dischargeForm.finalDiagnosis,
         dischargeSummary: dischargeForm.dischargeSummary,
         outcome: dischargeForm.outcome,
+        conditionAtDischarge: dischargeForm.conditionAtDischarge,
+        dischargeMedications: dischargeForm.dischargeMedications,
+        followUpDate: dischargeForm.followUpDate || undefined,
+        followUpDoctor: dischargeForm.followUpDoctor || undefined,
+        followUpInstructions: dischargeForm.followUpInstructions,
+        woundCareInstructions: dischargeForm.woundCareInstructions || undefined,
+        dietaryInstructions: dischargeForm.dietaryInstructions || undefined,
+        referringBackTo: dischargeForm.referringBackTo || undefined,
         forceDischarge: dischargeForm.forceDischarge,
         amaReason: dischargeForm.amaReason,
         risksExplained: dischargeForm.risksExplained,
@@ -613,9 +647,14 @@ export default function IpdView() {
         actions={
           <div className="ipd-action-bar">
             <button
-              className="ipd-workflow-btn"
-              style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
-              onClick={() => setShowOrdersWorklist(true)}
+              className="ipd-workflow-btn is-orders"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("hmis:open-module-orders", {
+                    detail: { destinationModule: "INPATIENT" },
+                  }),
+                )
+              }
               type="button"
             >
               <Layers size={14} /> Orders Worklist
@@ -648,346 +687,59 @@ export default function IpdView() {
         }
       />
 
-      {modal ? (
-        <div className="module-form-overlay">
-          <div
-            className="module-form-panel ipd-modal-panel"
-            style={{ "--module-form-accent": "#2563eb", "--module-form-accent-dark": "#102554" } as any}
-          >
-            <div className="module-form-header">
-              <div>
-                <p className="module-form-kicker">Inpatient workflow</p>
-                <h3 className="module-form-title">
-                  {modal === "admission" ? "Electronic Admission" : modal === "chart" ? `Ward Chart · ${patientName(selectedAdmission)}` : `${patientName(selectedAdmission)} · ${modal}`}
-                </h3>
-              </div>
-              <button className="module-modal-close" onClick={() => setModal(null)} type="button">x</button>
-            </div>
-
-            {modal === "chart" && selectedAdmission ? (
-              <div className="module-form-body p-4 space-y-4">
-                <div className="ipd-patient-strip flex justify-between items-center">
-                  <div>
-                    <strong>{patientName(selectedAdmission)}</strong>
-                    <span>{admissionBedLabel(selectedAdmission)}</span>
-                  </div>
-                  <span className="pv-badge">{selectedAdmission.status || "ADMITTED"}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-3 border rounded bg-slate-50 dark:bg-slate-800">
-                    <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><Activity className="w-4 h-4 text-emerald-600" /> Current Vitals & Observations</h4>
-                    <p className="text-xs text-muted-foreground">Chief complaint: {selectedAdmission.visit?.chiefComplaint || selectedAdmission.initialDiagnosis || "Under care"}</p>
-                    <p className="text-xs text-muted-foreground mt-1">LOS: {losLabel(Number(selectedAdmission.lengthOfStayDays || 0))}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Severity: {selectedAdmission.admissionSeverity || "Routine"}</p>
-                  </div>
-                  <div className="p-3 border rounded bg-slate-50 dark:bg-slate-800">
-                    <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><ClipboardList className="w-4 h-4 text-blue-600" /> Clinical Care Orders</h4>
-                    <p className="text-xs text-muted-foreground">Allergies: {selectedAdmission.allergies || "None documented"}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Admitting Clinician: {selectedAdmission.admittingClinician || "Attending Physician"}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Payer: {selectedAdmission.insuranceScheme || "Cash"}</p>
-                  </div>
-                </div>
-                <div className="module-form-footer">
-                  <button
-                    className="topbar-logout-btn module-form-submit"
-                    type="button"
-                    onClick={() => {
-                      sessionStorage.setItem("hmis_ipd_workspace_admission", String(selectedAdmission.id || ""));
-                      navigateToPath("/ipd/ward-workspace");
-                    }}
-                  >
-                    Open Ward Workspace
-                  </button>
-                  <button className="btn-cancel" onClick={() => setModal(null)} type="button">Close Chart</button>
-                </div>
-              </div>
-            ) : null}
-
-            {modal === "queue" ? (
-              <form onSubmit={queuePatient} className="module-form-body">
-                <div className="module-form-grid">
-                  <label className="module-form-field is-wide">
-                    <span>Inpatient</span>
-                    <select className="module-form-input" required value={queuePatientId} onChange={(e) => setQueuePatientId(e.target.value)}>
-                      <option value="">Select an active inpatient</option>
-                      {activeAdmissions.map((admission: any) => (
-                        <option key={admission.id} value={admission.patientId}>
-                          {patientName(admission)} · {admissionBedLabel(admission)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Queue to module</span>
-                    <select className="module-form-input" required value={queueDestination} onChange={(e) => setQueueDestination(e.target.value)}>
-                      {ipdQueueDestinations.map((destination) => (
-                        <option key={destination.departmentId} value={destination.departmentId}>{destination.label}</option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" disabled={saving || activeAdmissions.length === 0} type="submit">
-                    {saving ? "Queueing..." : "Queue Patient"}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {modal === "admission" ? (
-              <form onSubmit={submitAdmission} className="module-form-body">
-                <div className="ipd-patient-strip">
-                  <strong>{String(checkedInPatient?.patientName || checkedInPatient?.name || "Checked-in patient")}</strong>
-                  <span>{String(checkedInPatient?.mrn || checkedInPatient?.patientCode || checkedInPatient?.idNumber || "No MRN")}</span>
-                </div>
-                <div className="module-form-grid">
-                  <label className="module-form-field">
-                    <span>Admission type</span>
-                    <select className="module-form-input" value={admissionForm.admissionType} onChange={(e) => setAdmissionForm((p) => ({ ...p, admissionType: e.target.value }))}>
-                      <option value="ELECTIVE">Elective</option>
-                      <option value="EMERGENCY">Emergency</option>
-                      <option value="TRANSFER">Transfer in</option>
-                      <option value="DAY_CASE">Day case</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Admission source</span>
-                    <select className="module-form-input" value={admissionForm.admissionSource} onChange={(e) => setAdmissionForm((p) => ({ ...p, admissionSource: e.target.value }))}>
-                      <option>OPD</option><option>Emergency</option><option>Maternity</option><option>Theatre</option><option>ICU</option><option>Referral</option><option>Direct admission</option><option>Scheduled admission</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Required care level</span>
-                    <select className="module-form-input" value={admissionForm.requiredCareLevel} onChange={(e) => setAdmissionForm((p) => ({ ...p, requiredCareLevel: e.target.value }))}>
-                      <option value="GENERAL_WARD">General ward</option><option value="HIGH_DEPENDENCY">High dependency</option><option value="ICU">ICU</option><option value="ISOLATION">Isolation</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Admission severity</span>
-                    <select className="module-form-input" value={admissionForm.admissionSeverity} onChange={(e) => setAdmissionForm((p) => ({ ...p, admissionSeverity: e.target.value }))}>
-                      <option value="ROUTINE">Routine</option><option value="URGENT">Urgent</option><option value="EMERGENCY">Emergency</option><option value="CRITICAL">Critical</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Admitting clinician</span>
-                    <input className="module-form-input" value={admissionForm.admittingClinician} onChange={(e) => setAdmissionForm((p) => ({ ...p, admittingClinician: e.target.value }))} placeholder="Registered clinician name or ID" />
-                  </label>
-                  <label className="module-form-field">
-                    <span>Expected LOS days</span>
-                    <input className="module-form-input" type="number" min="1" value={admissionForm.expectedLengthOfStayDays} onChange={(e) => setAdmissionForm((p) => ({ ...p, expectedLengthOfStayDays: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Admitting diagnosis</span>
-                    <input className="module-form-input" required value={admissionForm.initialDiagnosis} onChange={(e) => setAdmissionForm((p) => ({ ...p, initialDiagnosis: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Reason / instructions</span>
-                    <textarea className="module-form-input min-h-[90px]" required value={admissionForm.admissionReason} onChange={(e) => setAdmissionForm((p) => ({ ...p, admissionReason: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field">
-                    <span>Allergies / alerts</span>
-                    <input className="module-form-input" value={admissionForm.allergies} onChange={(e) => setAdmissionForm((p) => ({ ...p, allergies: e.target.value }))} placeholder="Record known allergies or NKA" />
-                  </label>
-                  <label className="module-form-field">
-                    <span>Expected discharge date</span>
-                    <input className="module-form-input" type="date" value={admissionForm.expectedDischargeDate} onChange={(e) => setAdmissionForm((p) => ({ ...p, expectedDischargeDate: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field">
-                    <span>Payer / insurance</span>
-                    <input className="module-form-input" value={admissionForm.insuranceScheme} onChange={(e) => setAdmissionForm((p) => ({ ...p, insuranceScheme: e.target.value }))} placeholder="Cash, SHA, or scheme" />
-                  </label>
-                  <label className="module-form-field">
-                    <span>Authorization status</span>
-                    <select className="module-form-input" value={admissionForm.authorizationStatus} onChange={(e) => setAdmissionForm((p) => ({ ...p, authorizationStatus: e.target.value }))}>
-                      <option>PENDING</option><option>APPROVED</option><option>NOT_REQUIRED</option><option>DECLINED</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Ward and bed</span>
-                    <select className="module-form-input" value={admissionForm.bedId} onChange={(e) => setAdmissionForm((p) => ({ ...p, bedId: e.target.value }))}>
-                      <option value="">Assign later</option>
-                      {availableBeds.map((bed) => (
-                        <option key={bed.id} value={bed.id}>{bed.wardName} - {bed.bedNumber} ({bed.bedType || "Bed"})</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Initial deposit</span>
-                    <input className="module-form-input" type="number" min="0" value={admissionForm.initialDeposit} onChange={(e) => setAdmissionForm((p) => ({ ...p, initialDeposit: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Special requirements / nursing notes</span>
-                    <textarea className="module-form-input min-h-[70px]" value={admissionForm.notes} onChange={(e) => setAdmissionForm((p) => ({ ...p, notes: e.target.value }))} />
-                  </label>
-                </div>
-                <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" disabled={saving} type="submit">
-                    {saving ? "Admitting..." : "Confirm Admission"}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {modal === "allocate" ? (
-              <form onSubmit={allocateBed} className="module-form-body">
-                <label className="module-form-field is-wide">
-                  <span>Allocation Mode</span>
-                  <div className="flex gap-4 p-2 bg-slate-50 dark:bg-slate-800 rounded border">
-                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <input
-                        type="radio"
-                        name="allocMode"
-                        checked={bedAllocationMode === "occupy"}
-                        onChange={() => setBedAllocationMode("occupy")}
-                      />
-                      Occupy Immediately
-                    </label>
-                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <input
-                        type="radio"
-                        name="allocMode"
-                        checked={bedAllocationMode === "reserve"}
-                        onChange={() => setBedAllocationMode("reserve")}
-                      />
-                      Temporary Bed Reservation
-                    </label>
-                  </div>
-                </label>
-                <label className="module-form-field is-wide">
-                  <span>Select available bed</span>
-                  <select className="module-form-input" required value={admissionForm.bedId} onChange={(e) => setAdmissionForm((p) => ({ ...p, bedId: e.target.value }))}>
-                    <option value="">Choose bed</option>
-                    {availableBeds.map((bed) => (
-                      <option key={bed.id} value={bed.id}>{bed.wardName} - {bed.bedNumber} ({bed.bedType || "Bed"})</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" disabled={saving || availableBeds.length === 0} type="submit">
-                    {saving ? "Processing..." : bedAllocationMode === "reserve" ? "Confirm Bed Reservation" : "Confirm Bed Allocation"}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {modal === "transfer" ? (
-              <form onSubmit={transferBed} className="module-form-body">
-                <div className="ipd-patient-strip">
-                  <strong>From: {admissionBedLabel(selectedAdmission)}</strong>
-                  <span>Previous bed will move to cleaning.</span>
-                </div>
-                <div className="module-form-grid">
-                  <label className="module-form-field">
-                    <span>Destination bed</span>
-                    <select className="module-form-input" required value={transferForm.toBedId} onChange={(e) => setTransferForm((p) => ({ ...p, toBedId: e.target.value }))}>
-                      <option value="">Choose destination</option>
-                      {availableBeds.map((bed) => (
-                        <option key={bed.id} value={bed.id}>{bed.wardName} - {bed.bedNumber} ({bed.bedType || "Bed"})</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Authorised by</span>
-                    <input className="module-form-input" value={transferForm.authorizedBy} onChange={(e) => setTransferForm((p) => ({ ...p, authorizedBy: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Reason for transfer</span>
-                    <textarea className="module-form-input min-h-[90px]" required value={transferForm.reason} onChange={(e) => setTransferForm((p) => ({ ...p, reason: e.target.value }))} />
-                  </label>
-                </div>
-                <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" disabled={saving} type="submit">
-                    {saving ? "Transferring..." : "Confirm Transfer"}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {modal === "charge" ? (
-              <form onSubmit={postDailyCharge} className="module-form-body">
-                <div className="module-form-grid">
-                  <label className="module-form-field is-wide">
-                    <span>Description</span>
-                    <input className="module-form-input" required value={chargeForm.description} onChange={(e) => setChargeForm((p) => ({ ...p, description: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field">
-                    <span>Quantity</span>
-                    <input className="module-form-input" type="number" min="1" value={chargeForm.quantity} onChange={(e) => setChargeForm((p) => ({ ...p, quantity: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field">
-                    <span>Unit price</span>
-                    <input className="module-form-input" type="number" min="0" value={chargeForm.unitPrice} onChange={(e) => setChargeForm((p) => ({ ...p, unitPrice: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Notes</span>
-                    <textarea className="module-form-input min-h-[70px]" value={chargeForm.notes} onChange={(e) => setChargeForm((p) => ({ ...p, notes: e.target.value }))} />
-                  </label>
-                </div>
-                <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" disabled={saving} type="submit">
-                    {saving ? "Posting..." : "Post Charge"}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {modal === "discharge" ? (
-              <form onSubmit={finalDischarge} className="module-form-body">
-                <div className="ipd-discharge-gates">
-                  <span>Doctor order</span>
-                  <span>Pharmacy meds</span>
-                  <span>Nursing education</span>
-                  <span>Billing clearance</span>
-                </div>
-                <div className="module-form-grid">
-                  <label className="module-form-field">
-                    <span>Outcome</span>
-                    <select className="module-form-input" value={dischargeForm.outcome} onChange={(e) => setDischargeForm((p) => ({ ...p, outcome: e.target.value }))}>
-                      <option>Improved</option>
-                      <option>Stable</option>
-                      <option>Transferred out</option>
-                      <option>Left Against Medical Advice</option>
-                      <option>Absconded</option>
-                      <option>Died</option>
-                      <option>Hospice / Palliative</option>
-                    </select>
-                  </label>
-                  <label className="module-form-field">
-                    <span>Payment arrangement approved</span>
-                    <label className="ipd-checkbox-line">
-                      <input type="checkbox" checked={dischargeForm.forceDischarge} onChange={(e) => setDischargeForm((p) => ({ ...p, forceDischarge: e.target.checked }))} />
-                      Override billing hard stop
-                    </label>
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Final diagnosis</span>
-                    <input className="module-form-input" required value={dischargeForm.finalDiagnosis} onChange={(e) => setDischargeForm((p) => ({ ...p, finalDiagnosis: e.target.value }))} />
-                  </label>
-                  <label className="module-form-field is-wide">
-                    <span>Discharge summary</span>
-                    <textarea className="module-form-input min-h-[100px]" required value={dischargeForm.dischargeSummary} onChange={(e) => setDischargeForm((p) => ({ ...p, dischargeSummary: e.target.value }))} />
-                  </label>
-                  {dischargeForm.outcome === "Left Against Medical Advice" ? (
-                    <>
-                      <label className="module-form-field is-wide"><span>AMA reason</span><textarea className="module-form-input min-h-[70px]" required value={dischargeForm.amaReason} onChange={(e) => setDischargeForm((p) => ({ ...p, amaReason: e.target.value }))} /></label>
-                      <label className="module-form-field"><span>Risks explained</span><label className="ipd-checkbox-line"><input type="checkbox" checked={dischargeForm.risksExplained} onChange={(e) => setDischargeForm((p) => ({ ...p, risksExplained: e.target.checked }))} /> Patient/guardian informed</label></label>
-                      <label className="module-form-field"><span>Witness</span><input className="module-form-input" required value={dischargeForm.witness} onChange={(e) => setDischargeForm((p) => ({ ...p, witness: e.target.value }))} /></label>
-                    </>
-                  ) : null}
-                  {dischargeForm.outcome === "Died" ? <label className="module-form-field"><span>Death verified by</span><input className="module-form-input" required value={dischargeForm.deathVerifiedBy} onChange={(e) => setDischargeForm((p) => ({ ...p, deathVerifiedBy: e.target.value }))} /></label> : null}
-                  {dischargeForm.outcome === "Absconded" ? <><label className="module-form-field"><span>Last known location</span><input className="module-form-input" required value={dischargeForm.lastKnownLocation} onChange={(e) => setDischargeForm((p) => ({ ...p, lastKnownLocation: e.target.value }))} /></label><label className="module-form-field"><span>Reported by</span><input className="module-form-input" required value={dischargeForm.abscondedReportedBy} onChange={(e) => setDischargeForm((p) => ({ ...p, abscondedReportedBy: e.target.value }))} /></label></> : null}
-                  {(dischargeForm.outcome === "Died" || dischargeForm.outcome === "Absconded") ? <label className="module-form-field is-wide"><span>Notification / escalation notes</span><textarea className="module-form-input min-h-[70px]" value={dischargeForm.notificationNotes} onChange={(e) => setDischargeForm((p) => ({ ...p, notificationNotes: e.target.value }))} /></label> : null}
-                </div>
-                <div className="module-form-footer">
-                  <button className="topbar-logout-btn module-form-submit" disabled={saving} type="submit">
-                    {saving ? "Discharging..." : "Confirm Official Discharge"}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      <IpdWorkflowFormsModal
+        modal={modal}
+        onClose={() => setModal(null)}
+        onStageChange={(stage) => {
+          if (stage === "admission") {
+            startAdmission();
+          } else if (stage === "chart" || stage === "allocate" || stage === "transfer" || stage === "charge" || stage === "discharge") {
+            const target = selectedAdmission || activeAdmissions[0] || null;
+            if (target) {
+              openAdmissionAction(stage, target);
+            } else {
+              setModal(stage);
+            }
+          } else {
+            setModal(stage);
+          }
+        }}
+        saving={saving}
+        checkedInPatient={checkedInPatient}
+        selectedAdmission={selectedAdmission}
+        activeAdmissions={activeAdmissions}
+        availableBeds={availableBeds}
+        patientNameFn={patientName}
+        admissionBedLabelFn={admissionBedLabel}
+        losLabelFn={losLabel}
+        admissionForm={admissionForm}
+        onAdmissionFieldChange={(key, val) => setAdmissionForm((p) => ({ ...p, [key]: val }))}
+        onSubmitAdmission={() => void submitAdmission()}
+        bedAllocationMode={bedAllocationMode}
+        onBedAllocationModeChange={setBedAllocationMode}
+        onSubmitAllocate={() => void allocateBed()}
+        transferForm={transferForm}
+        onTransferFieldChange={(key, val) => setTransferForm((p) => ({ ...p, [key]: val }))}
+        onSubmitTransfer={() => void transferBed()}
+        chargeForm={chargeForm}
+        onChargeFieldChange={(key, val) => setChargeForm((p) => ({ ...p, [key]: val }))}
+        onSubmitCharge={() => void postDailyCharge()}
+        queuePatientId={queuePatientId}
+        onQueuePatientIdChange={setQueuePatientId}
+        queueDestination={queueDestination}
+        onQueueDestinationChange={setQueueDestination}
+        queueDestinations={ipdQueueDestinations}
+        onSubmitQueue={() => void queuePatient()}
+        onOpenWardWorkspace={() => {
+          if (selectedAdmission?.id) {
+            sessionStorage.setItem("hmis_ipd_workspace_admission", String(selectedAdmission.id));
+            navigateToPath("/ipd/ward-workspace");
+          }
+        }}
+        dischargeForm={dischargeForm}
+        onDischargeFieldChange={(key, val) => setDischargeForm((p) => ({ ...p, [key]: val }))}
+        onSubmitDischarge={() => void finalDischarge()}
+      />
 
       {notice ? (
         <div className={`module-toast patient-action-toast ${noticeTone(notice) === "error" ? "is-error" : noticeTone(notice) === "warning" ? "is-warning" : "is-success"}`} role="status" aria-live="polite">
@@ -1002,12 +754,6 @@ export default function IpdView() {
 
       {loading ? <div className="module-toast">Loading inpatient module...</div> : null}
 
-      {showOrdersWorklist && (
-        <OrderInbox
-          destinationModule="INPATIENT"
-          onClose={() => setShowOrdersWorklist(false)}
-        />
-      )}
     </>
   );
 }

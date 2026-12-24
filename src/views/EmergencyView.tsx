@@ -8,6 +8,10 @@ import { api } from "../lib/api";
 import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
 import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { FormDialog } from "../components/workspace/FormDialog";
+import {
+  EmergencyWorkflowFormsModal,
+  type EmergencyModalKey,
+} from "../components/emergency/EmergencyWorkflowFormsModal";
 
 type ViewMode = "list" | "bay_board";
 
@@ -32,6 +36,37 @@ const AREA_COLOR: Record<string, string> = {
   OBS: "#3b82f6",
   HOLDING: "#64748b",
   DISPOSITION: "#10b981",
+};
+
+const formatEmergencyLabel = (value: unknown, fallback = "—") => {
+  const text = String(value ?? "").trim();
+  if (!text) return fallback;
+  return text
+    .toLowerCase()
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+};
+
+const formatArrivalMode = (value: unknown) => {
+  const normalized = String(value ?? "").trim().toUpperCase();
+  if (normalized === "AMBULANCE") return "Ambulance";
+  if (normalized === "WALK_IN" || normalized === "WALK-IN") return "Walk-in";
+  if (normalized === "REFERRAL") return "Referral";
+  return formatEmergencyLabel(value, "Arrival not recorded");
+};
+
+const formatEmergencyTime = (value: unknown) => {
+  if (!value) return "Arrival not recorded";
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "Arrival not recorded";
+  return date.toLocaleString([], {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 };
 
 export default function EmergencyView() {
@@ -333,6 +368,16 @@ export default function EmergencyView() {
         setViewMode("bay_board");
         setShowOrdersWorklist(false);
         setWaitingListOpen(false);
+      } else if (action === "monitor-patient") {
+        setViewMode("list");
+        setShowOrdersWorklist(false);
+        setWaitingListOpen(false);
+        window.setTimeout(() => document.querySelector(".pv-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+        setNotice("Emergency monitoring view is ready. Select a case to continue.");
+      } else if (action === "queue-patient") {
+        setShowOrdersWorklist(false);
+        setWaitingListOpen(true);
+        void loadWaitingList();
       } else if (action === "intake") {
         setRegisterModal(true);
       } else if (action === "triage") {
@@ -461,9 +506,32 @@ export default function EmergencyView() {
     }
   };
 
+  const closeAllEmergencyModals = () => {
+    setRegisterModal(false);
+    setResusModal(false);
+    setTraumaModal(false);
+    setStatOrderModal(false);
+    setBayModal(false);
+    setClinicalHubModal(false);
+    setDispositionModal(false);
+    setConfigModal(false);
+  };
+
+  const openEmergencyModal = (target: Exclude<EmergencyModalKey, null>) => {
+    closeAllEmergencyModals();
+    if (target === "register") setRegisterModal(true);
+    else if (target === "resus") setResusModal(true);
+    else if (target === "trauma") setTraumaModal(true);
+    else if (target === "stat") setStatOrderModal(true);
+    else if (target === "bay") setBayModal(true);
+    else if (target === "clinical") setClinicalHubModal(true);
+    else if (target === "disposition") setDispositionModal(true);
+    else if (target === "config") setConfigModal(true);
+  };
+
   // Full Register Form Submit
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRegister = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setRegistering(true);
     try {
       let activePatientId = formData.patientId;
@@ -535,8 +603,8 @@ export default function EmergencyView() {
   };
 
   // Resuscitation Action Submit
-  const handleAddResusEvent = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddResusEvent = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -565,8 +633,8 @@ export default function EmergencyView() {
   };
 
   // Trauma Assessment Submit
-  const handleTraumaSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleTraumaSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -593,8 +661,8 @@ export default function EmergencyView() {
   };
 
   // STAT Order Submit
-  const handleStatOrderSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleStatOrderSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -613,8 +681,8 @@ export default function EmergencyView() {
   };
 
   // Formal Disposition Submit
-  const handleDispositionSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleDispositionSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -633,8 +701,8 @@ export default function EmergencyView() {
   };
 
   // Bay Transfer Submit
-  const handleBayTransfer = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleBayTransfer = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -674,8 +742,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleVitalObservationSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleVitalObservationSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -719,8 +787,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleClinicalNoteSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleClinicalNoteSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -735,8 +803,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleMedicationSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleMedicationSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -751,8 +819,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleProcedureSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleProcedureSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -767,8 +835,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleReferralSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleReferralSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -783,8 +851,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleHandoverSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleHandoverSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -799,8 +867,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleReconcileSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleReconcileSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -815,8 +883,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleBillingSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleBillingSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedCase) return;
     setSubmittingAction(true);
     try {
@@ -838,8 +906,8 @@ export default function EmergencyView() {
     }
   };
 
-  const handleConfigSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleConfigSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setSubmittingAction(true);
     try {
       await api.post("/emergency/config", {
@@ -864,21 +932,29 @@ export default function EmergencyView() {
   };
 
   const filteredCases = useMemo(() => {
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     return cases.filter((c: any) => {
       if (areaFilter !== "ALL" && String(c.treatmentArea || "").toUpperCase() !== areaFilter) {
         return false;
       }
       if (overdueOnly && !c.reassessmentOverdue) return false;
       if (!q) return true;
-      return (
-        c.patientName?.toLowerCase().includes(q) ||
-        c.patientCode?.toLowerCase().includes(q) ||
-        c.id?.toLowerCase().includes(q) ||
-        c.temporaryId?.toLowerCase().includes(q) ||
-        c.status?.toLowerCase().includes(q) ||
-        c.bedLocation?.toLowerCase().includes(q)
-      );
+      const searchable = [
+        c.patientName,
+        c.patientCode,
+        c.id,
+        c.temporaryId,
+        c.status,
+        c.bedLocation,
+        c.treatmentArea,
+        c.chiefComplaint,
+        c.arrivalMode,
+        ...(Array.isArray(c.criticalFlags) ? c.criticalFlags : []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return searchable.includes(q);
     });
   }, [cases, search, areaFilter, overdueOnly]);
 
@@ -889,36 +965,42 @@ export default function EmergencyView() {
     if (row.triageColor === "YELLOW" || row.triageLevel === "LEVEL_3") colorClass = "bg-yellow-100 text-yellow-700 border-yellow-200";
     if (row.triageColor === "GREEN" || row.triageLevel === "LEVEL_4") colorClass = "bg-green-100 text-green-700 border-green-200";
 
+    const criticalFlags = Array.isArray(row.criticalFlags)
+      ? row.criticalFlags.filter(Boolean).map((flag: unknown) => formatEmergencyLabel(flag))
+      : [];
+    const acuityLabel = `${row.triageLevel || "PENDING"}${row.triageColor ? ` · ${row.triageColor}` : ""}`;
+    const statusLabel = formatEmergencyLabel(row.status, "Status unavailable");
+
     return {
       id: row.id,
       patient: (
-        <div>
+        <div className="emergency-patient-cell">
           <div className="font-bold text-slate-900">
-            {row.patientName || "Unknown Patient"} ({row.patientCode || row.temporaryId || "Temporary"})
+            {row.patientName || "Unknown Patient"}
           </div>
-          <div className="flex flex-wrap gap-1 mt-0.5">
+          <div className="emergency-patient-meta">
+            {row.patientCode || row.temporaryId || "Temporary identity"}
             {row.isUnknownPatient && (
-              <span
-                style={{ borderRadius: "0px" }}
-                className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300"
-              >
-                UNKNOWN IDENTITY
-              </span>
+              <span className="emergency-row-tag is-warning">Unknown identity</span>
             )}
             {row.reassessmentOverdue && (
-              <span
-                style={{ borderRadius: "0px" }}
-                className="px-1.5 py-0.5 text-[10px] font-bold bg-red-700 text-white border border-red-900"
-              >
-                OVERDUE +{row.overdueMinutes || 1}m
-              </span>
+              <span className="emergency-row-tag is-danger">Overdue +{row.overdueMinutes || 1}m</span>
             )}
           </div>
         </div>
       ),
-      arrival: row.arrivedAt ? new Date(row.arrivedAt).toLocaleTimeString() : "-",
-      complaint: row.chiefComplaint || "-",
-      wait: row.waitingMinutes != null ? `${row.waitingMinutes} min` : "—",
+      arrival: (
+        <div className="emergency-arrival-cell">
+          <strong>{formatEmergencyTime(row.arrivedAt)}</strong>
+          <span>{formatArrivalMode(row.arrivalMode)}</span>
+        </div>
+      ),
+      complaint: <span className="emergency-complaint-cell">{row.chiefComplaint || row.condition || "Not recorded"}</span>,
+      wait: (
+        <span className={row.waitingMinutes > 60 ? "emergency-wait is-long" : "emergency-wait"}>
+          {row.waitingMinutes != null ? `${row.waitingMinutes} min` : "Not recorded"}
+        </span>
+      ),
       location: (
         <button
           onClick={() => {
@@ -926,20 +1008,28 @@ export default function EmergencyView() {
             setTransferBay(row.bedLocation || "ACUTE_BAY_1");
             setBayModal(true);
           }}
-          style={{ borderRadius: "0px" }}
-          className="text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium border"
+          className="emergency-location-button"
         >
-          📍 {row.bedLocation || "Unassigned Bay"} ✎
+          <span>{row.bedLocation || "Unassigned bay"}</span>
+          <small>{formatEmergencyLabel(row.treatmentArea, "Area not assigned")}</small>
         </button>
       ),
-      vitals: row.vitalsSummary || (row.criticalFlags?.length ? row.criticalFlags.join(", ") : "Pending"),
-      alerts: row.criticalFlags?.length ? row.criticalFlags.join(", ") : "—",
+      vitals: (
+        <div className="emergency-vitals-cell">
+          <span>{row.vitalsSummary || "Vitals pending"}</span>
+          {criticalFlags.length > 0 ? (
+            <span className="emergency-alert-text">{criticalFlags.join(" · ")}</span>
+          ) : (
+            <span className="emergency-alert-text is-muted">No active alerts</span>
+          )}
+        </div>
+      ),
       triage: (
-        <span style={{ borderRadius: "0px" }} className={`px-2 py-1 text-xs font-bold border ${colorClass}`}>
-          {row.triageLevel || "PENDING"} ({row.triageColor || "BLUE"})
+        <span className={`emergency-acuity-badge ${colorClass}`}>
+          {acuityLabel}
         </span>
       ),
-      status: row.status,
+      status: <span className="emergency-status-badge">{statusLabel}</span>,
       actions: (
         <div className="flex flex-wrap items-center gap-1">
           <button
@@ -1001,6 +1091,7 @@ export default function EmergencyView() {
 
   return (
     <>
+      <div className="emergency-command-center">
       {notice && (
         <div
           className={`module-toast patient-action-toast ${
@@ -1020,7 +1111,7 @@ export default function EmergencyView() {
       )}
 
       {/* Main Header / View Controller */}
-      <div className="p-4 bg-white border-b flex flex-wrap items-center justify-between gap-4">
+      <div className="emergency-command-header p-4 bg-white border-b flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-800">Emergency Department (ED)</h1>
@@ -1073,7 +1164,7 @@ export default function EmergencyView() {
           />
         </div>
       ) : null}
-      <div className="px-4 py-2 bg-slate-50 border-b flex flex-wrap items-center gap-2 text-xs">
+      <div className="emergency-filter-bar px-4 py-2 bg-slate-50 border-b flex flex-wrap items-center gap-2 text-xs">
         <input
           type="text"
           value={search}
@@ -1218,6 +1309,7 @@ export default function EmergencyView() {
         </div>
       ) : (
         <SimpleModulePlaceholder
+          className="emergency-active-cases"
           title="Emergency Room (ER) Active Cases"
           subtitle="Live tracking of critical cases, triage levels, reassessment SLAs, and rapid care workflows"
           icon={<ModuleIcon name="warning" />}
@@ -1239,1158 +1331,108 @@ export default function EmergencyView() {
             { label: "Actions", key: "actions" },
           ]}
           rows={tableRows}
-          searchPlaceholder="Search ER cases by patient name or MRN..."
-          searchKeys={["patient"]}
+          moduleKey="emergency"
+          useProvidedRows
+          showSearch={false}
         />
       )}
+      </div>
 
-      {/* MODAL 1: Resuscitation Timeline Manager */}
-      {resusModal && selectedCase && (
-        <div className="module-form-overlay" onClick={() => setResusModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-3xl"
-            onClick={(e) => e.stopPropagation()}
-            style={{ '--module-form-accent': '#dc2626' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-red-900 text-white flex justify-between items-center">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-red-200">Resuscitation Room Protocol</span>
-                <h3 className="text-lg font-bold">
-                  ⚡ Resuscitation Timeline · {selectedCase.patientName} ({selectedCase.patientCode || selectedCase.temporaryId})
-                </h3>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <div className="text-xs text-red-200">Elapsed Time</div>
-                  <div className="text-xl font-mono font-bold">
-                    {String(Math.floor(resusSeconds / 60)).padStart(2, "0")}:{String(resusSeconds % 60).padStart(2, "0")}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setResusTimerActive(!resusTimerActive)}
-                  className={`px-3 py-1 rounded text-xs font-bold ${
-                    resusTimerActive ? "bg-amber-400 text-slate-900" : "bg-emerald-500 text-white"
-                  }`}
-                >
-                  {resusTimerActive ? "Pause Timer" : "Start Timer"}
-                </button>
-                <button type="button" className="text-white text-xl font-bold ml-2" onClick={() => setResusModal(false)}>
-                  ×
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[75vh] overflow-y-auto">
-              {/* Event Entry Form */}
-              <form onSubmit={handleAddResusEvent} className="space-y-3 bg-slate-50 p-4 rounded-xl border">
-                <div className="font-bold text-xs text-slate-700 uppercase">Log Resuscitation Milestone</div>
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Milestone Event Type</label>
-                  <select
-                    className="w-full text-xs p-2 rounded border bg-white mt-1"
-                    value={resusForm.eventType}
-                    onChange={(e) => setResusForm({ ...resusForm, eventType: e.target.value })}
-                  >
-                    <option value="CPR_CYCLE_START">⏱️ CPR Cycle Started (2 min)</option>
-                    <option value="CPR_CYCLE_STOP">⏹️ CPR Cycle Completed / Rhythm Check</option>
-                    <option value="DEFIBRILLATION">⚡ Defibrillation Delivered</option>
-                    <option value="EPINEPHRINE_1MG">💉 Epinephrine 1mg IV/IO</option>
-                    <option value="AMIODARONE_300MG">💉 Amiodarone 300mg IV/IO</option>
-                    <option value="AIRWAY_INTUBATION">🫁 Endotracheal Intubation (ETT)</option>
-                    <option value="AIRWAY_BVM">🫁 Bag-Valve-Mask Ventilation</option>
-                    <option value="VASCULAR_ACCESS">🩸 IV / Intraosseous (IO) Access</option>
-                    <option value="FLUID_BLOOD_BOLUS">🩸 Normal Saline / Packed RBCs Bolus</option>
-                    <option value="ROSC_ACHIEVED">💓 ROSC Achieved (Return of Spontaneous Circulation)</option>
-                  </select>
-                </div>
-
-                {resusForm.eventType === "DEFIBRILLATION" && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="text-xs font-semibold text-slate-700">Joules</label>
-                      <select
-                        className="w-full text-xs p-2 rounded border bg-white mt-1"
-                        value={resusForm.dose}
-                        onChange={(e) => setResusForm({ ...resusForm, dose: e.target.value })}
-                      >
-                        <option value="200J Biphasic">200 Joules (Biphasic)</option>
-                        <option value="150J Biphasic">150 Joules</option>
-                        <option value="360J Monophasic">360 Joules</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold text-slate-700">Rhythm</label>
-                      <select
-                        className="w-full text-xs p-2 rounded border bg-white mt-1"
-                        value={resusForm.rhythm}
-                        onChange={(e) => setResusForm({ ...resusForm, rhythm: e.target.value })}
-                      >
-                        <option value="VF">Ventricular Fibrillation (VF)</option>
-                        <option value="pVT">Pulseless VT</option>
-                        <option value="PEA">PEA</option>
-                        <option value="Asystole">Asystole</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-
-                {(resusForm.eventType === "EPINEPHRINE_1MG" || resusForm.eventType === "AMIODARONE_300MG") && (
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Dose & Route</label>
-                    <input
-                      type="text"
-                      className="w-full text-xs p-2 rounded border bg-white mt-1"
-                      value={resusForm.dose || (resusForm.eventType === "EPINEPHRINE_1MG" ? "1mg IV push + 20ml flush" : "300mg IV")}
-                      onChange={(e) => setResusForm({ ...resusForm, dose: e.target.value })}
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Clinical Notes / Response</label>
-                  <textarea
-                    rows={2}
-                    className="w-full text-xs p-2 rounded border bg-white mt-1"
-                    placeholder="Patient reaction, ETCO2 value, pupillary response..."
-                    value={resusForm.notes}
-                    onChange={(e) => setResusForm({ ...resusForm, notes: e.target.value })}
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="roscCheck"
-                    checked={resusForm.rosc}
-                    onChange={(e) => setResusForm({ ...resusForm, rosc: e.target.checked })}
-                  />
-                  <label htmlFor="roscCheck" className="text-xs font-bold text-emerald-800">
-                    Palpable Carotid Pulse Detected (ROSC)
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submittingAction}
-                  className="w-full py-2 bg-red-700 hover:bg-red-800 text-white font-bold rounded-lg text-xs"
-                >
-                  {submittingAction ? "Recording..." : "Record Milestone Event"}
-                </button>
-              </form>
-
-              {/* Event Feed */}
-              <div className="bg-slate-900 text-white p-4 rounded-xl flex flex-col">
-                <div className="font-bold text-xs uppercase tracking-wider text-slate-400 mb-2">
-                  Timestamped Resuscitation Log
-                </div>
-                <div className="flex-1 overflow-y-auto space-y-2 max-h-[340px]">
-                  {resusEvents.length === 0 ? (
-                    <div className="text-xs text-slate-500 italic py-8 text-center">
-                      No resuscitation events logged yet. Log the first milestone above.
-                    </div>
-                  ) : (
-                    resusEvents.map((evt, idx) => (
-                      <div key={idx} className="p-2 rounded bg-slate-800 border border-slate-700 text-xs">
-                        <div className="flex justify-between items-center font-bold text-red-400">
-                          <span>{evt.eventType}</span>
-                          <span className="text-[10px] text-slate-400 font-mono">{evt.elapsedTime}</span>
-                        </div>
-                        {evt.dose && <div className="text-[11px] text-slate-300">Dose: {evt.dose} ({evt.rhythm})</div>}
-                        {evt.notes && <div className="text-[11px] text-slate-400 italic">"{evt.notes}"</div>}
-                        {evt.rosc && <div className="text-[11px] font-bold text-emerald-400">✓ ROSC Achieved</div>}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: Trauma Assessment & ISS Calculator */}
-      {traumaModal && selectedCase && (
-        <div className="module-form-overlay" onClick={() => setTraumaModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-2xl"
-            onClick={(e) => e.stopPropagation()}
-            style={{ '--module-form-accent': '#f59e0b' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-amber-800 text-white flex justify-between items-center">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-amber-200">Advanced Trauma Life Support (ATLS)</span>
-                <h3 className="text-lg font-bold">
-                  Trauma Assessment & ISS Calculator · {selectedCase.patientName}
-                </h3>
-              </div>
-              <button type="button" className="text-white text-xl font-bold" onClick={() => setTraumaModal(false)}>
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleTraumaSubmit} className="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
-              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex justify-between items-center">
-                <div>
-                  <div className="text-xs font-semibold text-slate-600">Calculated Injury Severity Score (ISS)</div>
-                  <div className="text-2xl font-black" style={{ color: issSeverityLabel.color }}>
-                    {calculatedIss}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span
-                    className="px-3 py-1 rounded-full text-xs font-bold text-white"
-                    style={{ backgroundColor: issSeverityLabel.color }}
-                  >
-                    {issSeverityLabel.text}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Mechanism of Injury</label>
-                <select
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  value={traumaForm.mechanism}
-                  onChange={(e) => setTraumaForm({ ...traumaForm, mechanism: e.target.value })}
-                >
-                  <option value="RTA_HIGH_SPEED">Motor Vehicle Crash (High Speed / Rollover)</option>
-                  <option value="RTA_PEDESTRIAN">Pedestrian vs Automobile</option>
-                  <option value="FALL_FROM_HEIGHT">Fall from Height (&gt; 3 meters)</option>
-                  <option value="ASSAULT_BLUNT">Blunt Force Assault</option>
-                  <option value="GUNSHOT_PENETRATING">Penetrating Trauma / Gunshot Wound</option>
-                  <option value="STAB_WOUND">Penetrating Trauma / Stab Wound</option>
-                  <option value="CRUSH_INDUSTRIAL">Industrial / Crush Injury</option>
-                  <option value="BLAST_BURN">Thermal / Chemical / Blast Injury</option>
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-700 uppercase">
-                  Abbreviated Injury Scale (AIS 0-6 per Region)
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  {[
-                    { label: "Head & Neck", key: "headAis" },
-                    { label: "Face", key: "faceAis" },
-                    { label: "Chest / Thorax", key: "chestAis" },
-                    { label: "Abdomen / Pelvic Contents", key: "abdomenAis" },
-                    { label: "Extremities / Pelvic Girdle", key: "extremitiesAis" },
-                    { label: "External / Burn", key: "externalAis" },
-                  ].map((field) => (
-                    <div key={field.key} className="p-2 border rounded-lg bg-slate-50">
-                      <label className="text-[11px] font-semibold text-slate-700">{field.label}</label>
-                      <select
-                        className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                        value={(traumaForm as any)[field.key]}
-                        onChange={(e) =>
-                          setTraumaForm({ ...traumaForm, [field.key]: Number(e.target.value) })
-                        }
-                      >
-                        <option value="0">0 - No Injury</option>
-                        <option value="1">1 - Minor</option>
-                        <option value="2">2 - Moderate</option>
-                        <option value="3">3 - Serious</option>
-                        <option value="4">4 - Severe</option>
-                        <option value="5">5 - Critical</option>
-                        <option value="6">6 - Maximal (Fatal)</option>
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-3 border rounded-xl bg-slate-50 space-y-2">
-                <div className="text-xs font-bold text-slate-700 uppercase">Medico-Legal / Police Case Data</div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[11px] text-slate-600">Police Station</label>
-                    <input
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      placeholder="e.g. Central Police"
-                      value={traumaForm.policeStation}
-                      onChange={(e) => setTraumaForm({ ...traumaForm, policeStation: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-slate-600">Officer Name / Number</label>
-                    <input
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      placeholder="e.g. Cpl. Mwangi"
-                      value={traumaForm.officerName}
-                      onChange={(e) => setTraumaForm({ ...traumaForm, officerName: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-slate-600">Occurrence Book (OB) No.</label>
-                    <input
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      placeholder="e.g. OB 42/23/11/2026"
-                      value={traumaForm.obNumber}
-                      onChange={(e) => setTraumaForm({ ...traumaForm, obNumber: e.target.value })}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submittingAction}
-                className="w-full py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-lg text-xs"
-              >
-                {submittingAction ? "Saving ATLS Assessment..." : "Save Trauma Assessment"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3: STAT Order Pathway */}
-      {statOrderModal && selectedCase && (
-        <div className="module-form-overlay" onClick={() => setStatOrderModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-lg"
-            onClick={(e) => e.stopPropagation()}
-            style={{ '--module-form-accent': '#8b5cf6' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-purple-900 text-white flex justify-between items-center">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-purple-200">Emergency Priority Order</span>
-                <h3 className="text-lg font-bold">🧪 STAT Diagnostics · {selectedCase.patientName}</h3>
-              </div>
-              <button type="button" className="text-white text-xl font-bold" onClick={() => setStatOrderModal(false)}>
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleStatOrderSubmit} className="p-4 space-y-3">
-              <div>
-                <label className="text-xs font-bold text-slate-700">Target Department</label>
-                <select
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  value={statForm.serviceType}
-                  onChange={(e) => setStatForm({ ...statForm, serviceType: e.target.value })}
-                >
-                  <option value="LABORATORY">Emergency Laboratory (STAT)</option>
-                  <option value="RADIOLOGY">Emergency Imaging / Radiology (STAT)</option>
-                  <option value="PHARMACY">Emergency Pharmacy / Crash Cart Replenishment</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Pre-configured Emergency Protocol</label>
-                <select
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  value={statForm.testPreset}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    const presets: Record<string, string> = {
-                      ABG_LACTATE: "Arterial Blood Gas (ABG) + Blood Lactate & Electrolytes",
-                      STAT_CARDIAC: "STAT High-Sensitivity Troponin I + ECG + D-Dimer",
-                      TRAUMA_PANEL: "Trauma Panel: Type & Crossmatch (4U PRBC), CBC, Coagulation (PT/INR, aPTT)",
-                      EFAST_US: "Bedside Extended Focused Assessment with Sonography for Trauma (eFAST)",
-                      PORTABLE_CXR: "STAT Portable Chest & Pelvis X-Ray",
-                      PAN_SCAN_CT: "Polytrauma Whole-Body CT Pan-Scan (Head, Neck, Thorax, Abdo-Pelvis)",
-                    };
-                    setStatForm({
-                      ...statForm,
-                      testPreset: val,
-                      orderDetails: presets[val] || "Custom STAT order",
-                    });
-                  }}
-                >
-                  <option value="ABG_LACTATE">🩸 ABG + Lactate + Electrolytes (Point-of-Care)</option>
-                  <option value="STAT_CARDIAC">💓 STAT Cardiac Panel (Troponin I + ECG + D-Dimer)</option>
-                  <option value="TRAUMA_PANEL">🩸 Trauma Panel (Crossmatch 4U PRBC, CBC, Coagulation)</option>
-                  <option value="EFAST_US">📻 Bedside eFAST Ultrasound</option>
-                  <option value="PORTABLE_CXR">📻 STAT Portable CXR & Pelvis X-Ray</option>
-                  <option value="PAN_SCAN_CT">📻 Polytrauma Whole-Body CT Pan-Scan</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Order Description</label>
-                <input
-                  type="text"
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  value={statForm.orderDetails}
-                  onChange={(e) => setStatForm({ ...statForm, orderDetails: e.target.value })}
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Clinical Indication / Emergency Justification</label>
-                <textarea
-                  rows={2}
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  value={statForm.clinicalNotes}
-                  onChange={(e) => setStatForm({ ...statForm, clinicalNotes: e.target.value })}
-                />
-              </div>
-
-              <div className="p-2.5 rounded bg-purple-50 text-[11px] text-purple-900 border border-purple-200">
-                ⚡ STAT orders bypass regular queues and are assigned top-priority tokens with immediate SMS/Pusher notification to on-duty staff.
-              </div>
-
-              <button
-                type="submit"
-                disabled={submittingAction}
-                className="w-full py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg text-xs"
-              >
-                {submittingAction ? "Dispatching STAT Order..." : "Send STAT Priority Order"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 4: Formal Disposition Matrix */}
-      {dispositionModal && selectedCase && (
-        <div className="module-form-overlay" onClick={() => setDispositionModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-xl"
-            onClick={(e) => e.stopPropagation()}
-            style={{ '--module-form-accent': '#10b981' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-emerald-900 text-white flex justify-between items-center">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-emerald-200">Emergency Outcome Gateway</span>
-                <h3 className="text-lg font-bold">🚪 Formal ED Disposition · {selectedCase.patientName}</h3>
-              </div>
-              <button type="button" className="text-white text-xl font-bold" onClick={() => setDispositionModal(false)}>
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleDispositionSubmit} className="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
-              <div>
-                <label className="text-xs font-bold text-slate-700">Formal Outcome Disposition</label>
-                <select
-                  className="w-full text-xs p-2 rounded border bg-white mt-1 font-semibold"
-                  value={dispoForm.outcome}
-                  onChange={(e) => setDispoForm({ ...dispoForm, outcome: e.target.value })}
-                >
-                  <option value="DISCHARGED">🏠 Discharged Home (Routine / Follow-up)</option>
-                  <option value="UNDER_OBSERVATION">👁️ Short-Stay ED Observation (Active Bay Retained)</option>
-                  <option value="ADMITTED">🛏️ Admitted to Inpatient Ward</option>
-                  <option value="TRANSFERRED_TO_ICU">🫁 Transferred to Intensive Care Unit (ICU)</option>
-                  <option value="TRANSFERRED_TO_OT">🔪 Emergency Transfer to Operating Theatre</option>
-                  <option value="REFERRED">🚑 External Referral / Inter-Hospital Transfer</option>
-                  <option value="LEFT_WITHOUT_BEING_SEEN">🚶 Left Without Being Seen (LWBS)</option>
-                  <option value="ABSCONDED">⚠️ Patient Absconded from Care</option>
-                  <option value="DECEASED">✝️ Pronounced Deceased / Mortuary Transfer</option>
-                </select>
-              </div>
-
-              {dispoForm.outcome === "DISCHARGED" && (
-                <div className="space-y-2 border-t pt-2">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Final Diagnosis</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      placeholder="e.g. Acute Gastroenteritis, Mild Concussion"
-                      value={dispoForm.finalDiagnosis}
-                      onChange={(e) => setDispoForm({ ...dispoForm, finalDiagnosis: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Treatment Summary & Meds</label>
-                    <textarea
-                      required
-                      rows={2}
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      placeholder="e.g. IV rehydration given, prescribed Oral Ciprofloxacin 500mg BD x 5d"
-                      value={dispoForm.treatmentProvided}
-                      onChange={(e) => setDispoForm({ ...dispoForm, treatmentProvided: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Red-Flag Return Precautions</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      value={dispoForm.returnPrecautions}
-                      onChange={(e) => setDispoForm({ ...dispoForm, returnPrecautions: e.target.value })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {dispoForm.outcome === "ADMITTED" && (
-                <div className="space-y-2 border-t pt-2 grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Destination Ward</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      value={dispoForm.destinationWard}
-                      onChange={(e) => setDispoForm({ ...dispoForm, destinationWard: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Admitting Consultant</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      placeholder="Dr. Specialist"
-                      value={dispoForm.responsibleClinician}
-                      onChange={(e) => setDispoForm({ ...dispoForm, responsibleClinician: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Inpatient Ward ID (Optional)</label>
-                    <input
-                      type="text"
-                      style={{ borderRadius: "0px" }}
-                      className="w-full text-xs p-1.5 border bg-white mt-1"
-                      placeholder="Ward ID for direct bed link"
-                      value={dispoForm.wardId}
-                      onChange={(e) => setDispoForm({ ...dispoForm, wardId: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Inpatient Bed ID (Optional)</label>
-                    <input
-                      type="text"
-                      style={{ borderRadius: "0px" }}
-                      className="w-full text-xs p-1.5 border bg-white mt-1"
-                      placeholder="Bed ID for automatic allocation"
-                      value={dispoForm.bedId}
-                      onChange={(e) => setDispoForm({ ...dispoForm, bedId: e.target.value })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {(dispoForm.outcome === "LEFT_WITHOUT_BEING_SEEN" || dispoForm.outcome === "ABSCONDED") && (
-                <div className="space-y-2 border-t pt-2">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Last Known Location</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      value={dispoForm.lastKnownLocation}
-                      onChange={(e) => setDispoForm({ ...dispoForm, lastKnownLocation: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Staff / Security Notified</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      value={dispoForm.staffNotified}
-                      onChange={(e) => setDispoForm({ ...dispoForm, staffNotified: e.target.value })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {dispoForm.outcome === "DECEASED" && (
-                <div className="space-y-2 border-t pt-2 grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Time of Pronouncement</label>
-                    <input
-                      required
-                      type="datetime-local"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      value={dispoForm.deathTime}
-                      onChange={(e) => setDispoForm({ ...dispoForm, deathTime: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-700">Pronouncing Physician</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-1.5 rounded border bg-white mt-1"
-                      value={dispoForm.pronouncingDoctor}
-                      onChange={(e) => setDispoForm({ ...dispoForm, pronouncingDoctor: e.target.value })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={submittingAction}
-                className="w-full py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-xs"
-              >
-                {submittingAction ? "Processing Disposition..." : "Confirm Formal Disposition"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 5: Bay Transfer & Tracking */}
-      {bayModal && selectedCase && (
-        <div className="module-form-overlay" onClick={() => setBayModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-sm"
-            onClick={(e) => e.stopPropagation()}
-            style={{ '--module-form-accent': '#3b82f6' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-slate-900 text-white flex justify-between items-center">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-slate-400">Bay Management</span>
-                <h3 className="text-base font-bold">Transfer ED Bay</h3>
-              </div>
-              <button type="button" className="text-white text-xl font-bold" onClick={() => setBayModal(false)}>
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleBayTransfer} className="p-4 space-y-3">
-              <div>
-                <label className="text-xs font-bold text-slate-700">Select Target ED Bay</label>
-                <select
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  value={transferBay}
-                  onChange={(e) => setTransferBay(e.target.value)}
-                >
-                  {edBays.map((b: any) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Transfer Reason / Notes</label>
-                <input
-                  type="text"
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  placeholder="e.g. Stepped down from Resus to Observation"
-                  value={transferNotes}
-                  onChange={(e) => setTransferNotes(e.target.value)}
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submittingAction}
-                className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs"
-              >
-                {submittingAction ? "Transferring..." : "Confirm Bay Relocation"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 6: Full ER Admission / Registration */}
-      {registerModal && (
-        <div className="module-form-overlay" onClick={() => setRegisterModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-2xl"
-            onClick={(e) => e.stopPropagation()}
-            style={{ '--module-form-accent': '#dc2626' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-rose-900 text-white flex justify-between items-center">
-              <div>
-                <span className="text-xs uppercase tracking-wider text-rose-200">Emergency Department Intake</span>
-                <h3 className="text-lg font-bold">Admit Emergency Patient</h3>
-              </div>
-              <button type="button" className="text-white text-xl font-bold" onClick={() => setRegisterModal(false)}>
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleRegister} className="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Identity Pathway</label>
-                  <select
-                    className="w-full text-xs p-2 rounded border bg-white mt-1"
-                    value={formData.identityType}
-                    onChange={(e) => setFormData({ ...formData, identityType: e.target.value })}
-                  >
-                    <option value="REGISTERED">Registered Patient (MRN Lookup)</option>
-                    <option value="TEMPORARY">Temporary / Unknown Patient</option>
-                  </select>
-                </div>
-
-                {formData.identityType === "REGISTERED" ? (
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Patient ID / MRN *</label>
-                    <input
-                      required
-                      type="text"
-                      className="w-full text-xs p-2 rounded border bg-white mt-1"
-                      placeholder="Scan or enter MRN"
-                      value={formData.patientId}
-                      onChange={(e) => setFormData({ ...formData, patientId: e.target.value })}
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Estimated Gender / Age</label>
-                    <div className="grid grid-cols-2 gap-2 mt-1">
-                      <select
-                        className="text-xs p-2 rounded border bg-white"
-                        value={formData.gender}
-                        onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                      >
-                        <option value="UNKNOWN">Unknown</option>
-                        <option value="MALE">Male</option>
-                        <option value="FEMALE">Female</option>
-                      </select>
-                      <input
-                        type="text"
-                        className="text-xs p-2 rounded border bg-white"
-                        placeholder="Age ~35"
-                        value={formData.estimatedAge}
-                        onChange={(e) => setFormData({ ...formData, estimatedAge: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Triage Priority</label>
-                  <select
-                    className="w-full text-xs p-2 rounded border bg-white mt-1 font-bold"
-                    value={formData.priority}
-                    onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
-                  >
-                    <option value="RED">🔴 Red (Resuscitation / Immediate)</option>
-                    <option value="ORANGE">🟠 Orange (Emergent &lt;10m)</option>
-                    <option value="YELLOW">🟡 Yellow (Urgent &lt;60m)</option>
-                    <option value="GREEN">🟢 Green (Non-Urgent)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Arrival Mode</label>
-                  <select
-                    className="w-full text-xs p-2 rounded border bg-white mt-1"
-                    value={formData.modeOfArrival}
-                    onChange={(e) => setFormData({ ...formData, modeOfArrival: e.target.value })}
-                  >
-                    <option value="AMBULANCE">Ambulance Dispatch</option>
-                    <option value="WALK_IN">Walk-in</option>
-                    <option value="POLICE">Police Escort</option>
-                    <option value="REFERRAL">Inter-facility Referral</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Initial Bay Assignment</label>
-                  <select
-                    className="w-full text-xs p-2 rounded border bg-white mt-1"
-                    value={formData.initialBay}
-                    onChange={(e) => setFormData({ ...formData, initialBay: e.target.value })}
-                  >
-                    {edBays.map((b: any) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-700">Chief Complaint *</label>
-                <textarea
-                  required
-                  rows={2}
-                  className="w-full text-xs p-2 rounded border bg-white mt-1"
-                  placeholder="Primary emergency presenting symptom..."
-                  value={formData.chiefComplaint}
-                  onChange={(e) => setFormData({ ...formData, chiefComplaint: e.target.value })}
-                />
-              </div>
-
-              {/* Baseline Vitals */}
-              <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
-                <div>
-                  <label className="text-[11px] text-slate-600">Temp (°C)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    className="w-full text-xs p-1.5 rounded border bg-white mt-0.5"
-                    value={formData.temperatureC}
-                    onChange={(e) => setFormData({ ...formData, temperatureC: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-600">Pulse (bpm)</label>
-                  <input
-                    type="number"
-                    className="w-full text-xs p-1.5 rounded border bg-white mt-0.5"
-                    value={formData.pulseBpm}
-                    onChange={(e) => setFormData({ ...formData, pulseBpm: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-600">BP (mmHg)</label>
-                  <input
-                    type="text"
-                    placeholder="120/80"
-                    className="w-full text-xs p-1.5 rounded border bg-white mt-0.5"
-                    value={formData.bloodPressure}
-                    onChange={(e) => setFormData({ ...formData, bloodPressure: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-600">SpO2 (%)</label>
-                  <input
-                    type="number"
-                    className="w-full text-xs p-1.5 rounded border bg-white mt-0.5"
-                    value={formData.spo2}
-                    onChange={(e) => setFormData({ ...formData, spo2: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-600">Resp Rate</label>
-                  <input
-                    type="number"
-                    className="w-full text-xs p-1.5 rounded border bg-white mt-0.5"
-                    value={formData.respiratoryRate}
-                    onChange={(e) => setFormData({ ...formData, respiratoryRate: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-600">GCS (3-15)</label>
-                  <input
-                    type="number"
-                    min="3"
-                    max="15"
-                    className="w-full text-xs p-1.5 rounded border bg-white mt-0.5"
-                    value={formData.gcsTotal}
-                    onChange={(e) => setFormData({ ...formData, gcsTotal: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={registering}
-                className="w-full py-2.5 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded-lg text-xs"
-              >
-                {registering ? "Admitting Case..." : "Admit Patient to Emergency"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 7: Clinical Care Hub (Vitals, Assessment, Meds/MAR, Procedures, Referrals, Handover, Identity, Billing, Timeline) */}
-      {clinicalHubModal && selectedCase && (
-        <div className="module-form-overlay" onClick={() => setClinicalHubModal(false)}>
-          <div
-            className="module-form-panel emergency-modal max-w-4xl"
-            onClick={(e) => e.stopPropagation()}
-            style={{ borderRadius: "0px", '--module-form-accent': '#0284c7' } as any}
-          >
-            <div className="module-form-head border-b p-4 bg-slate-900 text-white flex justify-between items-center" style={{ borderRadius: "0px" }}>
-              <div>
-                <span className="text-xs uppercase tracking-wider text-sky-300">ED Clinical & Care Operations</span>
-                <h3 className="text-lg font-bold">
-                  {selectedCase.patientName} · {selectedCase.patientCode || selectedCase.temporaryId || selectedCase.id} ({selectedCase.triageLevel})
-                </h3>
-              </div>
-              <button type="button" className="text-white text-xl font-bold" onClick={() => setClinicalHubModal(false)}>
-                ×
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1 px-4 py-2 bg-slate-100 border-b text-xs">
-              {[
-                { key: "vitals", label: "Vitals & Reassess" },
-                { key: "note", label: "Clinical Note" },
-                { key: "meds", label: "ED Meds (MAR)" },
-                { key: "proc", label: "Procedures" },
-                { key: "referral", label: "Referral" },
-                { key: "handover", label: "ISBAR Handover" },
-                { key: "reconcile", label: "Reconcile ID" },
-                { key: "billing", label: "Billing Charge" },
-                { key: "timeline", label: "Audit Timeline" },
-              ].map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  style={{ borderRadius: "0px" }}
-                  onClick={() => {
-                    setClinicalTab(t.key as any);
-                    if (t.key === "timeline") loadTimeline(selectedCase.id);
-                  }}
-                  className={`px-2.5 py-1 border font-semibold ${
-                    clinicalTab === t.key ? "bg-sky-700 text-white border-sky-800" : "bg-white text-slate-700 border-slate-300"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="p-4 max-h-[70vh] overflow-y-auto space-y-3 text-xs">
-              {clinicalTab === "vitals" && (
-                <form onSubmit={handleVitalObservationSubmit} className="space-y-3">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    <input type="number" placeholder="Systolic BP" value={vitalObsForm.systolicBp} onChange={(e) => setVitalObsForm({ ...vitalObsForm, systolicBp: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="number" placeholder="Diastolic BP" value={vitalObsForm.diastolicBp} onChange={(e) => setVitalObsForm({ ...vitalObsForm, diastolicBp: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="number" placeholder="Pulse (bpm)" value={vitalObsForm.pulseRate} onChange={(e) => setVitalObsForm({ ...vitalObsForm, pulseRate: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="number" placeholder="Resp Rate" value={vitalObsForm.respiratoryRate} onChange={(e) => setVitalObsForm({ ...vitalObsForm, respiratoryRate: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="number" step="0.1" placeholder="Temp (°C)" value={vitalObsForm.temperature} onChange={(e) => setVitalObsForm({ ...vitalObsForm, temperature: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="number" placeholder="SpO2 (%)" value={vitalObsForm.oxygenSaturation} onChange={(e) => setVitalObsForm({ ...vitalObsForm, oxygenSaturation: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="number" min="3" max="15" placeholder="GCS (3-15)" value={vitalObsForm.gcs} onChange={(e) => setVitalObsForm({ ...vitalObsForm, gcs: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <select value={vitalObsForm.revisedAcuity} onChange={(e) => setVitalObsForm({ ...vitalObsForm, revisedAcuity: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white font-semibold">
-                      <option value="">Routine Observation (Keep Acuity)</option>
-                      <option value="LEVEL_1">Reassign: LEVEL_1 (RED Resus)</option>
-                      <option value="LEVEL_2">Reassign: LEVEL_2 (ORANGE)</option>
-                      <option value="LEVEL_3">Reassign: LEVEL_3 (YELLOW)</option>
-                      <option value="LEVEL_4">Reassign: LEVEL_4 (GREEN)</option>
-                      <option value="LEVEL_5">Reassign: LEVEL_5 (BLUE)</option>
-                    </select>
-                  </div>
-                  <textarea rows={2} placeholder="Observation / deterioration findings..." value={vitalObsForm.notes} onChange={(e) => setVitalObsForm({ ...vitalObsForm, notes: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-sky-700 text-white font-bold">
-                    {submittingAction ? "Saving..." : "Record Vitals & Reassessment"}
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "note" && (
-                <form onSubmit={handleClinicalNoteSubmit} className="space-y-2">
-                  <textarea rows={2} placeholder="Primary Survey (ABCDE)" value={clinicalNoteForm.primarySurvey} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, primarySurvey: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <textarea rows={2} placeholder="History of Presenting Illness (HPI)" value={clinicalNoteForm.historyPresentIllness} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, historyPresentIllness: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <textarea rows={2} placeholder="Physical Examination Findings" value={clinicalNoteForm.physicalExam} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, physicalExam: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <input type="text" required placeholder="Working Diagnosis *" value={clinicalNoteForm.workingDiagnosis} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, workingDiagnosis: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <textarea rows={2} placeholder="Acute Management Plan" value={clinicalNoteForm.plan} onChange={(e) => setClinicalNoteForm({ ...clinicalNoteForm, plan: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-slate-800 text-white font-bold">
-                    Save Clinical Note
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "meds" && (
-                <form onSubmit={handleMedicationSubmit} className="space-y-2">
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                    <input type="text" required placeholder="Medication Name *" value={medForm.medicationName} onChange={(e) => setMedForm({ ...medForm, medicationName: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="text" required placeholder="Dose (e.g. 1g STAT) *" value={medForm.dose} onChange={(e) => setMedForm({ ...medForm, dose: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="text" placeholder="Route (IV/IM/PO)" value={medForm.route} onChange={(e) => setMedForm({ ...medForm, route: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <select value={medForm.status} onChange={(e) => setMedForm({ ...medForm, status: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white font-semibold">
-                      <option value="ADMINISTERED">ADMINISTERED</option>
-                      <option value="ORDERED">ORDERED (Prescribed Only)</option>
-                      <option value="DISPENSED">DISPENSED (Not Yet Given)</option>
-                      <option value="WITHHELD">WITHHELD</option>
-                      <option value="REFUSED">REFUSED</option>
-                      <option value="NOT_ADMINISTERED">NOT_ADMINISTERED</option>
-                    </select>
-                    <input type="text" placeholder="Prescription ID (for MAR link)" value={medForm.prescriptionId} onChange={(e) => setMedForm({ ...medForm, prescriptionId: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="text" placeholder="Witness Nurse (if high alert)" value={medForm.witnessNurseName} onChange={(e) => setMedForm({ ...medForm, witnessNurseName: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                  </div>
-                  <label className="inline-flex items-center gap-2 font-semibold">
-                    <input type="checkbox" checked={medForm.allergiesChecked} onChange={(e) => setMedForm({ ...medForm, allergiesChecked: e.target.checked })} />
-                    Patient Allergies Verified Before Ordering / Administration
-                  </label>
-                  <input type="text" placeholder="Reason if Withheld/Refused or Allergy Override Reason" value={medForm.reason} onChange={(e) => setMedForm({ ...medForm, reason: e.target.value, allergyOverrideReason: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-indigo-700 text-white font-bold">
-                    Record ED Medication Action
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "proc" && (
-                <form onSubmit={handleProcedureSubmit} className="space-y-2">
-                  <input type="text" required placeholder="Procedure Name (e.g. Chest Tube, Intubation, Suturing) *" value={procForm.procedureName} onChange={(e) => setProcForm({ ...procForm, procedureName: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <input type="text" placeholder="Clinical Indication" value={procForm.indication} onChange={(e) => setProcForm({ ...procForm, indication: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <textarea rows={2} placeholder="Procedure Findings & Immediate Response" value={procForm.findings} onChange={(e) => setProcForm({ ...procForm, findings: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <input type="text" placeholder="Complications" value={procForm.complications} onChange={(e) => setProcForm({ ...procForm, complications: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-amber-700 text-white font-bold">
-                    Log Emergency Procedure
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "referral" && (
-                <form onSubmit={handleReferralSubmit} className="space-y-2">
-                  <div className="grid grid-cols-3 gap-2">
-                    <select value={referralForm.referralType} onChange={(e) => setReferralForm({ ...referralForm, referralType: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white">
-                      <option value="INTERNAL_SPECIALIST">Internal Specialist Consult</option>
-                      <option value="EXTERNAL_FACILITY">External Hospital Transfer</option>
-                    </select>
-                    <input type="text" required placeholder="Target Dept / Facility *" value={referralForm.targetDepartment} onChange={(e) => setReferralForm({ ...referralForm, targetDepartment: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <select value={referralForm.urgency} onChange={(e) => setReferralForm({ ...referralForm, urgency: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white">
-                      <option value="STAT">STAT Immediate</option>
-                      <option value="URGENT">URGENT</option>
-                    </select>
-                  </div>
-                  <textarea rows={2} required placeholder="Referral Clinical Reason & Questions *" value={referralForm.reason} onChange={(e) => setReferralForm({ ...referralForm, reason: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-teal-700 text-white font-bold">
-                    Submit Referral
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "handover" && (
-                <form onSubmit={handleHandoverSubmit} className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <select value={handoverForm.handoverType} onChange={(e) => setHandoverForm({ ...handoverForm, handoverType: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white">
-                      <option value="SHIFT_CHANGE">ED Shift Handover</option>
-                      <option value="WARD_TRANSFER">ED to Inpatient Ward</option>
-                      <option value="OT_TRANSFER">ED to Operating Theatre</option>
-                      <option value="AMBULANCE_EMS">EMS / Paramedic Handover</option>
-                    </select>
-                    <input type="text" required placeholder="Receiving Clinician / Dept *" value={handoverForm.receivingClinician} onChange={(e) => setHandoverForm({ ...handoverForm, receivingClinician: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                  </div>
-                  <textarea rows={2} required placeholder="Situation (ISBAR) *" value={handoverForm.situation} onChange={(e) => setHandoverForm({ ...handoverForm, situation: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <textarea rows={2} placeholder="Background" value={handoverForm.background} onChange={(e) => setHandoverForm({ ...handoverForm, background: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <textarea rows={2} placeholder="Assessment & Pending Results" value={handoverForm.assessment} onChange={(e) => setHandoverForm({ ...handoverForm, assessment: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <textarea rows={2} placeholder="Recommendation & Immediate Actions" value={handoverForm.recommendation} onChange={(e) => setHandoverForm({ ...handoverForm, recommendation: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-cyan-700 text-white font-bold">
-                    Submit Structured ISBAR Handover
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "reconcile" && (
-                <form onSubmit={handleReconcileSubmit} className="space-y-2">
-                  <div className="p-2 bg-amber-50 border border-amber-200 text-amber-900">
-                    Links temporary ED record ({selectedCase.temporaryId || selectedCase.id}) to verified Patient Registry identity without losing clinical notes, STAT orders, or bills.
-                  </div>
-                  <input type="text" required placeholder="Verified Patient ID *" value={reconcileForm.patientId} onChange={(e) => setReconcileForm({ ...reconcileForm, patientId: e.target.value })} style={{ borderRadius: "0px" }} className="w-full p-2 border bg-white" />
-                  <label className="inline-flex items-center gap-2 font-semibold">
-                    <input type="checkbox" checked={reconcileForm.confirmOverwrite} onChange={(e) => setReconcileForm({ ...reconcileForm, confirmOverwrite: e.target.checked })} />
-                    Confirm overwrite if non-temporary patient was already linked
-                  </label>
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-amber-600 text-white font-bold">
-                    Reconcile Unknown Patient Identity
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "billing" && (
-                <form onSubmit={handleBillingSubmit} className="space-y-2">
-                  <div className="p-2 bg-slate-50 border border-slate-200 text-slate-700">
-                    Idempotent billing capture tied to Service Code + Emergency Case ID. Never blocks urgent life-saving care.
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <input type="text" required placeholder="Service Code *" value={billingForm.serviceCode} onChange={(e) => setBillingForm({ ...billingForm, serviceCode: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="text" required placeholder="Service Name *" value={billingForm.serviceName} onChange={(e) => setBillingForm({ ...billingForm, serviceName: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                    <input type="number" required placeholder="Amount (KES) *" value={billingForm.amount} onChange={(e) => setBillingForm({ ...billingForm, amount: e.target.value })} style={{ borderRadius: "0px" }} className="p-2 border bg-white" />
-                  </div>
-                  <button type="submit" disabled={submittingAction} style={{ borderRadius: "0px" }} className="w-full py-2 bg-emerald-700 text-white font-bold">
-                    Capture Idempotent ED Charge
-                  </button>
-                </form>
-              )}
-
-              {clinicalTab === "timeline" && (
-                <div className="space-y-2">
-                  {caseTimeline.length === 0 ? (
-                    <div className="p-4 text-slate-500 text-center border">No timeline entries recorded yet.</div>
-                  ) : (
-                    caseTimeline.map((item: any, idx: number) => (
-                      <div key={idx} style={{ borderRadius: "0px" }} className="p-2.5 border bg-slate-50">
-                        <div className="flex justify-between font-bold text-slate-800">
-                          <span>{item.type}</span>
-                          <span className="text-slate-500 font-normal">{new Date(item.createdAt).toLocaleString()}</span>
-                        </div>
-                        <pre className="mt-1 text-[11px] text-slate-600 whitespace-pre-wrap break-all">
-                          {JSON.stringify(item.data, null, 2)}
-                        </pre>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 8: ED Rules & SLA Configuration */}
-      <FormDialog
-        open={configModal}
-        onClose={() => setConfigModal(false)}
-        kicker="Facility ED Operations Rules"
-        title="Reassessment & Escalation SLAs (Minutes)"
-        subtitle="Configure target reassessment intervals by triage acuity level and referral escalation SLA."
-        size="md"
-        submitLabel="Save Facility ED Rules"
-        saving={submittingAction}
-        onSubmit={(e) => void handleConfigSubmit(e)}
-      >
-        <div className="ml-form-section">
-          <div className="ml-form-grid-2">
-            <label className="ml-form-field">
-              <span>Level 1 (RED) SLA (min)</span>
-              <input
-                type="number"
-                className="ml-form-input"
-                value={configForm.level1ReassessmentMinutes}
-                onChange={(e) => setConfigForm({ ...configForm, level1ReassessmentMinutes: e.target.value })}
-              />
-            </label>
-            <label className="ml-form-field">
-              <span>Level 2 (ORANGE) SLA (min)</span>
-              <input
-                type="number"
-                className="ml-form-input"
-                value={configForm.level2ReassessmentMinutes}
-                onChange={(e) => setConfigForm({ ...configForm, level2ReassessmentMinutes: e.target.value })}
-              />
-            </label>
-            <label className="ml-form-field">
-              <span>Level 3 (YELLOW) SLA (min)</span>
-              <input
-                type="number"
-                className="ml-form-input"
-                value={configForm.level3ReassessmentMinutes}
-                onChange={(e) => setConfigForm({ ...configForm, level3ReassessmentMinutes: e.target.value })}
-              />
-            </label>
-            <label className="ml-form-field">
-              <span>Level 4 (GREEN) SLA (min)</span>
-              <input
-                type="number"
-                className="ml-form-input"
-                value={configForm.level4ReassessmentMinutes}
-                onChange={(e) => setConfigForm({ ...configForm, level4ReassessmentMinutes: e.target.value })}
-              />
-            </label>
-            <label className="ml-form-field">
-              <span>Level 5 (BLUE) SLA (min)</span>
-              <input
-                type="number"
-                className="ml-form-input"
-                value={configForm.level5ReassessmentMinutes}
-                onChange={(e) => setConfigForm({ ...configForm, level5ReassessmentMinutes: e.target.value })}
-              />
-            </label>
-            <label className="ml-form-field">
-              <span>Referral Escalation SLA (min)</span>
-              <input
-                type="number"
-                className="ml-form-input"
-                value={configForm.referralEscalationSlaMinutes}
-                onChange={(e) => setConfigForm({ ...configForm, referralEscalationSlaMinutes: e.target.value })}
-              />
-            </label>
-          </div>
-        </div>
-      </FormDialog>
+      <EmergencyWorkflowFormsModal
+        modal={
+          registerModal
+            ? "register"
+            : resusModal
+              ? "resus"
+              : traumaModal
+                ? "trauma"
+                : statOrderModal
+                  ? "stat"
+                  : bayModal
+                    ? "bay"
+                    : clinicalHubModal
+                      ? "clinical"
+                      : dispositionModal
+                        ? "disposition"
+                        : configModal
+                          ? "config"
+                          : null
+        }
+        onClose={closeAllEmergencyModals}
+        onStageChange={openEmergencyModal}
+        selectedCase={selectedCase}
+        edBays={edBays}
+        registering={registering}
+        submittingAction={submittingAction}
+        formData={formData}
+        onFormDataChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+        onSubmitRegister={() => void handleRegister()}
+        resusSeconds={resusSeconds}
+        resusTimerActive={resusTimerActive}
+        onToggleResusTimer={() => setResusTimerActive((prev) => !prev)}
+        resusEvents={resusEvents}
+        resusForm={resusForm}
+        onResusFormChange={(patch) => setResusForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitResus={() => void handleAddResusEvent()}
+        traumaForm={traumaForm}
+        onTraumaFormChange={(patch) => setTraumaForm((prev) => ({ ...prev, ...patch }))}
+        calculatedIss={calculatedIss}
+        issSeverityLabel={issSeverityLabel}
+        onSubmitTrauma={() => void handleTraumaSubmit()}
+        statForm={statForm}
+        onStatFormChange={(patch) => setStatForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitStatOrder={() => void handleStatOrderSubmit()}
+        transferBay={transferBay}
+        onTransferBayChange={setTransferBay}
+        transferNotes={transferNotes}
+        onTransferNotesChange={setTransferNotes}
+        onSubmitBayTransfer={() => void handleBayTransfer()}
+        clinicalTab={clinicalTab}
+        onClinicalTabChange={(tab) => {
+          setClinicalTab(tab);
+          if (tab === "timeline" && selectedCase?.id) void loadTimeline(selectedCase.id);
+        }}
+        vitalObsForm={vitalObsForm}
+        onVitalObsFormChange={(patch) => setVitalObsForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitVitalObs={() => void handleVitalObservationSubmit()}
+        clinicalNoteForm={clinicalNoteForm}
+        onClinicalNoteFormChange={(patch) => setClinicalNoteForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitClinicalNote={() => void handleClinicalNoteSubmit()}
+        medForm={medForm}
+        onMedFormChange={(patch) => setMedForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitMedication={() => void handleMedicationSubmit()}
+        procForm={procForm}
+        onProcFormChange={(patch) => setProcForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitProcedure={() => void handleProcedureSubmit()}
+        referralForm={referralForm}
+        onReferralFormChange={(patch) => setReferralForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitReferral={() => void handleReferralSubmit()}
+        handoverForm={handoverForm}
+        onHandoverFormChange={(patch) => setHandoverForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitHandover={() => void handleHandoverSubmit()}
+        reconcileForm={reconcileForm}
+        onReconcileFormChange={(patch) => setReconcileForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitReconcile={() => void handleReconcileSubmit()}
+        billingForm={billingForm}
+        onBillingFormChange={(patch) => setBillingForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitBilling={() => void handleBillingSubmit()}
+        caseTimeline={caseTimeline}
+        dispoForm={dispoForm}
+        onDispoFormChange={(patch) => setDispoForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitDisposition={() => void handleDispositionSubmit()}
+        configForm={configForm}
+        onConfigFormChange={(patch) => setConfigForm((prev) => ({ ...prev, ...patch }))}
+        onSubmitConfig={() => void handleConfigSubmit()}
+      />
 
       {showOrdersWorklist && (
-        <OrderInbox
-          destinationModule="EMERGENCY"
-          onClose={() => setShowOrdersWorklist(false)}
-        />
+        <div className="emergency-order-worklist">
+          <OrderInbox
+            inline
+            destinationModule="EMERGENCY"
+            onClose={() => setShowOrdersWorklist(false)}
+          />
+        </div>
       )}
 
       <FormDialog
@@ -2422,7 +1464,7 @@ export default function EmergencyView() {
                   type="button"
                   className="ml-btn ml-btn-primary"
                   onClick={() => {
-                    setFormData((cur) => ({ ...cur, patientId: row.patientId || "", identityType: row.patientId ? "REGISTERED" : "UNKNOWN" }));
+                    setFormData((cur) => ({ ...cur, patientId: row.patientId || "", identityType: row.patientId ? "REGISTERED" : "TEMPORARY" }));
                     setWaitingListOpen(false);
                     setRegisterModal(true);
                   }}

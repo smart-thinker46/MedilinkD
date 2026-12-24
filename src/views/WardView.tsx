@@ -207,7 +207,7 @@ const noticeIcon = (message: string) => {
 const isRealId = (id?: string) => Boolean(id && !id.startsWith("demo-"));
 
 export default function WardView() {
-  const [activeTab, setActiveTab] = useState<"map" | "requests" | "housekeeping" | "maintenance" | "dashboard">("map");
+  const [activeTab, setActiveTab] = useState<"map" | "requests" | "housekeeping" | "maintenance" | "dashboard">("dashboard");
   const { inWorkspace } = useWorkspaceShell();
 
   useWorkspaceSectionSync<"map" | "requests" | "housekeeping" | "maintenance" | "dashboard">({
@@ -239,6 +239,18 @@ export default function WardView() {
   const [modal, setModal] = useState<ModalState | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+
+  const openOrdersWorklist = () => {
+    if (inWorkspace && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("hmis:open-module-orders", {
+          detail: { destinationModule: "INPATIENT" },
+        }),
+      );
+      return;
+    }
+    setShowOrdersWorklist(true);
+  };
 
   // Reservation form
   const [reservationForm, setReservationForm] = useState({
@@ -677,7 +689,7 @@ export default function WardView() {
           <button
             type="button"
             style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
-            onClick={() => setShowOrdersWorklist(true)}
+            onClick={openOrdersWorklist}
           >
             <Layers size={14} /> Orders Worklist
           </button>
@@ -957,20 +969,24 @@ export default function WardView() {
 
       {/* Tab 2: Bed Request Queue */}
       {activeTab === "requests" && (
-        <div className="pv-table-wrap">
-          <div className="flex justify-between items-center mb-4">
-            <div className="bed-table-title">
-              <ModuleIcon name="receipt_long" /> Incoming Bed Requests (ER, OPD, OT, ICU, Maternity)
+        <div className="pv-table-wrap bed-request-worklist">
+          <div className="bed-request-head">
+            <div className="bed-request-title">
+              <ModuleIcon name="receipt_long" />
+              <div>
+                <strong>Incoming Bed Requests (ER, OPD, OT, ICU, Maternity)</strong>
+                <span>Review admission demand and allocate available beds by priority.</span>
+              </div>
             </div>
             <button
               type="button"
-              className="px-3 py-1.5 bg-primary text-white rounded text-sm flex items-center gap-2"
+              className="bed-request-create-btn"
               onClick={() => setModal({ type: "new_request" })}
             >
               <ModuleIcon name="add" /> Raise Admission Request
             </button>
           </div>
-          <table className="pv-table">
+          <table className="pv-table bed-request-table">
             <thead>
               <tr>
                 <th>Priority</th>
@@ -988,8 +1004,11 @@ export default function WardView() {
             <tbody>
               {bedRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="pv-empty text-center py-6">
-                    No active bed requests in the queue.
+                  <td colSpan={10} className="pv-empty bed-request-empty">
+                    <div>
+                      <strong>No active bed requests</strong>
+                      <span>New admission requests from clinical departments will appear here.</span>
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -997,7 +1016,7 @@ export default function WardView() {
                   <tr key={req.id}>
                     <td>
                       <span
-                        className={`pv-badge ${
+                        className={`pv-badge bed-request-priority ${
                           req.priority === "P1_STAT"
                             ? "bg-red-500 text-white"
                             : req.priority === "P2_URGENT"
@@ -1014,10 +1033,10 @@ export default function WardView() {
                     <td>{req.admittingDept}</td>
                     <td>{req.requestedBedType || "STANDARD"}</td>
                     <td>{req.isolationRequired ? <span className="text-red-600 font-bold">YES</span> : "No"}</td>
-                    <td className="max-w-[200px] truncate">{req.clinicalIndication || "General admission"}</td>
+                    <td className="bed-request-indication">{req.clinicalIndication || "General admission"}</td>
                     <td>
                       <span
-                        className={`pv-badge ${
+                        className={`pv-badge bed-request-status ${
                           req.status === "PENDING"
                             ? "bg-yellow-100 text-yellow-800"
                             : req.status === "FULFILLED"
@@ -1030,7 +1049,7 @@ export default function WardView() {
                     </td>
                     <td>
                       {req.status === "PENDING" ? (
-                        <div className="flex gap-2">
+                        <div className="bed-request-actions">
                           <button
                             type="button"
                             className="px-2 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700"
@@ -1047,7 +1066,7 @@ export default function WardView() {
                           </button>
                         </div>
                       ) : (
-                        <span className="text-xs text-muted-foreground">
+                        <span className="bed-request-allocation-note">
                           {req.allocatedBedNumber ? `${req.allocatedWardName} / ${req.allocatedBedNumber}` : req.status}
                         </span>
                       )}

@@ -21,6 +21,7 @@ const MODULE_DISPLAY_LABELS: Record<string, string> = {
   ICU: "ICU / Critical Care",
   OPD: "Outpatient (OPD)",
   REFERRALS: "Referrals",
+  MATERNITY: "Maternity",
 };
 
 export function OrderInbox({ destinationModule, onClose, inline = false }: OrderInboxProps) {
@@ -32,31 +33,30 @@ export function OrderInbox({ destinationModule, onClose, inline = false }: Order
   useEffect(() => {
     if (inline) return;
     const handleNavigate = () => onClose();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
     window.addEventListener("hmis:navigate", handleNavigate);
-    return () => window.removeEventListener("hmis:navigate", handleNavigate);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("hmis:navigate", handleNavigate);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [inline, onClose]);
 
   const header = (
-    <header
-      className="ml-inline-panel-head"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "12px",
-        padding: inline ? "12px 16px" : "14px 20px",
-        borderBottom: "1px solid var(--ml-border)",
-        background: "var(--ml-surface)",
-      }}
-    >
-      <div className="ml-inline-panel-title" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-        <ClipboardList size={18} style={{ color: "var(--ml-primary)" }} />
+    <header className={`ml-orders-modal-head ${inline ? "is-inline" : ""}`}>
+      <div className="ml-orders-modal-title-wrap">
+        <div className="ml-orders-modal-icon" aria-hidden="true">
+          <ClipboardList size={18} />
+        </div>
         <div>
-          <strong style={{ display: "block", fontSize: "0.98rem", color: "var(--ml-text)" }}>
-            {displayTitle} Order Inbox
-          </strong>
-          <span style={{ fontSize: "0.75rem", color: "var(--ml-text-muted)" }}>
-            Unified clinical orchestration queue, cross-department handoffs & result sign-off
+          <strong className="ml-orders-modal-title">{displayTitle} Order Worklist</strong>
+          <span className="ml-orders-modal-subtitle">
+            Unified clinical orchestration queue, cross-department handoffs &amp; result sign-off
           </span>
         </div>
       </div>
@@ -67,13 +67,13 @@ export function OrderInbox({ destinationModule, onClose, inline = false }: Order
         className="ml-btn ml-btn-sm ml-btn-secondary"
       >
         {inline ? <ArrowLeft size={14} /> : <X size={14} />}
-        <span>{inline ? "Back to Worklist" : "Close Inbox"}</span>
+        <span>{inline ? "Back to Worklist" : "Close Worklist"}</span>
       </button>
     </header>
   );
 
   const worklist = (
-    <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: inline ? "14px 16px" : "16px 20px", display: "flex", flexDirection: "column" }}>
+    <div className={`ml-orders-modal-body ${inline ? "is-inline" : ""}`}>
       <UnifiedOrdersWorklist
         destinationModule={destinationModule}
         title={`${displayTitle} Departmental Orders`}
@@ -95,21 +95,13 @@ export function OrderInbox({ destinationModule, onClose, inline = false }: Order
 
   return (
     <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1200,
-        background: "rgba(15, 23, 42, 0.48)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "16px",
-      }}
+      className="ml-orders-backdrop"
+      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`${displayTitle} Orders Worklist`}
     >
-      <div className="ml-orders-modal-shell">
+      <div className="ml-orders-modal-shell" onClick={(e) => e.stopPropagation()}>
         {header}
         {worklist}
       </div>

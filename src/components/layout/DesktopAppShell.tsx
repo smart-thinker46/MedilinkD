@@ -13,14 +13,20 @@ export function DesktopAppShell({ children, activeModuleId }: DesktopAppShellPro
   const [orderDestination, setOrderDestination] = useState<string | null>(null);
 
   useEffect(() => {
-    const open = (event: Event) =>
+    // Orders opened from inside a module are rendered by ModuleWorkspaceFrame.
+    // Do not retain that destination in the shell, otherwise it reappears as a
+    // modal when the user exits the module back to the dashboard.
+    setOrderDestination(null);
+    const open = (event: Event) => {
+      if (activeModuleId) return;
       setOrderDestination(
         (event as CustomEvent<{ destinationModule?: string }>).detail
           ?.destinationModule || null,
       );
+    };
     window.addEventListener("hmis:open-module-orders", open);
     return () => window.removeEventListener("hmis:open-module-orders", open);
-  }, []);
+  }, [activeModuleId]);
 
   // Apply display preferences at the shell level so they affect every route
   useEffect(() => {

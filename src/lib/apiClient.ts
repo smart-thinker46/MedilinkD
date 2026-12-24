@@ -181,7 +181,11 @@ export async function fetchLicenseStatus(facilityCode: string) {
   return body;
 }
 
-export async function activateLicense(payload: { facilityCode?: string; licenseKey: string }) {
+export async function activateLicense(payload: {
+  facilityCode?: string;
+  facilityId?: string;
+  licenseKey: string;
+}) {
   const deviceId = getDeviceId();
   const deviceLabel = getDeviceLabel();
   const response = await fetch(`${API_BASE_URL}/license/activate`, {

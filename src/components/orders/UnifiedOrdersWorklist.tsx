@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import {
+  fetchClinicalOrderById,
   fetchClinicalOrders,
   fetchDepartmentClinicalOrders,
   resolveOrderModuleAliases,
@@ -226,6 +227,7 @@ export function UnifiedOrdersWorklist({
   const [sortMode, setSortMode] = useState<SortMode>("PRIORITY");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
@@ -275,6 +277,7 @@ export function UnifiedOrdersWorklist({
       }
 
       setOrders(result.data);
+      setLastSyncedAt(new Date());
       setSelectedOrder((current: any) => {
         if (!current) return null;
         return result.data.find((o: any) => o.id === current.id) || current;
@@ -289,6 +292,9 @@ export function UnifiedOrdersWorklist({
 
   useEffect(() => {
     void loadOrders();
+    const timer = window.setInterval(() => {
+      void loadOrders();
+    }, 15000);
     const handleOrderEvent = () => {
       void loadOrders();
     };
@@ -297,6 +303,7 @@ export function UnifiedOrdersWorklist({
       window.addEventListener("hmis:clinical-order-updated", handleOrderEvent);
     }
     return () => {
+      window.clearInterval(timer);
       if (typeof window !== "undefined") {
         window.removeEventListener("hmis:clinical-order-created", handleOrderEvent);
         window.removeEventListener("hmis:clinical-order-updated", handleOrderEvent);
@@ -456,6 +463,14 @@ export function UnifiedOrdersWorklist({
   const handleSelectRow = (order: any) => {
     setSelectedOrder(order);
     onOrderSelected?.(order);
+    if (order?.id) {
+      void fetchClinicalOrderById(String(order.id)).then((full) => {
+        if (full && full.id === order.id) {
+          setSelectedOrder((curr: any) => (curr?.id === full.id ? full : curr));
+          setOrders((prev) => prev.map((row) => (row.id === full.id ? full : row)));
+        }
+      });
+    }
   };
 
   const errorMeta = useMemo(
@@ -516,6 +531,14 @@ export function UnifiedOrdersWorklist({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <span className="ml-orders-sync-pill" title="Auto-refreshes every 15 seconds">
+            <span className="ml-orders-sync-dot" aria-hidden="true" />
+            <span>
+              {lastSyncedAt
+                ? `Live · ${lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                : "Live · 15s"}
+            </span>
+          </span>
           {!patientId && !encounterId && destinationModule ? (
             <div style={{ display: "inline-flex", borderRadius: "10px", border: "1px solid var(--ml-border)", padding: "2px", background: "var(--ml-surface-2)" }}>
               {(
@@ -788,11 +811,11 @@ export function UnifiedOrdersWorklist({
           {/* Split Master-Detail Worklist + Inline Order Inspector */}
           <div className={`ml-orders-split ${selectedOrder ? "" : "is-full"}`}>
         <div className="ml-orders-list-pane">
-          <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
+          <div className="ml-orders-table-scroll">
             <table className="pv-table" style={{ width: "100%" }}>
               <thead>
                 <tr>
-                  <th>Order & Time</th>
+                  <th>Order &amp; Time</th>
                   <th>Patient</th>
                   <th>Items / Clinical Indication</th>
                   <th>Route</th>
@@ -804,16 +827,30 @@ export function UnifiedOrdersWorklist({
               <tbody>
                 {loading && orders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: "32px", color: "var(--ml-text-muted)" }}>
+                    <td colSpan={7} className="ml-orders-empty-cell">
                       Loading clinical orders...
                     </td>
                   </tr>
                 ) : pagedOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: "32px", color: "var(--ml-text-muted)" }}>
-                      {loadError
-                        ? "Unable to display orders due to the error shown above."
-                        : "No orders match the active filter criteria."}
+                    <td colSpan={7} className="ml-orders-empty-cell">
+                      <div className="ml-orders-empty-state">
+                        <strong>
+                          {loadError
+                            ? "Unable to display orders due to the error shown above."
+                            : "No orders match the active filter criteria."}
+                        </strong>
+                        {!loadError && activeFilterCount > 0 ? (
+                          <button
+                            type="button"
+                            className="ml-btn ml-btn-sm ml-btn-secondary"
+                            onClick={resetFilters}
+                          >
+                            <RotateCcw size={12} />
+                            <span>Clear {activeFilterCount} active filter{activeFilterCount === 1 ? "" : "s"}</span>
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -828,6 +865,8 @@ export function UnifiedOrdersWorklist({
                       ? order.items.map((i: any) => i.name || i.testName).filter(Boolean).join(", ")
                       : order.orderType || "Order item";
                     const isSelected = selectedOrder?.id === order.id;
+                    const isStatOrCrit =
+                      String(order.priority || "").toUpperCase() === "STAT" || Boolean(order.isCritical);
 
                     // Choose the most appropriate non-reason quick next-step based on Backend ORDER_TRANSITIONS
                     const quickAckTarget = allowed.has("ACKNOWLEDGED")
@@ -839,19 +878,26 @@ export function UnifiedOrdersWorklist({
                       ? "IN_PROGRESS"
                       : allowed.has("COMPLETED")
                         ? "COMPLETED"
-                        : allowed.has("SUBMITTED")
-                          ? "SUBMITTED"
-                          : null;
+                        : allowed.has("RESULT_REVIEWED")
+                          ? "RESULT_REVIEWED"
+                          : allowed.has("SUBMITTED")
+                            ? "SUBMITTED"
+                            : null;
 
                     return (
                       <tr
                         key={order.id}
-                        className={isSelected ? "is-selected" : ""}
+                        className={[
+                          isSelected ? "is-selected" : "",
+                          isStatOrCrit ? "ml-orders-row-stat" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                         style={{ cursor: "pointer" }}
                         onClick={() => handleSelectRow(order)}
                       >
                         <td>
-                          <div style={{ fontWeight: 800, color: "var(--ml-primary)", fontSize: "0.81rem" }}>
+                          <div style={{ fontWeight: 800, color: "var(--ml-brand)", fontSize: "0.81rem" }}>
                             {order.orderNumber || String(order.id || "").slice(0, 8)}
                           </div>
                           <div style={{ fontSize: "0.71rem", color: "var(--ml-text-muted)", display: "flex", alignItems: "center", gap: "4px", marginTop: "2px" }}>
@@ -897,12 +943,12 @@ export function UnifiedOrdersWorklist({
                           ) : null}
                         </td>
                         <td>
-                          <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "0.73rem", color: "var(--ml-text-muted)" }}>
+                          <div className="ml-orders-route-pill">
                             <span>{order.sourceModule || "CLINICAL"}</span>
                             <ArrowRight size={11} />
-                            <strong style={{ color: "var(--ml-text)" }}>{order.destinationModule || "DEPT"}</strong>
+                            <strong>{order.destinationModule || "DEPT"}</strong>
                           </div>
-                          <div style={{ fontSize: "0.69rem", color: "var(--ml-text-muted)" }}>
+                          <div style={{ fontSize: "0.69rem", color: "var(--ml-text-muted)", marginTop: "2px" }}>
                             {order.orderType || "GENERAL"}
                           </div>
                         </td>
@@ -954,12 +1000,14 @@ export function UnifiedOrdersWorklist({
                                   ? "Start"
                                   : quickProgressTarget === "COMPLETED"
                                     ? "Complete"
-                                    : "Resume"}
+                                    : quickProgressTarget === "RESULT_REVIEWED"
+                                      ? "Review"
+                                      : "Resume"}
                               </button>
                             ) : null}
                             <button
                               type="button"
-                              className="ml-btn ml-btn-sm ml-btn-ghost"
+                              className={`ml-btn ml-btn-sm ${isSelected ? "ml-btn-primary" : "ml-btn-ghost"}`}
                               onClick={() => handleSelectRow(order)}
                             >
                               {isSelected ? "Viewing" : "Inspect"}

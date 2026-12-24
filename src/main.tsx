@@ -9,6 +9,7 @@ import "./styles/design-tokens.css";
 import "./styles/module-workspace.css";
 import "./components/loading/loading.css";
 import { ConfirmDialogProvider } from "./components/workspace/ConfirmDialogProvider";
+import { NotificationSoundObserver } from "./components/workspace/NotificationSoundObserver";
 
 if (import.meta.env.PROD) {
   const blockedCombo = (event: KeyboardEvent) => {
@@ -45,6 +46,7 @@ ReactDOM.createRoot(rootEl).render(
       <ConfirmDialogProvider>
         <App />
       </ConfirmDialogProvider>
+      <NotificationSoundObserver />
       <LoadingOverlay />
     </LoadingProvider>
   </React.StrictMode>

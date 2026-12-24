@@ -182,10 +182,12 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     items: [
       ov("Inpatient Census", "HeartPulse"),
       pathItem("ward-ws", "Ward Workspace", "Clinical Work", "Hospital", "/ipd/ward-workspace"),
+      evtItem("monitor", "Monitor Patients", "Clinical Work", "ClipboardList", "hmis:ipd-sidebar-action", { action: "monitor-patient" }),
       actItem("admit", "Admit Patient", "Admissions", "UserPlus", "Admit Patient", "admission"),
       actItem("allocate", "Bed Allocation", "Admissions", "BedDouble", "Allocate Bed", "allocate"),
       actItem("transfer", "Transfer Patient", "Admissions", "ArrowRightLeft", "Transfer", "transfer"),
       actItem("discharge", "Discharge Planning", "Admissions", "CheckCircle2", "Discharge", "discharge"),
+      evtItem("queue-patient", "Queue Patient", "Patient Movement", "Send", "hmis:ipd-sidebar-action", { action: "queue-patient" }),
       waitingItem("ipd", "INPATIENT"),
       ordersItem("INPATIENT"),
     ],
@@ -197,6 +199,8 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     items: [
       ov("ED Worklist", "Activity"),
       evtItem("bay-board", "Bay Tracker Board", "Emergency Desk", "LayoutGrid", "hmis:emergency-sidebar-action", { action: "bay-board" }),
+      evtItem("monitor", "Monitor Patients", "Emergency Desk", "ClipboardList", "hmis:emergency-sidebar-action", { action: "monitor-patient" }),
+      evtItem("queue-patient", "Queue Patient", "Emergency Desk", "Send", "hmis:emergency-sidebar-action", { action: "queue-patient" }),
       evtItem("intake", "Emergency Arrival", "Emergency Desk", "Siren", "hmis:emergency-sidebar-action", { action: "intake" }),
       evtItem("triage", "Triage & Care Hub", "Clinical Care", "HeartPulse", "hmis:emergency-sidebar-action", { action: "triage" }),
       evtItem("orders-inbox", "Orders Worklist", "Clinical Care", "Layers", "hmis:emergency-sidebar-action", { action: "orders" }),
@@ -221,16 +225,16 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
     items: [
       tabItem("dashboard", "Ward Dashboard", "Workspace", "LayoutDashboard", "dashboard", "Dashboard"),
       tabItem("map", "Live Bed Map", "Ward Operations", "Hospital", "map", "Bed Map"),
-      tabItem("requests", "Transfer Requests", "Ward Operations", "ArrowRightLeft", "requests", "Requests"),
+      tabItem("requests", "Bed Request Queue", "Ward Operations", "Receipt", "requests", "Bed Request Queue"),
       tabItem("housekeeping", "Housekeeping", "Support", "Sparkles", "housekeeping", "Housekeeping"),
       tabItem("maintenance", "Bed Maintenance", "Support", "Wrench", "maintenance", "Maintenance"),
-      waitingItem("ward", "INPATIENT"),
       ordersItem("INPATIENT"),
     ],
   },
   37: {
     subtitle: "ANC follow-up, labour partograph, delivery & postnatal care",
     queueDepartmentId: "MATERNITY",
+    orderDestination: "MATERNITY",
     items: [
       ov("Maternity Overview", "HeartPulse"),
       actItem("anc", "ANC Visits", "Antenatal & Labour", "ClipboardCheck", "ANC", "anc"),
@@ -238,6 +242,7 @@ const MODULE_ITEMS_BY_ID: Record<number, { subtitle: string; queueDepartmentId?:
       actItem("delivery", "Delivery Record", "Delivery & Postnatal", "Baby", "Delivery", "delivery"),
       actItem("postnatal", "Postnatal Care", "Delivery & Postnatal", "HeartHandshake", "Postnatal", "postnatal"),
       actItem("worklists", "Worklists & Reports", "Governance", "BarChart3", "Worklists", "worklists"),
+      ordersItem("MATERNITY"),
       evtItem("queue-patient", "Queue Patient", "Patient Movement", "Send", "hmis:maternity-sidebar-action", { action: "queue-patient" }),
       waitingItem("maternity", "MATERNITY"),
     ],

@@ -990,3 +990,66 @@ dl.prf-rv dd {
     margin-bottom: 6px;
   }
 }
+
+/* Dark mode support for prf-sheet (Patient Registration & Outpatient forms) */
+html.dark .prf-sheet,
+html[data-theme="dark"] .prf-sheet,
+.app-mode-dark .prf-sheet {
+  --ink: #f1f5f9;
+  --ink2: #cbd5e1;
+  --muted: #94a3b8;
+  --line: #243249;
+  --line2: #334663;
+  --sheet: #0b1322;
+  --paper: #0f172a;
+  --teal: #10b981;
+  --teal-ink: #6ee7b7;
+  --wash: rgba(16, 185, 129, 0.14);
+  --warn-w: rgba(245, 158, 11, 0.14);
+  --bad-w: rgba(239, 68, 68, 0.14);
+  --ok-w: rgba(16, 185, 129, 0.14);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+html.dark .prf-sheet input:not([type=radio]):not([type=checkbox]),
+html.dark .prf-sheet select,
+html.dark .prf-sheet textarea,
+html[data-theme="dark"] .prf-sheet input:not([type=radio]):not([type=checkbox]),
+html[data-theme="dark"] .prf-sheet select,
+html[data-theme="dark"] .prf-sheet textarea,
+.app-mode-dark .prf-sheet input:not([type=radio]):not([type=checkbox]),
+.app-mode-dark .prf-sheet select,
+.app-mode-dark .prf-sheet textarea {
+  background: #162033;
+  color: #f1f5f9;
+  border-color: #334663;
+}
+
+html.dark .prf-sheet .prf-x,
+html.dark .prf-sheet .prf-btn:not(.pri):not(.danger):not(.ghost),
+html.dark .prf-sheet .prf-opt,
+html.dark .prf-sheet .prf-check,
+html.dark .prf-sheet .prf-contact,
+html[data-theme="dark"] .prf-sheet .prf-x,
+html[data-theme="dark"] .prf-sheet .prf-btn:not(.pri):not(.danger):not(.ghost),
+html[data-theme="dark"] .prf-sheet .prf-opt,
+html[data-theme="dark"] .prf-sheet .prf-check,
+html[data-theme="dark"] .prf-sheet .prf-contact {
+  background: #162033;
+  color: #f1f5f9;
+  border-color: #334663;
+}
+
+html.dark .prf-sheet .prf-foot,
+html[data-theme="dark"] .prf-sheet .prf-foot,
+.app-mode-dark .prf-sheet .prf-foot {
+  background: #0b1322;
+}
+
+html.dark .prf-sheet .prf-tag,
+html[data-theme="dark"] .prf-sheet .prf-tag {
+  background: #1e293b;
+  color: #cbd5e1;
+  border-color: #334663;
+}
