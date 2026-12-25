@@ -9,6 +9,7 @@ import {
   FileCheck2,
   FileText,
   Handshake,
+  HeartPulse,
   Layers,
   ListChecks,
   Pill,
@@ -18,10 +19,10 @@ import {
   Settings,
   ShieldAlert,
   UserPlus,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
-import { OrderInbox } from "../components/layout/OrderInbox";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { FormDialog } from "../components/workspace/FormDialog";
 import {
@@ -355,7 +356,6 @@ export default function NursingView() {
 
   // Governance / Operational Modals
   const [workflowPopup, setWorkflowPopup] = useState<"monitor" | "waiting" | "queue" | "">("");
-  const [showOrdersWorklist, setShowOrdersWorklist] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [assignNurseName, setAssignNurseName] = useState("");
   const [assignShiftName, setAssignShiftName] = useState("DAY");
@@ -414,6 +414,15 @@ export default function NursingView() {
   }, [notice]);
 
   const selectedPatientId = selectedVisit?.patientId || selectedVisit?.patient?.id || "";
+
+  useEffect(() => {
+    if (!selectedVisit) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedVisit(null);
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [selectedVisit]);
 
   const apiFailureInfo = (reason: any, fallback: string) => {
     const status = reason?.response?.status;
@@ -542,7 +551,7 @@ export default function NursingView() {
         selectedPatientId
           ? api.get(`/nursing-notes/patient/${selectedPatientId}/board`)
           : Promise.resolve({ data: null }),
-        api.get(`/prescriptions/visit/${selectedVisit.id}`),
+        api.get(`/pharmacy/prescriptions/visit/${selectedVisit.id}`),
         api.get(`/medication-administration/visit/${selectedVisit.id}`),
         api.get(`/medication-administration/vip-score/${selectedVisit.id}`),
         selectedPatientId
@@ -1767,63 +1776,77 @@ export default function NursingView() {
 
   return (
     <div className="nursing-view nursing-qa-view">
-      {/* Clean Deduplicated Header */}
-      <div className="pv-header">
-        <div>
-          <h1 className="pv-title">Nursing Station</h1>
-          <p className="pv-subtitle">
-            Unified clinical care worklists, bedside observations, MAR administration, handovers & safety oversight.
-          </p>
+      <header className="pv-header nursing-hero">
+        <div className="nursing-header-identity">
+          <div className="nursing-header-icon" aria-hidden="true">
+            <HeartPulse size={22} />
+          </div>
+          <div className="nursing-header-copy">
+            <span className="nursing-header-kicker">CLINICAL OPERATIONS</span>
+            <h1 className="pv-title">Nursing Station</h1>
+            <p className="pv-subtitle">
+              Coordinate bedside care, observations, medication administration, handovers, and patient safety from one workspace.
+            </p>
+          </div>
         </div>
         <div className="nursing-header-actions">
-          <button
-            type="button"
-            className="ml-btn ml-btn-primary"
-            onClick={() => {
-              setDialogError("");
-              setShowAssignModal(true);
-            }}
-          >
-            <UserPlus size={15} /> Assign Nurse
-          </button>
-          <button
-            type="button"
-            className="ml-btn ml-btn-secondary"
-            onClick={() => {
-              setDialogError("");
-              setShowEscalateModal(true);
-            }}
-          >
-            <AlertTriangle size={15} /> Escalate Concern
-          </button>
-          <button type="button" className="ml-btn ml-btn-secondary" onClick={refreshAll} disabled={loading}>
-            <RefreshCw size={15} /> {loading ? "Refreshing..." : "Refresh"}
-          </button>
-          <ActionOverflowMenu
-            label="Workspace Tools"
-            items={[
-              {
-                id: "orders-worklist",
-                label: "Orders Worklist",
-                icon: <Layers size={15} />,
-                onClick: () => setShowOrdersWorklist(true),
-              },
-              {
-                id: "nursing-policy",
-                label: "Policy & Thresholds",
-                icon: <Settings size={15} />,
-                onClick: () => void openPolicyModal(),
-              },
-              {
-                id: "nursing-reports",
-                label: "Operational Reports",
-                icon: <BarChart3 size={15} />,
-                onClick: () => void openReportsModal(),
-              },
-            ]}
-          />
+          <div className="nursing-header-primary-actions">
+            <button
+              type="button"
+              className="ml-btn ml-btn-primary"
+              onClick={() => {
+                setDialogError("");
+                setShowAssignModal(true);
+              }}
+            >
+              <UserPlus size={15} /> Assign Nurse
+            </button>
+            <button
+              type="button"
+              className="ml-btn ml-btn-warning"
+              onClick={() => {
+                setDialogError("");
+                setShowEscalateModal(true);
+              }}
+            >
+              <AlertTriangle size={15} /> Escalate Concern
+            </button>
+          </div>
+          <div className="nursing-header-secondary-actions">
+            <button type="button" className="ml-btn ml-btn-secondary" onClick={refreshAll} disabled={loading}>
+              <RefreshCw size={15} /> {loading ? "Refreshing..." : "Refresh"}
+            </button>
+            <ActionOverflowMenu
+              label="Workspace Tools"
+              items={[
+                {
+                  id: "orders-worklist",
+                  label: "Orders Worklist",
+                  icon: <Layers size={15} />,
+                  onClick: () =>
+                    window.dispatchEvent(
+                      new CustomEvent("hmis:open-module-orders", {
+                        detail: { destinationModule: "NURSING" },
+                      }),
+                    ),
+                },
+                {
+                  id: "nursing-policy",
+                  label: "Policy & Thresholds",
+                  icon: <Settings size={15} />,
+                  onClick: () => void openPolicyModal(),
+                },
+                {
+                  id: "nursing-reports",
+                  label: "Operational Reports",
+                  icon: <BarChart3 size={15} />,
+                  onClick: () => void openReportsModal(),
+                },
+              ]}
+            />
+          </div>
         </div>
-      </div>
+      </header>
 
       {notice ? (
         <div
@@ -1992,9 +2015,17 @@ export default function NursingView() {
         />
       </div>
 
-      {/* Main Split Workspace: Patient Queue (Left) & Active Care Section (Right) */}
+      {/* Nursing worklist; the selected patient care board opens as a focused dialog. */}
       <div className="nursing-layout nursing-qa-layout">
         <section className="nursing-worklist">
+          <div className="nursing-filter-panel">
+          <div className="nursing-filter-panel-head">
+            <div>
+              <strong>Patient care worklist</strong>
+              <span>Search and filter active nursing encounters.</span>
+            </div>
+            <span className="nursing-filter-count">{filteredVisits.length} {filteredVisits.length === 1 ? "record" : "records"}</span>
+          </div>
           <div className="nursing-worklist-toolbar">
             <div className="pv-search-wrap" style={{ flex: "1 1 220px" }}>
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -2043,9 +2074,11 @@ export default function NursingView() {
               <option value="NURSE">Sort: Assigned RN</option>
             </select>
           </div>
+          </div>
 
+          <div className="nursing-table-card">
           <div className="pv-table-wrap">
-            <table className="pv-table">
+            <table className="pv-table" aria-label="Nursing patient worklist">
               <thead>
                 <tr>
                   <th>Patient &amp; MRN</th>
@@ -2138,13 +2171,26 @@ export default function NursingView() {
             }}
             pageSizeOptions={[10, 15, 25, 50]}
           />
+          </div>
         </section>
 
-        <section className="nursing-care-panel">
+        {selectedVisit ? (
+        <div
+          className="nursing-care-modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setSelectedVisit(null)}
+        >
+        <section
+          className="nursing-care-panel nursing-care-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="nursing-care-modal-title"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           <div className="nursing-care-header">
             <div className="nursing-care-header-meta">
-              <span>Selected Patient</span>
-              <strong>{selectedVisit ? `${patientName(selectedVisit)} | ${patientMrn(selectedVisit)}` : "No patient selected"}</strong>
+              <span>Selected Patient · Nursing Care Board</span>
+              <strong id="nursing-care-modal-title">{`${patientName(selectedVisit)} | ${patientMrn(selectedVisit)}`}</strong>
             </div>
             <div className="nursing-care-header-actions">
               {selectedAssignment ? (
@@ -2164,9 +2210,19 @@ export default function NursingView() {
                 </button>
               ) : null}
               <StatusBadge label={selectedVisit?.visitType || "Nursing"} tone="info" />
+              <button
+                type="button"
+                className="nursing-care-close"
+                onClick={() => setSelectedVisit(null)}
+                aria-label="Close patient care board"
+                title="Close patient care board"
+              >
+                <X size={17} />
+              </button>
             </div>
           </div>
 
+          <div className="nursing-care-modal-body">
           {selectedVisit ? (
             <div className="nursing-patient-context-bar">
               <div>
@@ -2695,7 +2751,10 @@ export default function NursingView() {
               </div>
             ) : null}
           </div>
+          </div>
         </section>
+        </div>
+        ) : null}
       </div>
 
       {/* ─── POPUP DIALOGS FOR ALL NURSING DATA-ENTRY WORKFLOWS ─── */}
@@ -3471,9 +3530,6 @@ export default function NursingView() {
         ))}
       </datalist>
 
-      {showOrdersWorklist ? (
-        <OrderInbox destinationModule="NURSING" onClose={() => setShowOrdersWorklist(false)} />
-      ) : null}
     </div>
   );
 }

@@ -1841,25 +1841,25 @@ export default function NicuView() {
       ) : null}
 
       {modal === "worklists" && worklistsData ? (
-        <NicuModal tone="orange" title="NICU Active Census &amp; Nursing Worklists" onClose={() => setModal("")}>
-          <div className="p-3 text-sm flex flex-col gap-2">
-            <div><strong>Active Census:</strong> {worklistsData.activeCensusCount || 0}</div>
-            <div><strong>Pending Transfers:</strong> {(worklistsData.pendingTransfers || []).length}</div>
-            <div><strong>Pending Nursing Tasks:</strong> {(worklistsData.pendingNursingTasks || []).length}</div>
-            <div><strong>Pending Medications (MAR Due):</strong> {(worklistsData.pendingMedications || []).length}</div>
-            <div><strong>Pending Diagnostics:</strong> {(worklistsData.pendingDiagnostics || []).length}</div>
-            <div><strong>Overdue Observations:</strong> {(worklistsData.overdueObservations || []).length}</div>
+        <NicuModal tone="orange" variant="worklists" title="NICU Active Census &amp; Nursing Worklists" onClose={() => setModal("")}>
+          <div className="nicu-insight-body nicu-worklist-grid">
+            <article className="nicu-worklist-card is-primary"><div><strong>Active census</strong><small>Babies currently receiving NICU care</small></div><b>{worklistsData.activeCensusCount || 0}</b></article>
+            <article className="nicu-worklist-card"><div><strong>Pending transfers</strong><small>Movement requests awaiting coordination</small></div><b>{(worklistsData.pendingTransfers || []).length}</b></article>
+            <article className="nicu-worklist-card"><div><strong>Pending nursing tasks</strong><small>Care tasks requiring completion</small></div><b>{(worklistsData.pendingNursingTasks || []).length}</b></article>
+            <article className="nicu-worklist-card"><div><strong>Medications due</strong><small>MAR items awaiting administration</small></div><b>{(worklistsData.pendingMedications || []).length}</b></article>
+            <article className="nicu-worklist-card"><div><strong>Pending diagnostics</strong><small>Investigations awaiting action or results</small></div><b>{(worklistsData.pendingDiagnostics || []).length}</b></article>
+            <article className="nicu-worklist-card is-alert"><div><strong>Overdue observations</strong><small>Charts requiring immediate review</small></div><b>{(worklistsData.overdueObservations || []).length}</b></article>
           </div>
         </NicuModal>
       ) : null}
 
       {modal === "reports" && reportsData ? (
-        <NicuModal tone="blue" title="Neonatal &amp; NICU Management Reports" onClose={() => setModal("")}>
-          <div className="p-3 text-sm grid grid-cols-2 gap-3">
-            <div><strong>Total / Active Admissions:</strong> {reportsData.census?.totalAdmissions || 0} / {reportsData.census?.activeAdmissions || 0}</div>
-            <div><strong>Incubator Utilization:</strong> {reportsData.census?.incubatorUtilizationPercent || 0}%</div>
-            <div><strong>ELBW (&lt;1kg) / VLBW / LBW:</strong> {reportsData.birthWeightCategories?.ELBW_UNDER_1000G || 0} / {reportsData.birthWeightCategories?.VLBW_1000_1499G || 0} / {reportsData.birthWeightCategories?.LBW_1500_2499G || 0}</div>
-            <div><strong>Discharged / Transferred / Mortality:</strong> {reportsData.census?.discharged || 0} / {reportsData.census?.transferred || 0} / {reportsData.census?.mortality || 0}</div>
+        <NicuModal tone="blue" variant="reports" title="Neonatal &amp; NICU Management Reports" onClose={() => setModal("")}>
+          <div className="nicu-insight-body nicu-report-grid">
+            <article className="nicu-report-card is-primary"><span>Total admissions</span><strong>{reportsData.census?.totalAdmissions || 0}</strong><small>Active: {reportsData.census?.activeAdmissions || 0}</small></article>
+            <article className="nicu-report-card"><span>Incubator utilization</span><strong>{reportsData.census?.incubatorUtilizationPercent || 0}%</strong><small>Current capacity utilization</small></article>
+            <article className="nicu-report-card"><span>Birth-weight categories</span><strong>{(reportsData.birthWeightCategories?.ELBW_UNDER_1000G || 0) + (reportsData.birthWeightCategories?.VLBW_1000_1499G || 0) + (reportsData.birthWeightCategories?.LBW_1500_2499G || 0)}</strong><small>ELBW {reportsData.birthWeightCategories?.ELBW_UNDER_1000G || 0} · VLBW {reportsData.birthWeightCategories?.VLBW_1000_1499G || 0} · LBW {reportsData.birthWeightCategories?.LBW_1500_2499G || 0}</small></article>
+            <article className="nicu-report-card is-alert"><span>Outcome summary</span><strong>{reportsData.census?.discharged || 0}</strong><small>Discharged · Transferred {reportsData.census?.transferred || 0} · Mortality {reportsData.census?.mortality || 0}</small></article>
           </div>
         </NicuModal>
       ) : null}
@@ -1895,17 +1895,19 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
 function NicuModal({
   title,
   tone,
+  variant,
   children,
   onClose,
 }: {
   title: string;
   tone: "green" | "blue" | "teal" | "orange" | "purple" | "red";
+  variant?: "worklists" | "reports";
   children: React.ReactNode;
   onClose: () => void;
 }) {
   return (
     <div className="nicu-modal-backdrop">
-      <section className={`nicu-modal is-${tone}`}>
+      <section className={`nicu-modal is-${tone}${variant ? ` nicu-${variant}-modal` : ""}`}>
         <header>
           <div>
             <span>NICU Workflow</span>
@@ -1916,6 +1918,7 @@ function NicuModal({
           <button type="button" className="nicu-modal-close" onClick={onClose} aria-label="Close NICU form" title="Close form"><X size={18} strokeWidth={2.5} /></button>
         </header>
         {children}
+        {variant ? <footer className="nicu-insight-footer"><button type="button" onClick={onClose}>Close</button></footer> : null}
       </section>
     </div>
   );

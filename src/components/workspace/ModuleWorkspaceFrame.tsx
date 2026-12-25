@@ -84,7 +84,7 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
     let cancelled = false;
     const loadWaiting = async () => {
       try {
-        const res = await apiFetch(`/outpatient/queue/board?departmentId=${encodeURIComponent(deptId)}`);
+        const res = await apiFetch(`/opd/queue/board?departmentId=${encodeURIComponent(deptId)}`);
         const data = await res.json().catch(() => null);
         const tokens = Array.isArray(data?.tokens)
           ? data.tokens
@@ -162,7 +162,7 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
     const needle = labelHint.trim().toLowerCase();
     const candidates = Array.from(
       root.querySelectorAll<HTMLButtonElement>(
-        "nav button, [role='tablist'] button, .nursing-tabs button, .pv-tabs button, .qa-tabs button, .ipc-tabs button, .governance-tabs button, .integrations-tabs button, .billing-action-bar button, .nursing-header-actions button, .pv-header-actions button, .module-actions button, .medical-director-actions button, .medical-director-toolbar button, .messaging-actions button, .canteen-actions button, .feedback-actions button, .consent-actions button, .documents-actions button, .orch-actions button, .research-actions button, .blood-tabs button, .biomed-tabs button, .cost-actions button, .ai-actions button, .doctors-actions button, .wf-tabs button, .hr-tabs button, .inventory-tabs button, .ict-tabs button",
+        "nav button, [role='tablist'] button, [class*='-tabs'] button, [class*='-action-bar'] button, [class*='-actions'] button, .medical-director-toolbar button",
       ),
     );
     const exact = candidates.find((btn) => btn.textContent?.trim().toLowerCase() === needle);

@@ -425,17 +425,20 @@ export async function refreshAccessToken(): Promise<boolean> {
 
       const body = await parseJsonSafe(response);
       if (!response.ok) {
-        clearTokens();
-        // No bearer + no refresh token + refresh rejected = no usable session.
-        if (!refreshToken) refreshCircuitOpen = true;
+        // Only wipe tokens when the server explicitly rejects the session (401/403).
+        // Transient 5xx/429/pool-busy errors must not log the user out.
+        if (response.status === 401 || response.status === 403) {
+          clearTokens();
+          if (!refreshToken) refreshCircuitOpen = true;
+        }
         return false;
       }
 
       await setTokensAsync(body);
       return true;
     } catch {
-      clearTokens();
-      if (!refreshToken) refreshCircuitOpen = true;
+      // Preserve in-memory session on transient network errors/timeouts.
+      if (!getAccessToken() && !refreshToken) refreshCircuitOpen = true;
       return false;
     }
   })().finally(() => {
@@ -628,7 +631,7 @@ export async function apiFetch(
     return retry;
   }
 
-  if (!first || first.status !== 401) {
+  if (!first || first.status !== 401 || isAuthRoute) {
     if (first && first.ok && needsCsrf) {
       notifyLiveDataChanged({ method, url: path, source: "desktop" });
     }

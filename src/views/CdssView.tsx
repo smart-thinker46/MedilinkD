@@ -1,18 +1,16 @@
 import React, { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   BookOpenCheck,
   Brain,
   ClipboardCheck,
-  ListChecks,
   RefreshCw,
   Save,
   Search,
-  Settings2,
   ShieldAlert,
   Sparkles,
   Stethoscope,
-  UserRoundSearch,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -104,6 +102,7 @@ export default function CdssView() {
   const [reviewForm, setReviewForm] = useState(defaultReviewForm);
   const [ruleForm, setRuleForm] = useState(defaultRuleForm);
   const [modal, setModal] = useState<"rule" | "">("");
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [workflowPopup, setWorkflowPopup] = useState<"monitor" | "waiting" | "queue" | "">("");
   const [waitingRows, setWaitingRows] = useState<any[]>([]);
   const [workflowLoading, setWorkflowLoading] = useState(false);
@@ -210,6 +209,7 @@ export default function CdssView() {
       setReview(payload || null);
       const newestAlert = response.data?.alerts?.[0] || null;
       if (newestAlert) setSelectedAlert(newestAlert);
+      setReviewOpen(false);
       notify("CDSS review completed and stored.");
       void loadData();
     } catch (error: any) {
@@ -300,6 +300,38 @@ export default function CdssView() {
     }
   };
 
+  useEffect(() => {
+    const handleWorkspaceAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; actionId?: string }>).detail || {};
+      if (Number(detail.moduleId) !== 48) return;
+      switch (detail.actionId) {
+        case "review":
+          setReviewOpen(true);
+          break;
+        case "alerts":
+          jumpTo("cdss-alert-worklist");
+          break;
+        case "rules":
+        case "rule":
+          setModal("rule");
+          break;
+        case "monitor":
+          setWorkflowPopup("monitor");
+          break;
+        case "waiting":
+          void openWaitingList();
+          break;
+        case "queue":
+          setWorkflowPopup("queue");
+          break;
+        default:
+          break;
+      }
+    };
+    window.addEventListener("hmis:workspace-action-select", handleWorkspaceAction);
+    return () => window.removeEventListener("hmis:workspace-action-select", handleWorkspaceAction);
+  }, []);
+
   return (
     <main className="cdss-page">
       <header className="cdss-header">
@@ -310,29 +342,21 @@ export default function CdssView() {
         </div>
         <div className="cdss-actions">
           <button className="cdss-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="cdss-btn blue" type="button" onClick={() => void evaluate()} disabled={saving === "evaluate"}><Stethoscope size={17} /> Run Clinical Review</button>
+          <button className="cdss-btn blue" type="button" onClick={() => setReviewOpen(true)} disabled={saving === "evaluate"}><Stethoscope size={17} /> Run Clinical Review</button>
           <button className="cdss-btn green" type="button" onClick={() => setModal("rule")} disabled={saving === "rule"}><Save size={17} /> New Rule</button>
         </div>
       </header>
 
-      <aside className="cdss-sidebar" aria-label="CDSS workspace navigation">
-        <div className="cdss-sidebar-heading"><Brain size={17} /><span>CDSS WORKSPACE</span></div>
-        <button type="button" className="cdss-sidebar-btn is-primary" onClick={() => jumpTo("cdss-review-input")}><UserRoundSearch size={16} /> Clinical Review</button>
-        <button type="button" className="cdss-sidebar-btn" onClick={() => jumpTo("cdss-alert-worklist")}><ListChecks size={16} /> Alert Worklist</button>
-        <button type="button" className="cdss-sidebar-btn" onClick={() => setModal("rule")}><Settings2 size={16} /> Rule Configuration</button>
-        <button type="button" className="cdss-sidebar-btn" onClick={() => void loadData()} disabled={loading}><RefreshCw size={16} /> Refresh Data</button>
-        <button type="button" className="cdss-sidebar-btn is-clinical" onClick={() => setWorkflowPopup("monitor")}><UserRoundSearch size={16} /> Monitor Patient</button>
-        <button type="button" className="cdss-sidebar-btn is-clinical" onClick={() => void openWaitingList()}><ClipboardCheck size={16} /> Open Waiting List</button>
-        <button type="button" className="cdss-sidebar-btn is-clinical" onClick={() => setWorkflowPopup("queue")}><ClipboardCheck size={16} /> Queue Patient</button>
-      </aside>
-
       {workflowPopup ? <div className="cdss-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>
         <section className="cdss-workflow-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-          <header><div><span>CDSS WORKFLOW</span><h2>{workflowPopup === "monitor" ? "Monitor Patient" : workflowPopup === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2><p>{workflowPopup === "monitor" ? "Select a registered patient to open a safety review." : workflowPopup === "waiting" ? "Patients currently queued to the CDSS service point." : "Route a registered patient to the CDSS review queue."}</p></div><button type="button" onClick={() => setWorkflowPopup("")} aria-label="Close workflow popup"><X size={17} /></button></header>
+          <WorkflowStages workflow={workflowPopup} />
+          <div className="cdss-workflow-main">
+            <header><div><span>CDSS WORKFLOW</span><h2>{workflowPopup === "monitor" ? "Monitor Patient" : workflowPopup === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2><p>{workflowPopup === "monitor" ? "Select a registered patient to open a safety review." : workflowPopup === "waiting" ? "Patients currently queued to the CDSS service point." : "Route a registered patient to the CDSS review queue."}</p></div><button type="button" onClick={() => setWorkflowPopup("")} aria-label="Close workflow popup"><X size={17} /></button></header>
           <div className="cdss-workflow-body">
-            {workflowPopup === "monitor" ? <div className="cdss-workflow-list">{patients.length ? patients.slice(0, 40).map((patient) => <button type="button" key={patient.id} onClick={() => { setReviewForm((state) => ({ ...state, patientId: patient.id })); setWorkflowPopup(""); jumpTo("cdss-review-input"); }}><strong>{[patient.firstName, patient.lastName].filter(Boolean).join(" ") || patient.name || "Unnamed patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id}</span></button>) : <p className="cdss-note">No registered patients were returned.</p>}</div> : null}
+            {workflowPopup === "monitor" ? <div className="cdss-workflow-list">{patients.length ? patients.slice(0, 40).map((patient) => <button type="button" key={patient.id} onClick={() => { setReviewForm((state) => ({ ...state, patientId: patient.id })); setWorkflowPopup(""); setReviewOpen(true); }}><strong>{[patient.firstName, patient.lastName].filter(Boolean).join(" ") || patient.name || "Unnamed patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id}</span></button>) : <p className="cdss-note">No registered patients were returned.</p>}</div> : null}
             {workflowPopup === "waiting" ? <div className="cdss-workflow-list">{workflowLoading ? <p className="cdss-note">Loading waiting list...</p> : waitingRows.length ? waitingRows.map((row, index) => <div key={row.id || row.tokenId || index}><strong>{row.patientName || row.name || row.patientCode || row.patientId}</strong><span>{row.tokenNumber || "-"} · {row.status || "WAITING"}</span></div>) : <p className="cdss-note">No patients are waiting for CDSS.</p>}</div> : null}
             {workflowPopup === "queue" ? <form className="cdss-workflow-form" onSubmit={queueSelectedPatient}><label><span>Registered patient</span><select value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)} required><option value="">Select a patient</option>{patientOptions.map((patient) => <option key={patient.id} value={patient.id}>{patient.label}</option>)}</select></label><footer><button type="button" className="cdss-btn ghost" onClick={() => setWorkflowPopup("")}>Cancel</button><button type="submit" className="cdss-btn blue" disabled={saving === "queue-patient"}>{saving === "queue-patient" ? "Queueing..." : "Queue Patient"}</button></footer></form> : null}
+          </div>
           </div>
         </section>
       </div> : null}
@@ -365,13 +389,19 @@ export default function CdssView() {
 
       <section className="cdss-layout">
         <div className="cdss-main">
-          <section className="cdss-panel" id="cdss-review-input">
-            <div className="cdss-panel-head">
-              <div>
-                <h2>Clinical Review Input</h2>
-                <p>Enter the patient and medication details once. The backend checks allergy risk, interactions, guideline prompts, and dose alerts together.</p>
-              </div>
-            </div>
+          {reviewOpen ? createPortal(
+            <Modal
+              title="Clinical Safety Review"
+              subtitle="Enter the patient and medication details for the point-of-care safety checks."
+              stages={[
+                { title: "Patient & trigger", subtitle: "Select the patient and event" },
+                { title: "Medication & diagnosis", subtitle: "Capture treatment context" },
+                { title: "Vitals & dosing", subtitle: "Add safety observations" },
+                { title: "Review & submit", subtitle: "Run the clinical checks" },
+              ]}
+              statusText={reviewForm.patientId ? "Patient selected" : "Ready to begin"}
+              onClose={() => setReviewOpen(false)}
+            >
             <form className="cdss-form" onSubmit={evaluate}>
               <label>
                 <span>Registered Patient</span>
@@ -436,7 +466,9 @@ export default function CdssView() {
                 <button type="submit" className="cdss-btn blue" disabled={saving === "evaluate"}>{saving === "evaluate" ? "Running..." : "Run CDSS Review"}</button>
               </footer>
             </form>
-          </section>
+            </Modal>,
+            document.body,
+          ) : null}
 
           <section className="cdss-panel">
             <div className="cdss-panel-head">
@@ -564,7 +596,17 @@ export default function CdssView() {
       </section>
 
       {modal === "rule" ? (
-        <Modal title="Create CDSS Rule" subtitle="Store a new clinical safety rule for this facility." onClose={() => setModal("")}>
+        <Modal
+          title="Create CDSS Rule"
+          subtitle="Store a new clinical safety rule for this facility."
+          stages={[
+            { title: "Rule identity", subtitle: "Name the safety rule" },
+            { title: "Trigger & severity", subtitle: "Define when it fires" },
+            { title: "Guidance & save", subtitle: "Review the rule details" },
+          ]}
+          statusText={ruleForm.ruleName ? "Draft rule" : "Ready to begin"}
+          onClose={() => setModal("")}
+        >
           <form className="cdss-modal-form" onSubmit={saveRule}>
             <label><span>Rule name</span><input value={ruleForm.ruleName} onChange={(event) => setRuleForm((state) => ({ ...state, ruleName: event.target.value }))} placeholder="e.g. CAP severity prompt" /></label>
             <label><span>Trigger event</span><select value={ruleForm.triggerEvent} onChange={(event) => setRuleForm((state) => ({ ...state, triggerEvent: event.target.value }))}><option value="PRESCRIBE">Prescribe</option><option value="DISPENSE">Dispense</option><option value="ADMISSION">Admission</option><option value="DISCHARGE">Discharge</option></select></label>
@@ -621,22 +663,86 @@ function DetailRow({ label, value }: { label: string; value: any }) {
   );
 }
 
-function Modal({ title, subtitle, children, onClose }: { title: string; subtitle: string; children: ReactNode; onClose: () => void }) {
+function WorkflowStages({ workflow }: { workflow: "monitor" | "waiting" | "queue" }) {
+  const stages = workflow === "queue"
+    ? [
+        ["Patient", "Choose a registered patient"],
+        ["Queue details", "Confirm the service point"],
+        ["Complete", "Add patient to the queue"],
+      ]
+    : workflow === "monitor"
+      ? [
+          ["Find patient", "Choose a registered patient"],
+          ["Safety review", "Open clinical review"],
+          ["Continue", "Proceed with the selected patient"],
+        ]
+      : [
+          ["Waiting list", "Review queued patients"],
+          ["Queue status", "Check current status"],
+          ["Continue", "Return to the workspace"],
+        ];
+
   return (
-    <div className="cdss-modal-backdrop" role="presentation" onClick={onClose}>
-      <section className="cdss-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-        <header>
-          <div>
-            <span>CDSS</span>
-            <h2>{title}</h2>
-            <p>{subtitle}</p>
+    <aside className="cdss-workflow-stage-rail" aria-label="CDSS workflow stages">
+      <div className="cdss-stage-brand"><b>MEDILINK HMIS</b><small>Clinical Decision Support</small></div>
+      <div className="cdss-stage-rule" />
+      <small className="cdss-stage-kicker">WORKFLOW STAGES</small>
+      <ol className="cdss-stage-list">
+        {stages.map(([title, subtitle], index) => (
+          <li className={index === 0 ? "is-active" : ""} key={title}>
+            <span>{index + 1}</span>
+            <div><b>{title}</b><small>{subtitle}</small></div>
+          </li>
+        ))}
+      </ol>
+      <div className="cdss-stage-summary"><small>Current step</small><strong>{stages[0][0]}</strong><span>IN PROGRESS</span></div>
+    </aside>
+  );
+}
+
+type CdssStage = { title: string; subtitle: string };
+
+function Modal({ title, subtitle, stages, statusText, children, onClose }: { title: string; subtitle: string; stages: CdssStage[]; statusText: string; children: ReactNode; onClose: () => void }) {
+  return (
+    <div className="cdss-final-form-modal-backdrop" role="presentation" onClick={onClose}>
+      <section className="cdss-final-form-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+        <aside className="cdss-final-form-modal-rail" aria-label="Form workflow stages">
+          <div className="cdss-stage-brand">
+            <b>MEDILINK HMIS</b>
+            <small>Clinical Decision Support</small>
           </div>
-          <div className="cdss-rail-steps" aria-hidden="true"><div className="cdss-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="cdss-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div>
-          <div className="cdss-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
-          <button type="button" onClick={onClose}><X size={16} /></button>
-        </header>
-        <div className="cdss-modal-body">{children}</div>
+          <div className="cdss-stage-rule" />
+          <small className="cdss-stage-kicker">FORM WORKFLOW</small>
+          <ol className="cdss-stage-list">
+            {stages.map((stage, index) => (
+              <li className={index === 0 ? "is-active" : ""} key={stage.title}>
+                <span>{index + 1}</span>
+                <div><b>{stage.title}</b><small>{stage.subtitle}</small></div>
+              </li>
+            ))}
+          </ol>
+          <div className="cdss-stage-summary">
+            <small>Live summary</small>
+            <strong>{statusText}</strong>
+            <span>{reviewFormStatus(statusText)}</span>
+          </div>
+        </aside>
+        <div className="cdss-final-form-modal-main">
+          <header className="cdss-final-form-modal-header">
+            <div>
+              <small>STEP 1 OF {stages.length}</small>
+              <h2>{title}</h2>
+              <p>{subtitle}</p>
+            </div>
+            <button type="button" onClick={onClose} aria-label={`Close ${title}`}><X size={17} /></button>
+          </header>
+          <div className="cdss-final-form-modal-body">{children}</div>
+        </div>
       </section>
     </div>
   );
+}
+
+function reviewFormStatus(statusText: string) {
+  return statusText === "Ready to begin" ? "READY" : "IN PROGRESS";
 }

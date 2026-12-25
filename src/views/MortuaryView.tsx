@@ -631,6 +631,46 @@ export default function MortuaryView() {
         </form></div>
       ) : null}
 
+      {modal && modal !== "reception" && !selected ? (
+        <MortuaryFormShell
+          title="Select Mortuary Record"
+          icon="badge"
+          saving={false}
+          submitLabel="Open Body Reception"
+          onClose={() => setModal(null)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            openModal("reception");
+          }}
+        >
+          <div className="module-form-grid">
+            <label className="module-form-field is-wide">
+              <span className="form-label">Select an existing deceased record to continue</span>
+              <select
+                className="module-form-input"
+                defaultValue=""
+                onChange={(event) => {
+                  const found = records.find((row) => row.id === event.target.value);
+                  if (found) openModal(modal, found);
+                }}
+              >
+                <option value="">Choose a mortuary record...</option>
+                {records.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {(row.mortuaryNumber || row.id.slice(0, 8))} — {row.deceasedName || "Unnamed body"} {row.bodyReleased ? "(Released)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="module-form-field is-wide" style={{ fontSize: 13, color: "var(--muted, #64748b)", margin: 0 }}>
+              {records.length === 0
+                ? "No mortuary records are available yet. Register a body first using Body Reception."
+                : "Choose a record above to open the requested form, or click Open Body Reception to register a new body."}
+            </p>
+          </div>
+        </MortuaryFormShell>
+      ) : null}
+
       {modal === "allocate" && selected ? (
         <MortuaryFormShell title="Cold Storage Assignment" icon="hotel" saving={saving} submitLabel="Assign Compartment" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "allocate")}>
           <div className="module-form-grid">

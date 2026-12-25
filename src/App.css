@@ -25684,6 +25684,74 @@ textarea {
   --rad-btn-shadow: rgba(15, 23, 42, 0.08);
 }
 
+.radiology-view .nursing-header-actions > button {
+  min-height: 40px;
+  border-radius: 10px;
+  padding: 8px 13px;
+  font-size: .76rem;
+  font-weight: 850;
+  transition: transform 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.radiology-view .nursing-header-actions > button:nth-child(1) {
+  border-color: #cbd8e1;
+  background: #fff;
+  color: #334b5e;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, .06);
+}
+
+.radiology-view .nursing-header-actions > button:nth-child(2) {
+  border-color: #1e3a5f;
+  background: #1e3a5f;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(30, 58, 95, .2);
+}
+
+.radiology-view .nursing-header-actions > button:nth-child(3) {
+  border-color: #059669;
+  background: #059669;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(5, 150, 105, .2);
+}
+
+.radiology-view .nursing-header-actions > button:nth-child(4) {
+  border-color: #7c3aed;
+  background: #7c3aed;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(124, 58, 237, .18);
+}
+
+.radiology-view .nursing-header-actions > button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(.96);
+}
+
+.radiology-view .nursing-header-actions > button:disabled {
+  border-color: #d8e1e8;
+  background: #f5f7f9;
+  color: #94a3b8;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.radiology-view .radiology-stats-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 18px 0 20px; }
+.radiology-view .radiology-stat-card { position: relative; min-height: 118px; overflow: hidden; padding: 14px 15px 13px; border: 1px solid #d7e2eb; border-left: 4px solid var(--rad-stat-color, #2563eb); border-radius: 13px; background: #fff; box-shadow: 0 8px 20px rgba(15, 45, 75, .07); }
+.radiology-view .radiology-stat-card::after { position: absolute; right: -24px; bottom: -32px; width: 92px; height: 92px; border-radius: 50%; background: var(--rad-stat-soft, #dbeafe); content: ""; opacity: .72; }
+.radiology-view .radiology-stat-card.is-worklist { --rad-stat-color: #1e3a8a; --rad-stat-soft: #dbeafe; }
+.radiology-view .radiology-stat-card.is-stat { --rad-stat-color: #dc2626; --rad-stat-soft: #fee2e2; }
+.radiology-view .radiology-stat-card.is-performed { --rad-stat-color: #d97706; --rad-stat-soft: #fef3c7; }
+.radiology-view .radiology-stat-card.is-reported { --rad-stat-color: #16a34a; --rad-stat-soft: #dcfce7; }
+.radiology-view .radiology-stat-card.is-tat { --rad-stat-color: #7c3aed; --rad-stat-soft: #ede9fe; }
+.radiology-view .radiology-stat-head { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.radiology-view .radiology-stat-card .pv-stat-label { margin: 0; color: #60788d; font-size: .71rem; font-weight: 850; line-height: 1.25; letter-spacing: .02em; }
+.radiology-view .radiology-stat-icon { display: inline-flex; width: 32px; height: 32px; flex: 0 0 32px; align-items: center; justify-content: center; border-radius: 9px; background: var(--rad-stat-soft, #dbeafe); color: var(--rad-stat-color, #2563eb); }
+.radiology-view .radiology-stat-card .pv-stat-value { position: relative; z-index: 1; margin: 13px 0 5px; color: #142b42; font-size: 1.55rem; font-weight: 900; line-height: 1; letter-spacing: -.02em; }
+.radiology-view .radiology-stat-card small { position: relative; z-index: 1; color: #7890a1; font-size: .68rem; font-weight: 700; }
+.radiology-view .radiology-stat-card:hover { border-color: var(--rad-stat-color); box-shadow: 0 12px 26px rgba(15, 45, 75, .11); transform: translateY(-1px); transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }
+@media (max-width: 1080px) { .radiology-view .radiology-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .radiology-view .radiology-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .radiology-view .radiology-stat-card { min-height: 105px; padding: 12px; } }
+@media (max-width: 430px) { .radiology-view .radiology-stats-grid { grid-template-columns: 1fr; } }
+
 .radiology-tabs .is-report {
   --rad-btn-bg: #7c3aed;
   --rad-btn-border: #7c3aed;
@@ -28641,9 +28709,16 @@ textarea {
 
 .nursing-admin-action-modal {
   width: min(820px, calc(100vw - 32px));
+  max-height: min(860px, calc(100dvh - 40px));
+  border: 1px solid #d5e1e8 !important;
+  border-radius: 18px !important;
+  background: #ffffff;
+  box-shadow: 0 28px 80px rgba(9, 35, 48, 0.28);
 }
 
 .nursing-admin-action-modal .module-form-header {
+  min-height: 82px;
+  padding: 18px 22px !important;
   background:
     linear-gradient(135deg, var(--module-form-accent), var(--module-form-accent-dark));
   color: #ffffff;
@@ -28656,7 +28731,182 @@ textarea {
 }
 
 .nursing-admin-action-modal .module-form-body {
-  padding: 22px;
+  max-height: calc(min(860px, 100dvh - 40px) - 82px);
+  overflow-y: auto;
+  padding: 22px !important;
+  background: #f8fbfc;
+}
+
+.nursing-admin-action-modal .module-form-intro {
+  padding: 12px 22px;
+  border-bottom: 1px solid #e2eaf0;
+  background: #ffffff;
+}
+
+.nursing-admin-action-modal .module-form-note {
+  margin: 0;
+  color: #60758b;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.nursing-admin-action-modal .module-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.nursing-admin-action-modal .module-form-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid #dce7ed;
+  border-left: 3px solid color-mix(in srgb, var(--module-form-accent) 72%, #dce7ed);
+  border-radius: 11px;
+  background: #ffffff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.nursing-admin-action-modal .module-form-field:focus-within {
+  border-color: color-mix(in srgb, var(--module-form-accent) 54%, #dce7ed);
+  border-left-color: var(--module-form-accent);
+  box-shadow: 0 7px 18px rgba(15, 46, 61, 0.07);
+}
+
+.nursing-admin-action-modal .module-form-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.nursing-admin-action-modal .form-label {
+  color: #20364a;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.nursing-admin-action-modal .module-form-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #cbd9e2;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #16283a;
+  font-size: 0.82rem;
+  font-weight: 650;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.nursing-admin-action-modal .module-form-input:focus {
+  border-color: var(--module-form-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--module-form-accent) 14%, transparent);
+}
+
+.nursing-admin-action-modal textarea.module-form-input {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.nursing-admin-action-modal .module-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 68px;
+  margin: 18px -22px -22px;
+  padding: 13px 22px;
+  border-top: 1px solid #dce7ed;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.nursing-admin-action-modal .form-btn {
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.nursing-admin-action-modal .form-btn-primary {
+  background: var(--module-form-accent) !important;
+  border-color: var(--module-form-accent) !important;
+  box-shadow: 0 7px 16px color-mix(in srgb, var(--module-form-accent) 22%, transparent);
+}
+
+.nursing-admin-action-modal .modal-close-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.13);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* Inline/register forms use the same field rhythm as the focused popups. */
+.nursing-admin-panel:not(.nursing-admin-table-panel) {
+  border-color: #d8e4ea !important;
+  border-radius: 16px !important;
+  box-shadow: 0 8px 24px rgba(15, 46, 61, 0.06) !important;
+}
+
+.nursing-admin-panel:not(.nursing-admin-table-panel) > form,
+.nursing-admin-panel:not(.nursing-admin-table-panel) form {
+  min-width: 0;
+}
+
+.nursing-admin-panel:not(.nursing-admin-table-panel) > div:first-child {
+  padding-bottom: 14px;
+  border-bottom-color: #e1ebef !important;
+}
+
+.nursing-admin-panel:not(.nursing-admin-table-panel) > div:first-child h2 {
+  color: #123747;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.nursing-admin-panel:not(.nursing-admin-table-panel) input,
+.nursing-admin-panel:not(.nursing-admin-table-panel) select,
+.nursing-admin-panel:not(.nursing-admin-table-panel) textarea {
+  min-height: 44px;
+  border-color: #cbd9e2;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.nursing-admin-panel:not(.nursing-admin-table-panel) textarea {
+  min-height: 104px;
+}
+
+.nursing-admin-panel:not(.nursing-admin-table-panel) button[type="submit"] {
+  min-height: 42px;
+  border-radius: 9px;
+  box-shadow: 0 7px 16px rgba(15, 118, 110, 0.16);
+}
+
+@media (max-width: 680px) {
+  .nursing-admin-action-modal .module-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .nursing-admin-action-modal .module-form-field.is-wide {
+    grid-column: auto;
+  }
+
+  .nursing-admin-action-modal .module-form-body {
+    padding: 16px !important;
+  }
+
+  .nursing-admin-action-modal .module-form-footer {
+    margin: 16px -16px -16px;
+    padding: 12px 16px;
+  }
 }
 
 .module-form-alert {
@@ -28746,23 +28996,24 @@ textarea {
 
 .nursing-admin-board-header {
   display: flex !important;
-  align-items: center !important;
-  justify-content: space-between;
-  gap: 14px !important;
-  padding: 12px 16px 14px;
+  flex-direction: column;
+  align-items: stretch !important;
+  justify-content: flex-start;
+  gap: 16px !important;
+  padding: 20px 22px 18px;
   border-bottom: 1px solid #e2e8f0 !important;
-  background: #ffffff;
+  background: linear-gradient(135deg, #ffffff 0%, #f7fbfc 100%);
 }
 
 .nursing-admin-board-header h2 {
-  color: #0f172a;
-  font-size: 1rem;
+  color: #0b3441;
+  font-size: 1.08rem;
   font-weight: 850;
   line-height: 1.2;
 }
 
 .nursing-admin-board-header p {
-  max-width: 560px;
+  max-width: 700px;
   margin-top: 4px;
   color: #64748b;
   font-size: 0.8rem;
@@ -28770,15 +29021,16 @@ textarea {
 }
 
 .nursing-admin-board-controls {
-  display: flex !important;
-  flex-wrap: wrap;
+  display: grid !important;
+  grid-template-columns: minmax(240px, 1.7fr) minmax(125px, 0.7fr) minmax(155px, 0.9fr) minmax(118px, 0.55fr);
   align-items: center;
-  justify-content: end;
+  justify-content: stretch;
   gap: 10px !important;
 }
 
 .nursing-admin-board-controls > * {
-  width: auto;
+  width: 100%;
+  min-width: 0;
 }
 
 .nursing-admin-board-controls input,
@@ -28791,6 +29043,7 @@ textarea {
 
 .nursing-admin-search-input {
   padding-left: 42px !important;
+  width: 100% !important;
 }
 
 .nursing-admin-search-icon {
@@ -28798,7 +29051,7 @@ textarea {
 }
 
 .nursing-admin-ratio-control {
-  min-width: 118px;
+  min-width: 0;
   min-height: 38px !important;
   border-radius: 10px !important;
   justify-content: space-between;
@@ -28817,16 +29070,18 @@ textarea {
 .nursing-admin-table-panel table {
   border-collapse: separate;
   border-spacing: 0;
+  width: 100%;
 }
 
 .nursing-admin-table-panel thead {
-  background: #f8fafc;
+  background: #f4f9fa;
 }
 
 .nursing-admin-table-panel th {
-  color: #475569;
-  font-size: 0.72rem;
+  color: #3f6873;
+  font-size: 0.68rem;
   letter-spacing: 0.1em;
+  white-space: nowrap;
 }
 
 .nursing-admin-table-panel td,
@@ -28840,7 +29095,36 @@ textarea {
 }
 
 .nursing-admin-table-panel tbody tr:hover {
-  background: #f8fafc;
+  background: #f4fbfa;
+}
+
+.nursing-admin-roster-table {
+  margin: 18px 22px 22px;
+  border-color: #d9e6ea !important;
+  border-radius: 13px !important;
+  box-shadow: 0 5px 16px rgba(15, 46, 61, 0.045);
+}
+
+.nursing-admin-roster-table th:first-child,
+.nursing-admin-roster-table td:first-child {
+  min-width: 160px;
+}
+
+.nursing-admin-roster-table td {
+  color: #34465c;
+  font-size: 0.78rem;
+}
+
+.nursing-admin-roster-table td:first-child {
+  color: #102b3b;
+  font-weight: 800;
+}
+
+.nursing-admin-roster-empty {
+  height: 138px;
+  color: #71849a !important;
+  background: #fbfdfe;
+  font-size: 0.78rem !important;
 }
 
 .nursing-admin-insights,
@@ -28959,15 +29243,143 @@ textarea {
 
 /* Laboratory catalogue and action styling */
 .lab-view .lab-action-btn.is-catalog { background: #155e75; border-color: #155e75; color: #fff; }
-.lab-view .nursing-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 760px; }
-.lab-view .nursing-header-actions > button,
-.lab-view .nursing-header-actions > .lab-action-btn { flex: 0 0 auto; white-space: nowrap; }
+.lab-view .pv-header { align-items: center; border-left: 4px solid #0f766e; background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%); }
+.lab-view .lab-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; max-width: 920px; }
+.lab-view .lab-header-core-actions,
+.lab-view .lab-header-form-actions,
+.lab-view .lab-header-form-actions .module-reference-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lab-view .lab-header-actions button,
+.lab-view .lab-header-actions .module-reference-action-btn { min-height: 40px; border-radius: 10px; padding: 8px 13px; font-size: .76rem; font-weight: 850; white-space: nowrap; }
+.lab-view .lab-header-actions .ml-btn-secondary { border-color: #c8d7df; background: #fff; color: #274154; box-shadow: 0 4px 12px rgba(22, 50, 72, .06); }
+.lab-view .lab-header-actions .ml-btn-secondary:hover { border-color: #0f766e; background: #f0fdfa; color: #0f5f5a; }
+.lab-view .lab-header-actions .lab-catalog-action { border-color: #0f766e; background: #0f766e; color: #fff; box-shadow: 0 8px 18px rgba(15, 118, 110, .18); }
+.lab-view .lab-header-actions .lab-catalog-action:hover { border-color: #115e59; background: #115e59; }
+.lab-view .lab-header-form-actions .module-reference-action-btn { color: #fff !important; box-shadow: 0 8px 18px rgba(15, 118, 110, .15) !important; }
+.lab-view .lab-header-form-actions .module-reference-action-btn:nth-child(1) { background: #15803d !important; border-color: #166534 !important; }
+.lab-view .lab-header-form-actions .module-reference-action-btn:nth-child(2) { background: #2563eb !important; border-color: #1d4ed8 !important; }
+.lab-view .lab-header-form-actions .module-reference-action-btn:hover { filter: brightness(.92); transform: translateY(-1px); }
+.lab-view .lab-stats-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 18px 0 20px; }
+.lab-view .lab-stat-card { position: relative; min-height: 118px; overflow: hidden; padding: 14px 15px 13px; border: 1px solid #d7e4ea; border-left: 4px solid var(--lab-stat-color, #0f766e); border-radius: 13px; background: #fff; box-shadow: 0 8px 20px rgba(22, 50, 72, .07); }
+.lab-view .lab-stat-card::after { position: absolute; right: -24px; bottom: -32px; width: 92px; height: 92px; border-radius: 50%; background: var(--lab-stat-soft, #ecfdf8); content: ""; opacity: .72; }
+.lab-view .lab-stat-card.is-pending { --lab-stat-color: #2563eb; --lab-stat-soft: #dbeafe; }
+.lab-view .lab-stat-card.is-collected { --lab-stat-color: #0f766e; --lab-stat-soft: #ccfbf1; }
+.lab-view .lab-stat-card.is-verification { --lab-stat-color: #d97706; --lab-stat-soft: #fef3c7; }
+.lab-view .lab-stat-card.is-critical { --lab-stat-color: #dc2626; --lab-stat-soft: #fee2e2; }
+.lab-view .lab-stat-card.is-qc-pass { --lab-stat-color: #16a34a; --lab-stat-soft: #dcfce7; }
+.lab-view .lab-stat-card.is-qc-fail { --lab-stat-color: #b91c1c; --lab-stat-soft: #fee2e2; }
+.lab-view .lab-stat-card-head { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.lab-view .lab-stat-card .pv-stat-label { margin: 0; color: #60788d; font-size: .71rem; font-weight: 850; line-height: 1.25; letter-spacing: .02em; }
+.lab-view .lab-stat-icon { display: inline-flex; width: 32px; height: 32px; flex: 0 0 32px; align-items: center; justify-content: center; border-radius: 9px; background: var(--lab-stat-soft, #ecfdf8); color: var(--lab-stat-color, #0f766e); }
+.lab-view .lab-stat-card .pv-stat-value { position: relative; z-index: 1; margin: 13px 0 5px; color: #12283a; font-size: 1.55rem; font-weight: 900; line-height: 1; letter-spacing: -.02em; }
+.lab-view .lab-stat-card small { position: relative; z-index: 1; color: #7890a1; font-size: .68rem; font-weight: 700; }
+.lab-view .lab-stat-card:hover { border-color: var(--lab-stat-color); box-shadow: 0 12px 26px rgba(22, 50, 72, .11); transform: translateY(-1px); transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }
+.lab-view .lab-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.lab-view .nursing-worklist,
+.lab-view .lab-selected-order-panel { min-width: 0; border: 1px solid #d5e2e9; border-radius: 14px; background: #fff; box-shadow: 0 8px 22px rgba(22, 50, 72, .06); overflow: hidden; }
+.lab-view .lab-worklist-shell { display: grid; gap: 14px; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
+.lab-view .lab-order-detail-backdrop { position: fixed; inset: 0; z-index: 8400; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 29, 43, .58); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: mlFadeSlideIn 140ms ease-out; }
+.lab-view .lab-order-detail-backdrop .lab-selected-order-panel { display: flex; width: min(860px, calc(100vw - 48px)); max-height: min(820px, calc(100dvh - 48px)); flex-direction: column; border-color: #bcd3dc; border-radius: 16px; box-shadow: 0 26px 70px rgba(8, 29, 43, .32); }
+.lab-view .nursing-worklist .pv-search-bar { display: grid; gap: 12px; padding: 14px; border: 0; border-bottom: 1px solid #e2ebf0; border-radius: 0; background: #f8fbfc; }
+.lab-view .lab-worklist-search-panel { border: 1px solid #d5e2e9; border-radius: 14px; background: #fff; box-shadow: 0 8px 20px rgba(22, 50, 72, .06); }
+.lab-view .lab-worklist-table-card { min-width: 0; min-height: 280px; overflow: hidden; border: 1px solid #d5e2e9; border-radius: 14px; background: #fff; box-shadow: 0 8px 20px rgba(22, 50, 72, .06); }
+.lab-view .lab-worklist-table-card .pv-table-wrap { min-height: 230px; border: 0; border-radius: 0; box-shadow: none; }
+.lab-view .lab-worklist-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lab-view .lab-worklist-toolbar span { display: block; color: #0f766e; font-size: .62rem; font-weight: 900; letter-spacing: .13em; }
+.lab-view .lab-worklist-toolbar strong { display: block; margin-top: 3px; color: #20384b; font-size: .84rem; }
+.lab-view .lab-worklist-toolbar b { padding: 5px 9px; border: 1px solid #cbe5e1; border-radius: 999px; background: #ecfdf8; color: #0f766e; font-size: .68rem; white-space: nowrap; }
+.lab-view .lab-search-controls { display: grid; grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(150px, .72fr)); gap: 11px; align-items: end; padding-top: 2px; }
+.lab-view .lab-search-field { display: grid; min-width: 0; gap: 6px; margin: 0; }
+.lab-view .lab-search-field > span { color: #5e7789; font-size: .65rem; font-weight: 850; letter-spacing: .05em; text-transform: uppercase; }
+.lab-view .lab-search-field-main .pv-search-wrap { min-width: 0; }
+.lab-view .nursing-worklist .pv-search-wrap { width: 100%; }
+.lab-view .nursing-worklist .pv-search { max-width: none; min-height: 43px; box-sizing: border-box; border-color: #c3d6df; border-radius: 9px; background: #fff; box-shadow: inset 0 1px 2px rgba(22, 50, 72, .03); }
+.lab-view .lab-filter-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
+.lab-view .lab-search-field .pv-select { width: 100%; min-height: 43px; box-sizing: border-box; border-color: #c3d6df; border-radius: 9px; background: #fff; color: #294255; font-size: .75rem; font-weight: 750; }
+.lab-view .lab-search-field :is(.pv-search, .pv-select):focus { border-color: #0f766e; box-shadow: 0 0 0 3px rgba(15, 118, 110, .1); outline: none; }
+.lab-view .lab-worklist-search-panel { gap: 14px; padding: 20px 22px 22px; }
+.lab-view .lab-worklist-toolbar { min-height: 46px; padding: 0 2px 13px; border-bottom: 1px solid #e4edf1; }
+.lab-view .lab-worklist-title-block { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.lab-view .lab-worklist-title-icon { display: inline-flex; width: 31px; height: 31px; flex: 0 0 31px; align-items: center; justify-content: center; border: 1px solid #bfe5df; border-radius: 9px; background: #ecfdf8; color: #0f766e; }
+.lab-view .lab-search-controls { box-sizing: border-box; gap: 14px; padding: 15px; border: 1px solid #dce9ee; border-radius: 12px; background: #f7fafb; }
+.lab-view .lab-worklist-count { display: grid; justify-items: end; gap: 3px; }
+.lab-view .lab-worklist-count span { color: #7890a1; font-size: .61rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.lab-view .lab-worklist-count b { padding: 6px 10px; border: 1px solid #bfe5df; border-radius: 999px; background: #ecfdf8; color: #0f766e; font-size: .68rem; white-space: nowrap; }
+.lab-view .lab-search-field { gap: 7px; }
+.lab-view .lab-search-field > span { padding-left: 2px; }
+.lab-view .lab-search-field .pv-select,
+.lab-view .lab-search-field .pv-search { min-height: 46px; }
+.lab-view .lab-order-table { width: 100%; table-layout: fixed; }
+.lab-view .lab-order-table .lab-col-priority { width: 21%; }
+.lab-view .lab-order-table .lab-col-patient { width: 26%; }
+.lab-view .lab-order-table .lab-col-test { width: 27%; }
+.lab-view .lab-order-table .lab-col-wait { width: 11%; }
+.lab-view .lab-order-table .lab-col-status { width: 15%; }
+.lab-view .lab-order-table th,
+.lab-view .lab-order-table td { min-width: 0; padding: 12px 10px; vertical-align: middle; }
+.lab-view .lab-order-table th { color: #6a8192; font-size: .64rem; letter-spacing: .08em; white-space: nowrap; }
+.lab-view .lab-order-table td { color: #294255; font-size: .75rem; }
+.lab-view .lab-order-table tbody tr { cursor: pointer; transition: background 140ms ease, box-shadow 140ms ease; }
+.lab-view .lab-order-table tbody tr:hover { background: #f5fbfa; }
+.lab-view .lab-order-table tbody tr.nursing-selected-row { background: #ecfdf8; box-shadow: inset 3px 0 #0f766e; }
+.lab-view .lab-table-primary { overflow: visible; color: #20384b; font-size: .75rem; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; }
+.lab-view .lab-table-secondary { display: block; overflow: visible; margin-top: 4px; color: #8094a3; font-size: .65rem; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; white-space: normal; }
+.lab-view .lab-order-table .lab-priority { width: 100%; min-width: 0; box-sizing: border-box; overflow: visible; padding: 5px 7px; line-height: 1.25; overflow-wrap: anywhere; white-space: normal; }
+.lab-view .lab-order-table .lab-wait { min-width: 0; padding: 5px 7px; white-space: nowrap; }
+.lab-view .lab-status-badge { display: inline-flex; max-width: 100%; overflow: visible; box-sizing: border-box; line-height: 1.25; overflow-wrap: anywhere; white-space: normal; }
+.lab-view .lab-selected-order-panel .nursing-care-header { min-height: 70px; padding: 14px 18px; background: linear-gradient(135deg, #0b3445, #0f766e); }
+.lab-view .lab-selected-order-panel .nursing-care-header span:first-child { color: #8be5dc; font-size: .63rem; font-weight: 900; letter-spacing: .13em; }
+.lab-view .lab-selected-order-panel .nursing-care-header strong { margin-top: 4px; color: #fff; font-size: .91rem; line-height: 1.25; }
+.lab-view .lab-selected-order-panel .nursing-care-header > span:last-child,
+.lab-view .lab-selected-order-panel .lab-order-header-meta .pv-badge { border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.13); color: #fff; }
+.lab-view .lab-order-header-meta { display: flex; align-items: center; gap: 8px; }
+.lab-view .lab-order-close { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,.28); border-radius: 9px; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
+.lab-view .lab-order-close:hover { background: rgba(255,255,255,.24); }
+.lab-view .lab-order-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 13px 16px; border-bottom: 1px solid #e2ebf0; background: #fbfdfe; }
+.lab-view .lab-order-actions button { min-width: 0; min-height: 39px; justify-content: center; padding: 8px 7px; border: 1px solid #cbdbe3; border-radius: 9px; background: #fff; color: #294255; font-size: .68rem; font-weight: 850; line-height: 1.2; }
+.lab-view .lab-order-actions button:hover:not(:disabled) { border-color: #0f766e; background: #f0fdfa; color: #0f766e; }
+.lab-view .lab-order-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.lab-view .lab-order-actions button:nth-child(1):not(:disabled),
+.lab-view .lab-order-actions button:nth-child(2):not(:disabled) { border-color: #b7e3dc; background: #ecfdf8; color: #0f766e; }
+.lab-view .lab-order-actions button:nth-child(5):not(:disabled) { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
+.lab-view .lab-order-actions button:nth-child(6):not(:disabled) { border-color: #ddd6fe; background: #f5f3ff; color: #6d28d9; }
+.lab-view .lab-order-actions button:nth-child(7):not(:disabled) { border-color: #fecdd3; background: #fff1f2; color: #be123c; }
+.lab-view .lab-selected-order-panel .nursing-workspace { min-height: 420px; padding: 16px; background: #f8fbfc; }
+.lab-view .lab-order-detail-backdrop .lab-selected-order-panel .nursing-workspace { min-height: 0; overflow-y: auto; }
+.lab-view .lab-selected-order-panel .nursing-clinical-card { margin: 0; border: 1px solid #d5e2e9; border-radius: 11px; background: #fff; box-shadow: none; }
+.lab-view .lab-order-empty { display: grid; min-height: 360px; place-items: center; align-content: center; gap: 8px; padding: 28px; color: #8aa0af; text-align: center; }
+.lab-view .lab-order-empty svg { color: #9ab5c2; }
+.lab-view .lab-order-empty strong { color: #557084; font-size: .9rem; }
+.lab-view .lab-order-empty span { max-width: 280px; color: #8aa0af; font-size: .75rem; line-height: 1.45; }
 .lab-view .lab-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px; }
 .lab-view .lab-tabs button { min-height: 40px; justify-content: center; white-space: nowrap; }
+.lab-view .lab-selected-order-panel .lab-order-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 13px 16px; }
+@media (max-width: 1120px) { .lab-view .lab-selected-order-panel .lab-order-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .lab-view .lab-search-controls { grid-template-columns: 1fr 1fr; } .lab-view .lab-search-field-main { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .lab-view .lab-selected-order-panel .lab-order-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lab-view .lab-search-controls { grid-template-columns: 1fr; } .lab-view .lab-search-field-main { grid-column: auto; } .lab-view .lab-filter-row { grid-template-columns: 1fr; } .lab-view .lab-order-detail-backdrop { align-items: flex-end; padding: 10px; } .lab-view .lab-order-detail-backdrop .lab-selected-order-panel { width: 100%; max-height: calc(100dvh - 20px); border-radius: 14px; } }
 .lab-view .lab-catalog-panel { margin-top: 18px; min-width: 0; padding: 18px; }
 .lab-view .lab-catalog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #dbe7ef; }
 .lab-view .lab-catalog-heading > div { min-width: 0; }
 .lab-view .lab-catalog-heading p { margin: 4px 0 0; color: #64748b; font-size: .82rem; font-weight: 600; }
+.lab-view .lab-catalog-table-wrap { overflow-x: auto; border: 1px solid #d9e5eb; border-radius: 11px; background: #fff; }
+.lab-view .lab-catalog-table { width: 100%; min-width: 780px; table-layout: fixed; }
+.lab-view .lab-catalog-table .lab-catalog-col-code { width: 10%; }
+.lab-view .lab-catalog-table .lab-catalog-col-test { width: 22%; }
+.lab-view .lab-catalog-table .lab-catalog-col-category { width: 16%; }
+.lab-view .lab-catalog-table .lab-catalog-col-specimen { width: 14%; }
+.lab-view .lab-catalog-table .lab-catalog-col-reference { width: 20%; }
+.lab-view .lab-catalog-table .lab-catalog-col-tat { width: 8%; }
+.lab-view .lab-catalog-table .lab-catalog-col-action { width: 10%; }
+.lab-view .lab-catalog-table th,
+.lab-view .lab-catalog-table td { min-width: 0; padding: 13px 14px; vertical-align: middle; }
+.lab-view .lab-catalog-table th { color: #60788d; font-size: .66rem; letter-spacing: .08em; white-space: nowrap; }
+.lab-view .lab-catalog-table td { color: #455d70; font-size: .76rem; line-height: 1.35; overflow-wrap: anywhere; }
+.lab-view .lab-catalog-table tbody tr { min-height: 58px; }
+.lab-view .lab-catalog-table tbody tr:hover { background: #f7fbfc; }
+.lab-view .lab-catalog-code { color: #31536a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .72rem; font-weight: 850; }
+.lab-view .lab-catalog-test-name { display: block; color: #20384b; font-size: .76rem; line-height: 1.35; }
+.lab-view .lab-catalog-reference { display: block; color: #455d70; line-height: 1.35; }
+.lab-view .lab-catalog-tat { display: inline-flex; min-width: 42px; justify-content: center; padding: 5px 7px; border-radius: 999px; background: #f0fdfa; color: #0f766e; font-size: .68rem; font-weight: 850; white-space: nowrap; }
+.lab-view .lab-catalog-system { color: #8aa0af; font-size: .68rem; font-weight: 750; }
 .lab-view .lab-inline-danger { border: 0; background: #fff1f2; color: #be123c; border-radius: 5px; padding: 5px 8px; font-size: .72rem; font-weight: 800; cursor: pointer; }
 .lab-view .lab-inline-danger:hover { background: #ffe4e6; }
 .lab-view .lab-lifecycle { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e2e8f0; }
@@ -29084,6 +29496,9 @@ textarea {
 .pharmacy-view .workflow-helper-text { margin: 0 0 4px; padding: 10px 12px; border-left: 3px solid #166534; background: #f8fafc; color: #475569; font-size: .8rem; line-height: 1.45; }
 .lab-view .lab-workflow-form { display: grid; gap: 18px; }
 .workflow-waiting-source { display: block; margin-top: 3px; color: #64748b; font-size: .68rem; font-weight: 700; }
+@media (max-width: 1080px) { .lab-view .lab-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .lab-view .lab-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .lab-view .lab-stat-card { min-height: 105px; padding: 12px; } }
+@media (max-width: 430px) { .lab-view .lab-stats-grid { grid-template-columns: 1fr; } }
 
 /* System route failures share a calm, recoverable HMIS presentation. */
 .hmis-error-screen { min-height: min(100vh, 820px); display: grid; place-items: center; padding: 32px 20px; background: radial-gradient(circle at 16% 8%, #dbeafe 0, transparent 34%), linear-gradient(135deg, #f8fafc, #edf4fb); color: #172033; }
@@ -29112,7 +29527,7 @@ textarea {
 }
 
 /* Keep high-frequency actions in a dedicated rail so the page header stays calm. */
-.nursing-admin-content-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 18px; align-items: start; }
+.nursing-admin-content-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 .nursing-admin-content-main { min-width: 0; display: grid; gap: 18px; }
 .nursing-admin-command-sidebar { position: sticky; top: 18px; display: grid; gap: 10px; align-content: start; padding: 14px; border: 1px solid #cde2e4; border-radius: 8px; background: #fff; box-shadow: 0 6px 18px rgba(15, 23, 42, .06); }
 .nursing-admin-command-heading { display: grid; gap: 3px; margin-bottom: 4px; padding: 2px 2px 10px; border-bottom: 1px solid #e2e8f0; }
@@ -68738,7 +69153,7 @@ button,
 .hmis-error-screen { min-height: min(100vh, 820px); display: grid; place-items: center; padding: 32px 20px; background: radial-gradient(circle at 16% 8%, #dbeafe 0, transparent 34%), linear-gradient(135deg, #f8fafc, #edf4fb); color: #172033; }
 
 /* Keep high-frequency actions in a dedicated rail so the page header stays calm. */
-.nursing-admin-content-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 18px; align-items: start; }
+.nursing-admin-content-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 
 /* Maternity module */
 .maternity-view .pv-header {

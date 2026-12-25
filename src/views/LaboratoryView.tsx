@@ -1,5 +1,3 @@
-import { OrderInbox } from "../components/layout/OrderInbox";
-import { Layers } from "lucide-react";
 import type { ReactNode } from "react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
@@ -8,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FlaskConical,
+  Layers,
   PlayCircle,
   Printer,
   RefreshCw,
@@ -15,6 +14,7 @@ import {
   Search,
   ShieldCheck,
   TestTube2,
+  X,
   XCircle,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -26,6 +26,51 @@ import { parseApiFailure, WorkspaceErrorBanner, WorkspacePagination } from "../c
 
 type LabModal = "collect" | "result" | "verify" | "reject" | "qc" | "barcode" | "catalog" | null;
 type LabWorkflow = "monitor" | "waiting" | "queue" | null;
+
+const labFormStages: Record<Exclude<LabModal, null>, { title: string; subtitle: string; steps: string[]; submitLabel: string }> = {
+  collect: {
+    title: "Specimen Collection",
+    subtitle: "Record the specimen details and establish a reliable custody trail.",
+    steps: ["Order context", "Specimen details", "Collection & custody"],
+    submitLabel: "Record Collection",
+  },
+  barcode: {
+    title: "Barcode Scan",
+    subtitle: "Confirm the barcode and update the specimen chain of custody.",
+    steps: ["Specimen identity", "Custody stage", "Confirm scan"],
+    submitLabel: "Update Custody",
+  },
+  result: {
+    title: "Result Entry",
+    subtitle: "Capture the measured value, interpretation, and any critical-result notification.",
+    steps: ["Result context", "Measurement", "Clinical interpretation"],
+    submitLabel: "Save Result",
+  },
+  verify: {
+    title: "Verify / Release Result",
+    subtitle: "Review the completed result before authorisation and release to the EMR.",
+    steps: ["Verification readiness", "Authorisation", "Release decision"],
+    submitLabel: "Verify Result",
+  },
+  reject: {
+    title: "Specimen Rejection",
+    subtitle: "Document why the specimen is unsuitable and preserve the audit trail.",
+    steps: ["Specimen identity", "Rejection reason", "Resolution"],
+    submitLabel: "Reject Specimen",
+  },
+  qc: {
+    title: "Quality Control",
+    subtitle: "Record analyser control values and resolve quality alerts before authorisation.",
+    steps: ["Analyser setup", "QC measurements", "Quality decision"],
+    submitLabel: "Record QC",
+  },
+  catalog: {
+    title: "Test Catalogue",
+    subtitle: "Maintain the test definition, specimen requirements, reference range, and turnaround target.",
+    steps: ["Test identity", "Specimen & ranges", "Billing & turnaround"],
+    submitLabel: "Save Test",
+  },
+};
 
 const priorityRank: Record<string, number> = { STAT: 0, URGENT: 1, ROUTINE: 2 };
 const targetMinutes: Record<string, number> = { STAT: 60, URGENT: 240, ROUTINE: 1440 };
@@ -157,7 +202,6 @@ export default function LaboratoryView() {
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [selected, setSelected] = useState<any | null>(null);
   const [modal, setModal] = useState<LabModal>(null);
-  const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [collectForm, setCollectForm] = useState(collectDefaults);
   const [resultForm, setResultForm] = useState(resultDefaults);
   const [rejectForm, setRejectForm] = useState(rejectDefaults);
@@ -200,7 +244,7 @@ export default function LaboratoryView() {
       setSelected((current: any) =>
         current && rows.some((row: any) => row.id === current.id)
           ? rows.find((row: any) => row.id === current.id)
-          : rows[0] || null,
+          : null,
       );
       const criticalErr =
         requestsResult.status === "rejected"
@@ -302,11 +346,11 @@ export default function LaboratoryView() {
     const totals = dashboard?.totals || {};
     const unavailableText = loadError ? (loadDenied ? "Restricted" : "Load failed") : null;
     return [
-      { label: "Pending Orders", value: unavailableText ?? (totals.ordered ?? requests.filter((row) => statusLabel(row) === "ORDERED").length), color: "#1e3a8a" },
-      { label: "Collected", value: unavailableText ?? (totals.sampleCollected ?? requests.filter((row) => statusLabel(row) === "SAMPLE_COLLECTED").length), color: "#0d9488" },
-      { label: "Verification", value: unavailableText ?? (totals.resultEntered ?? requests.filter((row) => statusLabel(row) === "RESULT_ENTERED").length), color: "#f59e0b" },
-      { label: "Critical", value: unavailableText ?? (totals.criticalResults ?? requests.filter((row) => row?.criticalResult).length), color: "#dc2626" },
-      { label: "QC Status", value: qcFailed ? "FAIL" : "PASS", color: qcFailed ? "#dc2626" : "#16a34a" },
+      { label: "Pending Orders", value: unavailableText ?? (totals.ordered ?? requests.filter((row) => statusLabel(row) === "ORDERED").length), tone: "pending", icon: Layers, caption: "Awaiting collection" },
+      { label: "Collected", value: unavailableText ?? (totals.sampleCollected ?? requests.filter((row) => statusLabel(row) === "SAMPLE_COLLECTED").length), tone: "collected", icon: TestTube2, caption: "Specimens received" },
+      { label: "Verification", value: unavailableText ?? (totals.resultEntered ?? requests.filter((row) => statusLabel(row) === "RESULT_ENTERED").length), tone: "verification", icon: ClipboardCheck, caption: "Awaiting authorisation" },
+      { label: "Critical", value: unavailableText ?? (totals.criticalResults ?? requests.filter((row) => row?.criticalResult).length), tone: "critical", icon: AlertTriangle, caption: "Requires attention" },
+      { label: "QC Status", value: qcFailed ? "FAIL" : "PASS", tone: qcFailed ? "qc-fail" : "qc-pass", icon: ShieldCheck, caption: qcFailed ? "Authorisation blocked" : "Controls are clear" },
     ];
   }, [dashboard, qcFailed, requests, loadError, loadDenied]);
 
@@ -562,12 +606,13 @@ export default function LaboratoryView() {
       if (detail.itemId === "overview") {
         setModal(null);
         setWorkflow(null);
-        setShowOrdersWorklist(false);
       }
     };
     window.addEventListener("hmis:workspace-section-select", onSection);
     return () => window.removeEventListener("hmis:workspace-section-select", onSection);
   }, []);
+
+  const activeForm = modal ? labFormStages[modal] : null;
 
   return (
     <div className="nursing-view lab-view">
@@ -576,12 +621,19 @@ export default function LaboratoryView() {
           <h2 className="pv-title">Lab Services Terminal</h2>
           <p className="pv-subtitle">Priority worklist, barcode custody, analyser verification, QC, and specimen rejection.</p>
         </div>
-        <div className="nursing-header-actions">
+        <div className="nursing-header-actions lab-header-actions">
+          <div className="lab-header-core-actions">
           <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => { setModal(null); setWorkflow(null); setShowOrdersWorklist(true); }}><Layers size={15} /> Orders Worklist</button>
-          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("qc"); }}><ShieldCheck size={15} /> Quality Control</button>
-          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); setModal("catalog"); }}><ClipboardCheck size={15} /> Test Catalogue</button>
-          <ModuleReferenceForms moduleKey="lab" moduleTitle="Lab Services Terminal" onSaved={load} />
+          <button type="button" className="ml-btn ml-btn-primary ml-btn-sm lab-catalog-action" onClick={() => { setWorkflow(null); setModal("catalog"); }}><ClipboardCheck size={15} /> Test Catalogue</button>
+          </div>
+          <div className="lab-header-form-actions">
+            <ModuleReferenceForms
+              moduleKey="lab"
+              moduleTitle="Lab Services Terminal"
+              onSaved={load}
+              excludeFormNames={["Lab Order Form", "Quality Control Form"]}
+            />
+          </div>
         </div>
       </div>
 
@@ -614,7 +666,7 @@ export default function LaboratoryView() {
         </section>
       ) : null}
 
-      <div style={workflow || showOrdersWorklist ? { display: "none" } : undefined}>
+      <div style={workflow ? { display: "none" } : undefined}>
 
       {loadError ? (
         <WorkspaceErrorBanner
@@ -625,34 +677,59 @@ export default function LaboratoryView() {
         />
       ) : null}
 
-      <div className="pv-stats nursing-stats-grid">
-        {stats.map((stat) => (
-          <article key={stat.label} className="pv-stat-card" style={{ borderLeftColor: stat.color }}>
-            <p className="pv-stat-label">{stat.label}</p>
-            <p className="pv-stat-value">{loading ? "..." : stat.value}</p>
-          </article>
-        ))}
+      <div className="pv-stats nursing-stats-grid lab-stats-grid">
+        {stats.map((stat) => {
+          const StatIcon = stat.icon;
+          return (
+            <article key={stat.label} className={`pv-stat-card lab-stat-card is-${stat.tone}`}>
+              <div className="lab-stat-card-head">
+                <p className="pv-stat-label">{stat.label}</p>
+                <span className="lab-stat-icon" aria-hidden="true"><StatIcon size={17} /></span>
+              </div>
+              <p className="pv-stat-value">{loading ? "..." : stat.value}</p>
+              <small>{stat.caption}</small>
+            </article>
+          );
+        })}
       </div>
 
       <div className="lab-layout">
-        <section className="nursing-worklist">
-          <div className="pv-search-bar">
-            <div className="pv-search-wrap">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input className="pv-search" placeholder="Search patient, MRN, barcode, test..." value={search} onChange={(event) => setSearch(event.target.value)} />
+        <section className="nursing-worklist lab-worklist-shell">
+          <div className="pv-search-bar lab-worklist-search-panel">
+            <div className="lab-worklist-toolbar">
+              <div className="lab-worklist-title-block">
+                <span className="lab-worklist-title-icon"><FlaskConical size={15} /></span>
+                <div><span>LABORATORY WORKLIST</span><strong>Specimen processing queue</strong></div>
+              </div>
+              <div className="lab-worklist-count"><span>Active queue</span><b>{visibleRequests.length} {visibleRequests.length === 1 ? "order" : "orders"}</b></div>
             </div>
-            <div className="lab-filter-row">
-              <select className="pv-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                {["ACTIVE", "ALL", ...lifecycleStages, "WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED", "REJECTED", "SPECIMEN_REJECTED", "INSUFFICIENT_SAMPLE", "NOT_COLLECTED", "PATIENT_REFUSED", "EXPIRED", "FAILED", "REFERRED_OUT", "PARTIALLY_COMPLETED", "RECOLLECTION_REQUIRED", "AMENDED", "CANCELLED"].filter((item, index, values) => values.indexOf(item) === index).map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
-              </select>
-              <select className="pv-select" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
-                {["ALL", "STAT", "URGENT", "ROUTINE"].map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
+            <div className="lab-search-controls">
+              <label className="lab-search-field lab-search-field-main">
+                <span>Find an order</span>
+                <div className="pv-search-wrap">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input className="pv-search" placeholder="Search patient, MRN, barcode, or test..." value={search} onChange={(event) => setSearch(event.target.value)} />
+                </div>
+              </label>
+              <label className="lab-search-field">
+                <span>Order status</span>
+                <select className="pv-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                  {["ACTIVE", "ALL", ...lifecycleStages, "WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED", "REJECTED", "SPECIMEN_REJECTED", "INSUFFICIENT_SAMPLE", "NOT_COLLECTED", "PATIENT_REFUSED", "EXPIRED", "FAILED", "REFERRED_OUT", "PARTIALLY_COMPLETED", "RECOLLECTION_REQUIRED", "AMENDED", "CANCELLED"].filter((item, index, values) => values.indexOf(item) === index).map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
+                </select>
+              </label>
+              <label className="lab-search-field">
+                <span>Priority</span>
+                <select className="pv-select" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
+                  {["ALL", "STAT", "URGENT", "ROUTINE"].map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </label>
             </div>
           </div>
 
+          <div className="lab-worklist-table-card">
           <div className="pv-table-wrap">
-            <table className="pv-table">
+            <table className="pv-table lab-order-table">
+              <colgroup><col className="lab-col-priority" /><col className="lab-col-patient" /><col className="lab-col-test" /><col className="lab-col-wait" /><col className="lab-col-status" /></colgroup>
               <thead>
                 <tr>
                   <th>Priority</th>
@@ -669,11 +746,11 @@ export default function LaboratoryView() {
                   <tr><td colSpan={5} className="pv-empty">{loadError ? "Unable to load lab orders." : "No lab orders found."}</td></tr>
                 ) : pagedRequests.map((row) => (
                   <tr key={row.id} className={selected?.id === row.id ? "nursing-selected-row" : ""} onClick={() => setSelected(row)}>
-                    <td><span className={`lab-priority is-${priorityLabel(row).toLowerCase()}`}>{priorityLabel(row)}</span></td>
-                    <td><strong>{patientName(row)}</strong><br /><small>{patientCode(row)}</small></td>
-                    <td>{row.testName || "Lab Test"}<br /><small>{sampleId(row)}</small></td>
+                    <td><span className={`lab-priority is-${priorityLabel(row).toLowerCase()}`} title={priorityLabel(row)}>{priorityLabel(row).replace(/_/g, " ")}</span></td>
+                    <td><div className="lab-table-primary">{patientName(row)}</div><small className="lab-table-secondary">{patientCode(row)}</small></td>
+                    <td><div className="lab-table-primary">{row.testName || "Lab Test"}</div><small className="lab-table-secondary">{sampleId(row)}</small></td>
                     <td><span className={`lab-wait is-${waitTone(row)}`}>{waitText(minutesWaiting(row))}</span></td>
-                    <td><span className="pv-badge">{statusLabel(row)}</span></td>
+                    <td><span className="pv-badge lab-status-badge">{statusLabel(row).replace(/_/g, " ")}</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -690,17 +767,22 @@ export default function LaboratoryView() {
             }}
             itemLabel="lab orders"
           />
+          </div>
         </section>
 
-        <section className="nursing-care-panel">
+        {selected ? <div className="lab-order-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+        <section className="nursing-care-panel lab-selected-order-panel" role="dialog" aria-modal="true" aria-label="Selected laboratory order" onMouseDown={(event) => event.stopPropagation()}>
           <div className="nursing-care-header">
             <div>
               <span>Selected Order</span>
               <strong>{selected ? `${patientName(selected)} | ${selected.testName}` : "No order selected"}</strong>
             </div>
-            <span className="pv-badge">{selected ? statusLabel(selected) : "LAB"}</span>
+            <div className="lab-order-header-meta">
+              <span className="pv-badge">{statusLabel(selected)}</span>
+              <button type="button" className="lab-order-close" onClick={() => setSelected(null)} aria-label="Close selected order"> <X size={16} /> </button>
+            </div>
           </div>
-          <div className="nursing-tabs lab-tabs">
+          <div className="nursing-tabs lab-tabs lab-order-actions">
             <button type="button" disabled={!canClaim} onClick={() => selected && claimOrder(selected)}><PlayCircle size={15} /> Claim</button>
             <button type="button" disabled={!canCollect} onClick={() => openModal("collect")}><TestTube2 size={15} /> Collect</button>
             <button type="button" disabled={!selected} onClick={() => selected && printSpecimenLabel(selected)}><Printer size={15} /> Print Label</button>
@@ -738,9 +820,10 @@ export default function LaboratoryView() {
                   )) : <p>No custody events recorded yet.</p>}
                 </div>
               </div>
-            ) : <div className="pv-empty">Select a lab order to work on it.</div>}
+            ) : null}
           </div>
         </section>
+        </div> : null}
       </div>
 
       <div className="lab-bottom-grid">
@@ -766,7 +849,7 @@ export default function LaboratoryView() {
 
       <section className="nursing-clinical-card lab-catalog-panel">
         <div className="lab-catalog-heading"><div><h3 className="form-title"><ClipboardCheck size={18} /> Test Catalogue</h3><p>Authoritative tests, specimen requirements, reference ranges, and turnaround targets.</p></div><span className="pv-badge">{catalog.length} tests</span></div>
-        <div className="overflow-x-auto"><table className="pv-table"><thead><tr><th>Code</th><th>Test</th><th>Category</th><th>Specimen</th><th>Reference</th><th>TAT</th><th /></tr></thead><tbody>{catalog.slice(0, 100).map((item) => <tr key={item.testCode}><td>{item.testCode}</td><td><strong>{item.testName}</strong></td><td>{item.category || "-"}</td><td>{item.sampleType || "-"}</td><td>{item.referenceRange || "-"} {item.unit || ""}</td><td>{item.turnaroundHours ? `${item.turnaroundHours}h` : "-"}</td><td>{item.source === "CUSTOM" ? <button type="button" className="lab-inline-danger" onClick={() => void removeCatalogItem(item)}>Remove</button> : null}</td></tr>)}{!catalog.length ? <tr><td colSpan={7} className="pv-empty">No laboratory catalogue items available.</td></tr> : null}</tbody></table></div>
+        <div className="overflow-x-auto lab-catalog-table-wrap"><table className="pv-table lab-catalog-table"><colgroup><col className="lab-catalog-col-code" /><col className="lab-catalog-col-test" /><col className="lab-catalog-col-category" /><col className="lab-catalog-col-specimen" /><col className="lab-catalog-col-reference" /><col className="lab-catalog-col-tat" /><col className="lab-catalog-col-action" /></colgroup><thead><tr><th>Code</th><th>Test</th><th>Category</th><th>Specimen</th><th>Reference range</th><th>TAT</th><th>Actions</th></tr></thead><tbody>{catalog.slice(0, 100).map((item) => <tr key={item.testCode}><td><span className="lab-catalog-code">{item.testCode}</span></td><td><strong className="lab-catalog-test-name">{item.testName}</strong></td><td>{item.category || "-"}</td><td>{item.sampleType || "-"}</td><td><span className="lab-catalog-reference">{item.referenceRange || "-"} {item.unit || ""}</span></td><td><span className="lab-catalog-tat">{item.turnaroundHours ? `${item.turnaroundHours}h` : "-"}</span></td><td>{item.source === "CUSTOM" ? <button type="button" className="lab-inline-danger" onClick={() => void removeCatalogItem(item)}>Remove</button> : <span className="lab-catalog-system">System</span>}</td></tr>)}{!catalog.length ? <tr><td colSpan={7} className="pv-empty">No laboratory catalogue items available.</td></tr> : null}</tbody></table></div>
       </section>
       </div>
 
@@ -789,7 +872,9 @@ export default function LaboratoryView() {
             : "Result Entry"
         }
         kicker="Laboratory"
-        size="lg"
+        subtitle={activeForm?.subtitle}
+        icon={<FlaskConical size={18} />}
+        size="xl"
         saving={Boolean(saving)}
         onSubmit={
           modal === "collect"
@@ -806,9 +891,32 @@ export default function LaboratoryView() {
             ? saveCatalogItem
             : recordQc
         }
-        submitLabel="Save"
+        submitLabel={activeForm?.submitLabel || "Save"}
       >
-        <div className="module-form-grid">
+        <div className={`lab-form-layout lab-form-layout-${modal || "default"}`}>
+          <aside className="lab-form-stage-rail" aria-label="Laboratory form workflow">
+            <div className="lab-form-stage-kicker">Laboratory workflow</div>
+            <div className="lab-form-stage-title">{activeForm?.title || "Laboratory form"}</div>
+            <div className="lab-form-stage-list">
+              {activeForm?.steps.map((step, index) => (
+                <div className={`lab-form-stage ${index === 0 ? "is-active" : ""}`} key={step}>
+                  <span>{index + 1}</span>
+                  <div><strong>{step}</strong><small>{index === 0 ? "Current section" : "Completed next"}</small></div>
+                </div>
+              ))}
+            </div>
+            <div className="lab-form-stage-summary">
+              <span>Selected order</span>
+              <strong>{selected ? patientName(selected) : "No order selected"}</strong>
+              <small>{selected ? `${selected.testName || "Laboratory test"} · ${statusLabel(selected)}` : "Choose a worklist order to continue."}</small>
+            </div>
+          </aside>
+          <div className="lab-form-content">
+            <div className="lab-form-context">
+              <div><span className="lab-form-context-label">FORM WORKFLOW</span><strong>{activeForm?.title}</strong></div>
+              <span className="lab-form-context-status">{selected ? statusLabel(selected) : "READY"}</span>
+            </div>
+            <div className="module-form-grid">
           {modal === "collect" ? <>
             <Field label="Sample type"><input className="module-form-input" value={collectForm.sampleType} onChange={(e) => setCollectForm({ ...collectForm, sampleType: e.target.value })} /></Field>
             <Field label="Condition"><select className="module-form-input" value={collectForm.sampleCondition} onChange={(e) => setCollectForm({ ...collectForm, sampleCondition: e.target.value })}><option>ACCEPTABLE</option><option>CLOTTED</option><option>HAEMOLYSED</option><option>INSUFFICIENT_VOLUME</option><option>WRONG_TUBE</option></select></Field>
@@ -859,18 +967,10 @@ export default function LaboratoryView() {
             <Field label="Westgard rule"><select className="module-form-input" value={qcForm.westgardRuleViolated} onChange={(e) => setQcForm({ ...qcForm, westgardRuleViolated: e.target.value })}><option value="">None - pass</option><option>1-3S</option><option>2-2S</option><option>R-4S</option></select></Field>
             <Field label="Action taken" wide><textarea className="module-form-input" value={qcForm.actionTaken} onChange={(e) => setQcForm({ ...qcForm, actionTaken: e.target.value })} /></Field>
           </> : null}
+            </div>
+          </div>
         </div>
       </FormDialog>
-      {showOrdersWorklist && (
-        <OrderInbox
-          inline
-          destinationModule="LABORATORY"
-          onClose={() => {
-            setShowOrdersWorklist(false);
-            void load();
-          }}
-        />
-      )}
     </div>
   );
 }

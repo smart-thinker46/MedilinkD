@@ -708,7 +708,7 @@ export function SimpleModulePlaceholder({
   };
 
   const loadDomainRows = async () => {
-    if (!moduleKey) return;
+    if (!moduleKey || useProvidedRows) return;
     try {
       setDomainError(null);
       const response = await api.get("/module-actions/domain-records", {
@@ -740,7 +740,7 @@ export function SimpleModulePlaceholder({
   };
 
   const loadDomainSummary = async () => {
-    if (!moduleKey) return;
+    if (!moduleKey || useProvidedStats) return;
     try {
       const response = await api.get("/module-actions/domain-summary", {
         params: {
@@ -1420,7 +1420,7 @@ export function SimpleModulePlaceholder({
       return (
         <div className="space-y-2">
           {options.map((option) => (
-            <label key={option} className="flex items-center gap-2 text-sm text-slate-700">
+            <label key={option} className="flex items-center gap-2 text-sm">
               <input
                 type="radio"
                 name={field.name}
@@ -1445,7 +1445,7 @@ export function SimpleModulePlaceholder({
         return (
           <div className="space-y-2">
             {options.map((option) => (
-              <label key={option} className="flex items-center gap-2 text-sm text-slate-700">
+              <label key={option} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   value={option}
@@ -1469,7 +1469,7 @@ export function SimpleModulePlaceholder({
         );
       }
       return (
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={Boolean(value)}
@@ -1483,7 +1483,7 @@ export function SimpleModulePlaceholder({
 
     if (field.type === "toggle") {
       return (
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={Boolean(value)}
@@ -2004,14 +2004,22 @@ export function SimpleModulePlaceholder({
                 </td>
               </tr>
             ) : (
-                paginatedRows.map((row, index) => (
+                paginatedRows.map((row, index) => {
+                  const candidate = row as any;
+                  const source = candidate?.original && typeof candidate.original === "object" ? candidate.original : candidate;
+                  const rowPatientId = String(source?.patientId || source?.patient?.id || candidate?.patientId || "").trim();
+                  const rowPatientMrn = String(source?.patientCode || source?.mrn || source?.patient?.patientCode || source?.patient?.mrn || "").trim();
+                  const rowRecordId = String(source?.id || candidate?.id || "").trim();
+                  return (
                 <tr
                   key={`${row[columns[0].key]}-${index}`}
+                  data-row-detail-handled="true"
+                  data-record-id={rowRecordId || undefined}
+                  data-patient-id={rowPatientId || undefined}
+                  data-patient-mrn={rowPatientMrn || undefined}
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest("button, a, input, select, textarea")) return;
-                    const candidate = row as any;
-                    const source = candidate?.original && typeof candidate.original === "object" ? candidate.original : candidate;
-                    const hasPatient = Boolean(source?.patientId || source?.patient?.id || candidate?.patientId);
+                    const hasPatient = Boolean(rowPatientId);
                     if (!hasPatient) {
                       setSelectedTableRecord(row);
                       return;
@@ -2026,7 +2034,8 @@ export function SimpleModulePlaceholder({
                     </td>
                   ))}
                 </tr>
-              ))
+                  );
+                })
             )}
           </tbody>
         </table>

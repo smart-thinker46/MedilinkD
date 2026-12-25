@@ -115,8 +115,6 @@ export function ModuleReferenceForms({
   const [toast, setToast] = useState("");
   const toastTimer = useRef<number | null>(null);
 
-  if (forms.length === 0) return null;
-
   const updateValue = (name: string, value: string | boolean | string[]) => {
     setValues((prev) => ({ ...prev, [name]: value }));
   };
@@ -132,6 +130,7 @@ export function ModuleReferenceForms({
   };
 
   useEffect(() => {
+    if (forms.length === 0) return;
     const handleSidebarAction = (event: Event) => {
       const detail = (event as CustomEvent<{ moduleKey?: string; action?: string }>).detail;
       if (detail?.moduleKey && detail.moduleKey !== moduleKey) return;
@@ -148,6 +147,8 @@ export function ModuleReferenceForms({
     window.addEventListener("hmis:migration-sidebar-action", handleSidebarAction);
     return () => window.removeEventListener("hmis:migration-sidebar-action", handleSidebarAction);
   }, [forms, moduleKey]);
+
+  if (forms.length === 0) return null;
 
   const renderField = (field: ModuleActionField) => {
     const value = values[field.name];
@@ -187,7 +188,7 @@ export function ModuleReferenceForms({
 
     if (field.type === "checkbox" || field.type === "toggle") {
       return (
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={Boolean(value)}
@@ -217,7 +218,7 @@ export function ModuleReferenceForms({
         return (
           <div className="space-y-2">
             {options.map((option) => (
-              <label key={option} className="flex items-center gap-2 text-sm text-slate-700">
+              <label key={option} className="flex items-center gap-2 text-sm">
                 <input
                   type="radio"
                   name={field.name}

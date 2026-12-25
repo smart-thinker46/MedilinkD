@@ -443,33 +443,38 @@ export default function IcuView() {
       <div className="icu-stats-grid">
         {statCards.map((card) => {
           const Icon = card.icon;
-          return <article key={card.label} className="pv-stat-card icu-stat" style={{ borderLeftColor: card.color }}><div><p className="pv-stat-label">{card.label}</p><p className="pv-stat-value">{card.value}</p></div><Icon size={22} style={{ color: card.color }} /></article>;
+          return <article key={card.label} className="pv-stat-card icu-stat" style={{ borderLeftColor: card.color }}><div className="icu-stat-copy"><p className="pv-stat-label">{card.label}</p><p className="pv-stat-value">{card.value}</p><span>Current ICU overview</span></div><span className="icu-stat-icon" style={{ color: card.color, backgroundColor: `${card.color}14` }}><Icon size={19} /></span></article>;
         })}
       </div>
 
       <div className="icu-workspace">
-        <section className="icu-panel icu-list-panel">
+        <div className="icu-list-stack">
+        <section className="icu-panel icu-toolbar-panel">
           <div className="icu-toolbar">
-            <div className="pv-search-wrap"><Search size={16} /><input className="pv-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ICU patient, diagnosis, bed..." /></div>
-            <select value={status} onChange={(e) => setStatus(e.target.value)}><option>ACTIVE</option><option>ALL</option><option>DISCHARGED</option><option>DECEASED</option><option>TRANSFERRED</option></select>
+            <div className="icu-toolbar-heading"><span>ICU admissions</span><strong>{filtered.length} {filtered.length === 1 ? "patient" : "patients"}</strong></div>
+            <div className="icu-filter-field icu-search-field"><Search size={16} aria-hidden="true" /><input aria-label="Search ICU admissions" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patient, MRN, diagnosis, or bed..." />{search ? <button type="button" onClick={() => setSearch("")} aria-label="Clear ICU search"><X size={15} /></button> : null}</div>
+            <label className="icu-filter-field icu-status-field"><span>Status</span><select aria-label="Filter ICU admissions by status" value={status} onChange={(e) => setStatus(e.target.value)}><option>ACTIVE</option><option>ALL</option><option>DISCHARGED</option><option>DECEASED</option><option>TRANSFERRED</option></select></label>
           </div>
+        </section>
+        <section className="icu-panel icu-list-panel">
           <div className="pv-table-wrap icu-table-wrap">
             <table className="pv-table icu-table">
-              <thead><tr><th>Patient</th><th>Bed</th><th>Diagnosis</th><th>Ventilation</th><th>Status</th><th>Admitted</th></tr></thead>
+              <thead><tr><th scope="col">Patient</th><th scope="col">Bed</th><th scope="col">Primary diagnosis</th><th scope="col">Ventilation</th><th scope="col">Status</th><th scope="col">Admitted</th></tr></thead>
               <tbody>
                 {filtered.map((row) => <tr key={row.icuAdmissionId} className={selectedId === row.icuAdmissionId ? "selected" : ""} onClick={() => setSelectedId(row.icuAdmissionId)}>
-                  <td><strong>{patientName(row)}</strong><span>{row.patientCode || row.patientId}</span></td>
-                  <td>{row.bedLocation || "Unassigned"}</td>
-                  <td>{row.primaryDiagnosis || row.reasonForAdmission || "ICU care"}</td>
-                  <td>{row.ventilationStatus || "OFF"}</td>
+                  <td className="icu-patient-cell"><strong>{patientName(row)}</strong><span>{row.patientCode || row.patientId || "No patient code"}</span></td>
+                  <td><span className="icu-bed-chip">{row.bedLocation || "Unassigned"}</span></td>
+                  <td className="icu-diagnosis-cell">{row.primaryDiagnosis || row.reasonForAdmission || "ICU care"}</td>
+                  <td><span className={`icu-ventilation-chip ${String(row.ventilationStatus || "OFF").toLowerCase()}`}>{row.ventilationStatus || "OFF"}</span></td>
                   <td><span className={`icu-status ${statusClass(row.status)}`}>{row.status || "ACTIVE"}</span></td>
-                  <td>{fmt(row.admittedAt || row.createdAt)}</td>
+                  <td><time className="icu-admitted-time">{fmt(row.admittedAt || row.createdAt)}</time></td>
                 </tr>)}
                 {!filtered.length ? <tr><td colSpan={6} className="pv-empty">{loading ? <><LoadingSpinner size="md" /> Loading ICU admissions…</> : "No ICU admissions match this filter."}</td></tr> : null}
               </tbody>
             </table>
           </div>
         </section>
+        </div>
 
         <aside className="icu-panel icu-case-panel">
           <div className="icu-case-head">

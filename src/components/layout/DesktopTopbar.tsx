@@ -194,7 +194,7 @@ export function DesktopTopbar({
       return;
     }
     try {
-      const res = await apiFetch("/outpatient/queue/board");
+      const res = await apiFetch("/opd/queue/board");
       const data = await res.json().catch(() => null);
       const rows = normalizeQueueRows(data);
       if (rows.length > 0) {

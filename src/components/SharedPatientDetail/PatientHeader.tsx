@@ -78,7 +78,7 @@ export const PatientHeader: React.FC<PatientHeaderProps> = ({
             </span>
           ) : (
             <span className="hmis-header-encounter-badge">
-              ENC: <strong>Active Patient Episode</strong>
+              ENC: <strong>No active encounter</strong>
             </span>
           )}
           <span className="hmis-topbar-sep">|</span>
@@ -98,13 +98,6 @@ export const PatientHeader: React.FC<PatientHeaderProps> = ({
               <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Check In
             </button>
           )}
-          <div className="hmis-topbar-user-badge">
-            <span className="hmis-topbar-sep">|</span>
-            <div className="hmis-topbar-user-avatar">
-              <span className="hmis-user-circle">👤</span>
-              <span className="hmis-user-name">TH ▾</span>
-            </div>
-          </div>
           {onRefresh && (
             <button
               type="button"

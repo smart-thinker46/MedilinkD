@@ -26,6 +26,7 @@ import {
 import { OrderInbox } from "../components/layout/OrderInbox";
 import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
 import { api } from "../lib/api";
+import { parseApiFailure } from "../components/workspace/WorkspaceUi";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
 
@@ -331,10 +332,10 @@ export default function OtView() {
       const failed = [dashboardResult, bookingResult, patientResult, staffResult].filter((result) => result.status === "rejected");
       if (failed.length) {
         const firstError = failed[0].status === "rejected" ? (failed[0] as PromiseRejectedResult).reason : null;
-        setToast(firstError?.response?.data?.message || "Some Operating Theatre data could not be loaded. Refresh to retry.");
+        setToast(parseApiFailure(firstError, "Some Operating Theatre data could not be loaded. Refresh to retry.").message);
       }
     } catch (error: any) {
-      setToast(error?.response?.data?.message || "Operating Theatre data could not be loaded.");
+      setToast(parseApiFailure(error, "Operating Theatre data could not be loaded.").message);
     } finally {
       setLoading(false);
     }
@@ -876,28 +877,35 @@ export default function OtView() {
       <div className="ot-stats-grid">
         {statCards.map((card) => {
           const Icon = card.icon;
-          return <article key={card.label} className="pv-stat-card ot-stat" style={{ borderLeftColor: card.color }}><div><p className="pv-stat-label">{card.label}</p><p className="pv-stat-value">{card.value}</p></div><Icon size={22} style={{ color: card.color }} /></article>;
+          return <article key={card.label} className="pv-stat-card ot-stat" style={{ borderLeftColor: card.color, ["--ot-card-accent" as string]: card.color }}>
+            <div className="ot-stat-copy"><p className="pv-stat-label">{card.label}</p><p className="pv-stat-value">{card.value}</p><span>Current theatre overview</span></div>
+            <span className="ot-stat-icon" style={{ color: card.color, backgroundColor: `${card.color}14` }}><Icon size={19} /></span>
+          </article>;
         })}
       </div>
 
       <div className="ot-workspace">
-        <section className="ot-panel ot-list-panel">
-          <div className="ot-toolbar">
-            <div className="pv-search-wrap"><Search size={16} /><input className="pv-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search patient, surgeon, theatre, procedure..." /></div>
-            <select value={status} onChange={(event) => setStatus(event.target.value)}><option>ALL</option><option>REQUESTED</option><option>PRE_OP_CLEARED</option><option>SCHEDULED</option><option>PATIENT_IN_THEATRE</option><option>IN_PROGRESS</option><option>POST_OP</option><option>PACU</option><option>TRANSFERRED_TO_ICU</option><option>TRANSFERRED_TO_WARD</option><option>COMPLETED</option><option>POSTPONED</option><option>CANCELLED</option></select>
-            <select value={priority} onChange={(event) => setPriority(event.target.value)}><option>ALL</option><option>ELECTIVE</option><option>URGENT</option><option>EMERGENCY</option></select>
-          </div>
-          <div className="pv-table-wrap ot-table-wrap">
+        <div className="ot-list-stack">
+          <section className="ot-panel ot-toolbar-panel">
+            <div className="ot-toolbar-heading"><div><span>Operating schedule</span><strong>{filtered.length} {filtered.length === 1 ? "case" : "cases"}</strong></div><small>Search and filter the theatre list</small></div>
+            <div className="ot-toolbar">
+              <label className="ot-filter-field ot-search-field"><span>Search cases</span><div className="ot-filter-control"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Patient, surgeon, theatre or procedure" aria-label="Search theatre cases" />{search ? <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={14} /></button> : null}</div></label>
+              <label className="ot-filter-field"><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option>ALL</option><option>REQUESTED</option><option>PRE_OP_CLEARED</option><option>SCHEDULED</option><option>PATIENT_IN_THEATRE</option><option>IN_PROGRESS</option><option>POST_OP</option><option>PACU</option><option>TRANSFERRED_TO_ICU</option><option>TRANSFERRED_TO_WARD</option><option>COMPLETED</option><option>POSTPONED</option><option>CANCELLED</option></select></label>
+              <label className="ot-filter-field"><span>Priority</span><select value={priority} onChange={(event) => setPriority(event.target.value)}><option>ALL</option><option>ELECTIVE</option><option>URGENT</option><option>EMERGENCY</option></select></label>
+            </div>
+          </section>
+          <section className="ot-panel ot-list-panel">
+            <div className="pv-table-wrap ot-table-wrap">
             <table className="pv-table ot-table">
               <thead><tr><th>Patient</th><th>Procedure</th><th>Theatre</th><th>Start</th><th>Duration</th><th>Priority</th><th>Status</th></tr></thead>
               <tbody>
                 {filtered.map((row) => (
                   <tr key={row.id} className={selectedId === row.id ? "selected" : ""} onClick={() => setSelectedId(row.id)}>
-                    <td><strong>{patientName(row)}</strong><span>{row.patient?.patientCode || row.patientId}</span></td>
-                    <td>{row.procedure}</td>
-                    <td>{row.otRoom || "Unassigned"}</td>
-                    <td>{formatDateTime(row.scheduledDate)}</td>
-                    <td>{minutesLabel(row.estimatedDurationMinutes || 60)}</td>
+                    <td className="ot-patient-cell"><strong>{patientName(row)}</strong><span>{row.patient?.patientCode || row.patientId}</span></td>
+                    <td className="ot-procedure-cell">{row.procedure}</td>
+                    <td><span className="ot-theatre-chip">{row.otRoom || "Unassigned"}</span></td>
+                    <td><time className="ot-start-time">{formatDateTime(row.scheduledDate)}</time></td>
+                    <td><span className="ot-duration-chip">{minutesLabel(row.estimatedDurationMinutes || 60)}</span></td>
                     <td><span className={`ot-priority ${String(row.priority || "ELECTIVE").toLowerCase()}`}>{row.priority || "ELECTIVE"}</span></td>
                     <td><span className={`ot-status ${statusClass(row.normalizedStatus || row.status)}`}>{String(row.normalizedStatus || row.status || "REQUESTED").replace(/_/g, " ")}</span></td>
                   </tr>
@@ -905,8 +913,9 @@ export default function OtView() {
                 {!filtered.length ? <tr><td colSpan={7} className="pv-empty">{loading ? <><LoadingSpinner size="md" /> Loading theatre cases…</> : "No OT cases match this filter."}</td></tr> : null}
               </tbody>
             </table>
-          </div>
-        </section>
+            </div>
+          </section>
+        </div>
 
         <aside className="ot-panel ot-case-panel">
           <div className="ot-case-head">

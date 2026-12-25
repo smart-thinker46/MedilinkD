@@ -99,7 +99,14 @@ export function DesktopAppShell({ children, activeModuleId }: DesktopAppShellPro
     });
 
     const selectCard = (card: HTMLElement) => {
-      card.classList.add("is-active");
+      const container = card.parentElement;
+      const wasActive = card.classList.contains("is-active");
+      container?.querySelectorAll<HTMLElement>(selector).forEach((sibling) => {
+        sibling.classList.remove("is-active");
+      });
+      if (!wasActive) {
+        card.classList.add("is-active");
+      }
       const worklist = card
         .closest("main, .workflow-canvas, .desktop-main-scroll")
         ?.querySelector<HTMLElement>(

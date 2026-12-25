@@ -1,5 +1,16 @@
-import React, { useState, useEffect } from "react";
-import { useAppStore, Patient } from "../../store/appStore";
+import React, { useMemo, useState, useEffect } from "react";
+import {
+  ArrowLeft,
+  Check,
+  ClipboardCopy,
+  FileText,
+  Info,
+  Layers,
+  Printer,
+  Tag,
+  X,
+} from "lucide-react";
+import { useAppStore } from "../../store/appStore";
 import {
   fetchTenantPatientById,
   fetchTenantPatients,
@@ -31,6 +42,9 @@ export type SelectedRecordData = {
   tableName?: string;
   primaryTitle: string;
   recordId?: string;
+  patientId?: string;
+  patientMrn?: string;
+  isPatientEntity?: boolean;
   statusBadge?: {
     text: string;
     type?: "success" | "warning" | "danger" | "info" | "neutral";
@@ -46,8 +60,68 @@ type RecordDetailModalProps = {
   inline?: boolean;
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MRN_RE = /^(PT|MRN|PAT)[-_A-Z0-9]{2,}$/i;
+
+const cleanToken = (value?: string | null) =>
+  String(value || "").replace(/^#\s*/, "").trim();
+
+const normalizeComparable = (value?: string | null) =>
+  cleanToken(value).toLowerCase().replace(/\s+/g, " ");
+
+const normalizeAlnum = (value?: string | null) =>
+  cleanToken(value).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const formatDateValue = (rawDob: any) => {
+  if (!rawDob) return "—";
+  if (rawDob instanceof Date && Number.isFinite(rawDob.getTime())) {
+    return rawDob.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  }
+  const candidate =
+    typeof rawDob === "object"
+      ? rawDob.dateOfBirth || rawDob.dob || rawDob.value || ""
+      : rawDob;
+  const str = String(candidate || "").trim();
+  if (!str || str === "[object Object]") return "—";
+  const d = new Date(str);
+  return Number.isFinite(d.getTime())
+    ? d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
+    : str;
+};
+
+const computeAge = (rawDob: any) => {
+  if (!rawDob) return "";
+  const candidate =
+    typeof rawDob === "object"
+      ? rawDob.dateOfBirth || rawDob.dob || rawDob.value || ""
+      : rawDob;
+  const str = String(candidate || "").trim();
+  if (!str || str === "[object Object]") return "";
+  const d = new Date(str);
+  if (!Number.isFinite(d.getTime())) return "";
+  const yrs = Math.floor((Date.now() - d.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+  return yrs >= 0 && yrs < 140 ? String(yrs) : "";
+};
+
+const isLongField = (field: RecordField) => {
+  const lbl = field.label.toLowerCase();
+  return (
+    field.value.length > 72 ||
+    /\b(note|notes|description|summary|remarks|comment|address|assessment|reason|history|complaint|details|findings|diagnosis|indication|instructions)\b/.test(lbl)
+  );
+};
+
+const isMetricOrDateField = (field: RecordField) => {
+  const lbl = field.label.toLowerCase();
+  return (
+    field.isBadge ||
+    /\b(status|state|priority|severity|date|time|created|updated|amount|cost|price|total|balance|revenue|paid|qty|quantity|count|rate|score|duration|eta|response|age|due|expiry|expires)\b/.test(lbl)
+  );
+};
+
 export function RecordDetailModal({ record, onClose, inline = false }: RecordDetailModalProps) {
   const [copied, setCopied] = useState(false);
+  const [idCopied, setIdCopied] = useState(false);
   const [detailedPatient, setDetailedPatient] = useState<any | null>(null);
   const [authoritativeContext, setAuthoritativeContext] = useState<any | null>(null);
   const [loadingPatient, setLoadingPatient] = useState(false);
@@ -56,96 +130,152 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
   const [showCheckInModal, setShowCheckInModal] = useState(false);
   const [checkInDate, setCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
 
-  const { patients, facility, setPatients, removePatient } = useAppStore();
+  const { patients, facility, removePatient } = useAppStore();
 
-  // Find matching patient from app store by recordId, MRN, phone, or title/name
-  const storePatient = React.useMemo(() => {
+  // Only treat a clicked row as a patient lookup candidate when the row itself
+  // carries explicit patient identity evidence (never arbitrary fleet/invoice/item rows).
+  const patientLookupCandidate = useMemo(() => {
     if (!record) return null;
-    const rawId = (record.recordId || "").replace(/^#\s*/, "").trim().toLowerCase();
-    const alnumId = rawId.replace(/[^a-z0-9]/g, "");
-    const cleanTitle = (record.primaryTitle || "").replace(/^#\s*/, "").toLowerCase().trim();
+    const explicitPatientId = cleanToken(record.patientId);
+    const explicitMrn = cleanToken(record.patientMrn);
+    if (explicitPatientId || explicitMrn) {
+      return { id: explicitPatientId, mrn: explicitMrn, name: "" };
+    }
+
+    const mrnField = record.fields.find((f) =>
+      /\b(mrn|patient\s*code|patient\s*no|patient\s*id|reg\s*no)\b/i.test(f.label),
+    );
+    const patientNameField = record.fields.find((f) =>
+      /^(patient|patient name|full name)$/i.test(f.label.trim()),
+    );
+    const cleanedRecordId = cleanToken(record.recordId);
+
+    const hasMrnValue =
+      (mrnField && cleanToken(mrnField.value)) ||
+      (MRN_RE.test(cleanedRecordId) ? cleanedRecordId : "");
+    const hasPatientNameColumn = Boolean(
+      patientNameField &&
+      cleanToken(patientNameField.value) &&
+      !/^(unknown|unassigned|none|n\/a|—|-|\d+)$/i.test(cleanToken(patientNameField.value)),
+    );
+
+    if (!record.isPatientEntity && !hasMrnValue && !hasPatientNameColumn) {
+      return null;
+    }
+
+    return {
+      id: UUID_RE.test(cleanedRecordId) && record.isPatientEntity ? cleanedRecordId : "",
+      mrn: hasMrnValue || "",
+      name: hasPatientNameColumn
+        ? cleanToken(patientNameField!.value)
+        : record.isPatientEntity
+          ? cleanToken(record.primaryTitle)
+          : "",
+    };
+  }, [record]);
+
+  // Strict exact matching against local MPI store — no loose substring collisions!
+  const storePatient = useMemo(() => {
+    if (!patientLookupCandidate) return null;
+    const targetId = normalizeComparable(patientLookupCandidate.id);
+    const targetMrn = normalizeAlnum(patientLookupCandidate.mrn);
+    const targetName = normalizeComparable(patientLookupCandidate.name);
 
     return (
       patients.find((p) => {
         if (!p) return false;
-        const pId = (p.id || "").toLowerCase();
-        const pReg = (p.regNo || "").toLowerCase();
-        const pRegAlnum = pReg.replace(/[^a-z0-9]/g, "");
-        const pNat = (p.nationalId || "").toLowerCase();
-        const pPhone = (p.phone || "").toLowerCase();
-        const pName = (p.name || "").toLowerCase();
+        const pId = normalizeComparable(p.id);
+        const pReg = normalizeAlnum(p.regNo);
+        const pName = normalizeComparable(p.name);
 
-        if (
-          rawId &&
-          (pId === rawId ||
-            pReg === rawId ||
-            (alnumId && pRegAlnum === alnumId) ||
-            pNat === rawId ||
-            pPhone === rawId)
-        ) {
-          return true;
-        }
-        if (cleanTitle && pName && (pName.includes(cleanTitle) || cleanTitle.includes(pName))) {
+        if (targetId && pId === targetId) return true;
+        if (targetMrn && pReg && pReg === targetMrn) return true;
+        // Exact full-name match only (never partial includes)
+        if (!targetId && !targetMrn && targetName && targetName.includes(" ") && pName === targetName) {
           return true;
         }
         return false;
       }) || null
     );
-  }, [record, patients]);
+  }, [patientLookupCandidate, patients]);
 
-  // Fetch full patient data and authoritative context from backend
+  // Reset fetched patient whenever the clicked record changes so stale data NEVER flashes.
+  useEffect(() => {
+    setDetailedPatient(null);
+    setAuthoritativeContext(null);
+    setIsEditingPatient(false);
+    setPatientPendingDeletion(null);
+    setShowCheckInModal(false);
+  }, [record?.recordId, record?.primaryTitle, record?.moduleName]);
+
+  // Fetch authoritative patient data ONLY when a genuine patient candidate exists,
+  // and ONLY accept exact ID or exact MRN/code matches (never `list[0]`).
   useEffect(() => {
     let cancelled = false;
-    const rawLookup = (storePatient?.id || record?.recordId || "").replace(/^#\s*/, "").trim();
-    const searchTitle = (record?.primaryTitle || "").replace(/^#\s*/, "").trim();
+    if (!patientLookupCandidate) {
+      setLoadingPatient(false);
+      return;
+    }
 
     const loadPatientData = async () => {
-      if (!rawLookup && !searchTitle) {
-        setDetailedPatient(null);
-        setAuthoritativeContext(null);
+      const targetId = storePatient?.id || patientLookupCandidate.id || "";
+      const targetMrn = patientLookupCandidate.mrn || "";
+      const targetName = patientLookupCandidate.name || "";
+
+      if (!targetId && !targetMrn && !targetName) {
         setLoadingPatient(false);
         return;
       }
 
       setLoadingPatient(true);
       try {
-        let resolvedId = storePatient?.id || "";
+        let resolvedId = targetId;
         let resolvedPatient: any = null;
 
-        // If we have a UUID or direct ID, try fetching directly first
-        const looksLikeUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawLookup);
-        if (resolvedId || looksLikeUuid) {
-          const targetId = resolvedId || rawLookup;
-          resolvedPatient = await fetchTenantPatientById(targetId).catch(() => null);
+        if (resolvedId && UUID_RE.test(resolvedId)) {
+          resolvedPatient = await fetchTenantPatientById(resolvedId).catch(() => null);
           if (resolvedPatient?.id) resolvedId = resolvedPatient.id;
         }
 
-        // If not found by direct ID (e.g. recordId was an MRN like PT-20260002), search patients API
-        if (!resolvedPatient) {
-          const searchTerm = rawLookup || searchTitle;
-          if (searchTerm && searchTerm.length >= 2) {
-            const list = await fetchTenantPatients(searchTerm, facility?.id).catch(() => []);
-            const match = Array.isArray(list)
-              ? list.find((item: any) => {
-                  const mrn = String(item?.mrn || item?.patientCode || item?.regNo || "").toLowerCase();
-                  const id = String(item?.id || "").toLowerCase();
-                  const needle = searchTerm.toLowerCase();
-                  return id === needle || mrn === needle || mrn.includes(needle);
-                }) || list[0]
-              : null;
-
-            if (match) {
-              resolvedPatient = match;
-              if (match.id) {
-                resolvedId = match.id;
-                const full = await fetchTenantPatientById(match.id).catch(() => null);
-                if (full) resolvedPatient = { ...match, ...full };
-              }
-            }
+        if (!resolvedPatient && targetMrn && targetMrn.length >= 3) {
+          const list = await fetchTenantPatients(targetMrn, facility?.id).catch(() => []);
+          const needle = normalizeAlnum(targetMrn);
+          const match = Array.isArray(list)
+            ? list.find((item: any) => {
+                const code = normalizeAlnum(item?.mrn || item?.patientCode || item?.regNo);
+                const id = normalizeComparable(item?.id);
+                return (code && code === needle) || (id && id === normalizeComparable(targetMrn));
+              })
+            : null;
+          if (match?.id) {
+            resolvedId = match.id;
+            const full = await fetchTenantPatientById(match.id).catch(() => null);
+            resolvedPatient = full ? { ...match, ...full } : match;
           }
         }
 
-        const context = resolvedId
+        if (!resolvedPatient && !targetId && !targetMrn && targetName && targetName.includes(" ")) {
+          const list = await fetchTenantPatients(targetName, facility?.id).catch(() => []);
+          const nameNeedle = normalizeComparable(targetName);
+          const exactMatches = Array.isArray(list)
+            ? list.filter((item: any) => {
+                const full = normalizeComparable(
+                  item?.fullName ||
+                    item?.name ||
+                    [item?.firstName, item?.middleName, item?.lastName].filter(Boolean).join(" "),
+                );
+                return full && full === nameNeedle;
+              })
+            : [];
+          // Only bind when unambiguous (exact single match)
+          if (exactMatches.length === 1 && exactMatches[0]?.id) {
+            resolvedId = exactMatches[0].id;
+            const full = await fetchTenantPatientById(exactMatches[0].id).catch(() => null);
+            resolvedPatient = full ? { ...exactMatches[0], ...full } : exactMatches[0];
+          }
+        }
+
+        const context = resolvedId && (resolvedPatient || storePatient)
           ? await fetchAuthoritativePatientContext(resolvedId, facility?.id).catch(() => null)
           : null;
 
@@ -162,68 +292,54 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     return () => {
       cancelled = true;
     };
-  }, [storePatient?.id, record?.recordId, record?.primaryTitle, facility?.id]);
+  }, [patientLookupCandidate, storePatient?.id, facility?.id]);
 
   if (!record) return null;
 
-  // Determine if this record represents or references a patient
+  // Render PatientDetailShell ONLY when an actual matching patient record was verified
+  // (or the row explicitly belongs to the patient registry).
   const isPatientRecord = Boolean(
     storePatient ||
     detailedPatient ||
     authoritativeContext ||
-    record.moduleName.toLowerCase().includes("patient") ||
-    record.moduleName.toLowerCase().includes("triage") ||
-    record.moduleName.toLowerCase().includes("opd") ||
-    record.moduleName.toLowerCase().includes("ipd") ||
-    record.moduleName.toLowerCase().includes("emr") ||
-    record.moduleName.toLowerCase().includes("ehr") ||
-    record.moduleName.toLowerCase().includes("nursing") ||
-    record.moduleName.toLowerCase().includes("clinic") ||
-    record.moduleName.toLowerCase().includes("appointment") ||
-    record.moduleName.toLowerCase().includes("queue") ||
-    record.moduleName.toLowerCase().includes("emergency") ||
-    record.moduleName.toLowerCase().includes("theatre") ||
-    record.moduleName.toLowerCase().includes("anaesthesia") ||
-    record.moduleName.toLowerCase().includes("icu") ||
-    record.moduleName.toLowerCase().includes("maternity") ||
-    record.moduleName.toLowerCase().includes("paediatric") ||
-    record.moduleName.toLowerCase().includes("nicu") ||
-    record.moduleName.toLowerCase().includes("blood bank") ||
-    record.moduleName.toLowerCase().includes("physiotherapy") ||
-    record.moduleName.toLowerCase().includes("dental") ||
-    record.moduleName.toLowerCase().includes("mortuary") ||
-    record.moduleName.toLowerCase().includes("billing") ||
-    record.moduleName.toLowerCase().includes("insurance") ||
-    record.moduleName.toLowerCase().includes("revenue") ||
-    record.moduleName.toLowerCase().includes("laboratory") ||
-    record.moduleName.toLowerCase().includes("radiology") ||
-    record.moduleName.toLowerCase().includes("pharmacy") ||
-    record.moduleName.toLowerCase().includes("telemedicine") ||
-    record.moduleName.toLowerCase().includes("feedback") ||
-    record.moduleName.toLowerCase().includes("community") ||
-    record.moduleName.toLowerCase().includes("home care") ||
-    record.fields.some((f) => {
-      const lbl = f.label.toLowerCase();
-      return lbl.includes("patient") || lbl.includes("mrn") || lbl.includes("dob") || lbl.includes("gender") || lbl.includes("vital") || lbl.includes("client");
-    })
+    (record.isPatientEntity && patientLookupCandidate),
+  );
+
+  const visibleFields = record.fields.filter(
+    (f) =>
+      f.label.trim() &&
+      !/^actions?$/i.test(f.label.trim()) &&
+      f.value &&
+      f.value.trim() &&
+      f.value.trim() !== "[object Object]",
   );
 
   const handleCopyJSON = () => {
     const dataObj: Record<string, any> = {
-      _module: record.moduleName,
-      _table: record.tableName,
-      _title: record.primaryTitle,
-      ...(record.recordId ? { _id: record.recordId } : {}),
-      ...(detailedPatient ? { _patientDetails: detailedPatient } : {}),
-      ...(authoritativeContext ? { _authoritativeContext: authoritativeContext } : {}),
+      module: record.moduleName,
+      section: record.tableName,
+      title: record.primaryTitle,
+      ...(record.recordId ? { id: record.recordId } : {}),
+      ...(record.statusBadge ? { status: record.statusBadge.text } : {}),
     };
-    record.fields.forEach((f) => {
+    visibleFields.forEach((f) => {
       dataObj[f.label] = f.value;
     });
+    if (isPatientRecord && (detailedPatient || authoritativeContext)) {
+      if (detailedPatient) dataObj.patient = detailedPatient;
+      if (authoritativeContext) dataObj.clinicalContext = authoritativeContext;
+    }
 
     navigator.clipboard?.writeText(JSON.stringify(dataObj, null, 2));
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyId = () => {
+    if (!record.recordId) return;
+    navigator.clipboard?.writeText(record.recordId);
+    setIdCopied(true);
+    window.setTimeout(() => setIdCopied(false), 1800);
   };
 
   const handlePrint = () => {
@@ -231,7 +347,7 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
   };
 
   const fieldVal = (keywords: string[]) =>
-    record.fields.find((f) => keywords.some((kw) => f.label.toLowerCase().includes(kw)))?.value?.trim() || "";
+    visibleFields.find((f) => keywords.some((kw) => f.label.toLowerCase().includes(kw)))?.value?.trim() || "";
 
   const ctxPatient = authoritativeContext?.patient;
   const fullNameFromParts = (obj: any) =>
@@ -244,7 +360,7 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     ctxPatient?.fullName ||
     fullNameFromParts(ctxPatient) ||
     storePatient?.name ||
-    fieldVal(["patient name", "full name", "name", "patient"]) ||
+    fieldVal(["patient name", "full name", "patient"]) ||
     record.primaryTitle;
 
   const pMrn =
@@ -254,15 +370,15 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     ctxPatient?.patientCode ||
     detailedPatient?.regNo ||
     storePatient?.regNo ||
-    fieldVal(["mrn", "patient code", "reg", "patient no", "number"]) ||
-    (record.recordId ? record.recordId.replace(/^#\s*/, "") : "") ||
+    patientLookupCandidate?.mrn ||
+    fieldVal(["mrn", "patient code", "reg no"]) ||
     "—";
 
   const pId =
     detailedPatient?.id ||
     ctxPatient?.id ||
     storePatient?.id ||
-    (record.recordId ? record.recordId.replace(/^#\s*/, "") : "") ||
+    patientLookupCandidate?.id ||
     "—";
 
   const pGender =
@@ -278,54 +394,14 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     storePatient?.dateOfBirth ||
     detailedPatient?.dob ||
     storePatient?.dob ||
-    fieldVal(["dob", "birth", "date of birth"]);
+    fieldVal(["dob", "date of birth"]);
 
-  const pDob = rawDob
-    ? (() => {
-        if (typeof rawDob === "object" && rawDob !== null) {
-          // If rawDob is a Date instance or nested object
-          if (rawDob instanceof Date && Number.isFinite(rawDob.getTime())) {
-            return rawDob.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-          }
-          const possibleDate = (rawDob as any).dateOfBirth || (rawDob as any).dob || (rawDob as any).value;
-          if (possibleDate) {
-            const d = new Date(possibleDate);
-            if (Number.isFinite(d.getTime())) {
-              return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-            }
-          }
-          return "—";
-        }
-        const strVal = String(rawDob).trim();
-        if (!strVal || strVal === "[object Object]") return "—";
-        const d = new Date(strVal);
-        return Number.isFinite(d.getTime())
-          ? d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
-          : strVal;
-      })()
-    : "—";
-
-  const computedAge = rawDob
-    ? (() => {
-        let candidate = rawDob;
-        if (typeof candidate === "object" && candidate !== null) {
-          candidate = (candidate as any).dateOfBirth || (candidate as any).dob || (candidate as any).value || "";
-        }
-        const str = String(candidate).trim();
-        if (!str || str === "[object Object]") return "";
-        const d = new Date(str);
-        if (!Number.isFinite(d.getTime())) return "";
-        const diff = Date.now() - d.getTime();
-        const yrs = Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000));
-        return yrs >= 0 ? String(yrs) : "";
-      })()
-    : "";
-
+  const pDob = formatDateValue(rawDob);
   const pAge =
     (detailedPatient?.age && typeof detailedPatient.age !== "object" ? String(detailedPatient.age) : "") ||
     (storePatient?.age && typeof storePatient.age !== "object" ? String(storePatient.age) : "") ||
     fieldVal(["age"]) ||
-    computedAge ||
+    computeAge(rawDob) ||
     "—";
 
   const pPhone =
@@ -334,40 +410,37 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     ctxPatient?.phonePrimary ||
     ctxPatient?.phone ||
     storePatient?.phone ||
-    fieldVal(["phone", "mobile", "contact", "telephone"]) ||
+    fieldVal(["phone", "mobile", "telephone"]) ||
     "—";
 
   const pBlood =
     detailedPatient?.bloodGroup ||
     detailedPatient?.bloodType ||
-    detailedPatient?.blood ||
     fieldVal(["blood"]) ||
     "Not recorded";
 
   const pInsurance =
     detailedPatient?.insuranceScheme ||
     detailedPatient?.insuranceProvider ||
-    detailedPatient?.insurance ||
     fieldVal(["insurance", "scheme", "payer", "cover"]) ||
     "Not recorded";
 
-  // Encounters list strictly from authoritative backend context
   const latestMovement = authoritativeContext?.movements?.[0];
   const rawEncounters = authoritativeContext?.clinicalEncounters || [];
   const rawVisits = authoritativeContext?.visits || [];
   const activeEncounter = rawEncounters[0] || rawVisits[0];
 
   const formatEncDate = (dVal: any) => {
-    if (!dVal) return "Today";
+    if (!dVal) return "—";
     const d = new Date(dVal);
-    if (!Number.isFinite(d.getTime())) return "Active Episode";
+    if (!Number.isFinite(d.getTime())) return "—";
     return d.toLocaleDateString(undefined, { year: "numeric", month: "2-digit", day: "2-digit" });
   };
 
   const encountersList =
     rawVisits.length > 0
       ? rawVisits.map((v: any, index: number) => ({
-          id: v.id || `ENC-${index + 1}`,
+          id: v.id || `VISIT-${index + 1}`,
           type: v.visitType || v.type || `${record.moduleName} Visit`,
           date: formatEncDate(v.visitDate || v.createdAt || v.date),
           location: v.department || record.moduleName,
@@ -385,17 +458,7 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
           clinician: enc.clinicianName || "Not assigned",
           isCurrent: index === 0,
         }))
-      : [
-          {
-            id: detailedPatient?.currentEncounterId || (record.recordId ? `ENC-${record.recordId.replace(/^#\s*/, "")}` : "ENC-ACTIVE"),
-            type: `${record.moduleName} Episode`,
-            date: formatEncDate(detailedPatient?.createdAt || detailedPatient?.registeredAt),
-            location: record.moduleName,
-            status: "OPEN",
-            clinician: "Not assigned",
-            isCurrent: true,
-          },
-        ];
+      : [];
 
   const rawAllergies =
     detailedPatient?.allergies ||
@@ -436,14 +499,13 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     loadingPatient,
   };
 
-  // Handle Patient Check In action
   const handleCheckIn = () => {
-    if (!pId) return;
+    if (!pId || pId === "—") return;
     setShowCheckInModal(true);
   };
 
   const confirmCheckIn = async (_selectedDate: string) => {
-    if (!pId) return;
+    if (!pId || pId === "—") return;
     try {
       setLoadingPatient(true);
       await checkinTenantPatient({
@@ -452,7 +514,6 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
         visitType: "TRIAGE",
         chiefComplaint: unifiedPatient.complaint || "Routine review, clinical examination and vital check.",
       });
-      // Refresh patient context after check-in
       const [pRes, cRes] = await Promise.allSettled([
         fetchTenantPatientById(pId),
         fetchAuthoritativePatientContext(pId, facility?.id),
@@ -461,33 +522,24 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
       if (cRes.status === "fulfilled" && cRes.value) setAuthoritativeContext(cRes.value);
       setShowCheckInModal(false);
     } catch {
-      // If offline or mock fallback, update local movement state
-      setDetailedPatient((prev: any) => ({
-        ...(prev || {}),
-        movementStatus: "Checked in",
-        status: "Checked in",
-      }));
       setShowCheckInModal(false);
     } finally {
       setLoadingPatient(false);
     }
   };
 
-  // Keep the confirmation step inside the application rather than using a browser prompt.
   const handleDeletePatient = (targetPatient: any) => {
     setPatientPendingDeletion(targetPatient || unifiedPatient);
   };
 
-  // Complete the protected removal after the clinician has confirmed the reason.
   const performPatientDeletion = async (targetPatient: any, reason: string) => {
     const idToDelete = targetPatient?.id || pId;
-    if (!idToDelete) return;
+    if (!idToDelete || idToDelete === "—") return;
     const patientName = targetPatient?.name || unifiedPatient.name || "Patient";
     const patientMrn = targetPatient?.mrn || unifiedPatient.mrn || idToDelete;
 
     try {
       setLoadingPatient(true);
-      // Move to local & desktop Trash system with full snapshot data
       trashService.moveToTrash({
         originalId: idToDelete,
         itemType: "patient",
@@ -497,14 +549,11 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
         reason,
         data: targetPatient || unifiedPatient,
       });
-
-      // Also call backend deletion API if available
       try {
         await deleteTenantPatient(idToDelete);
       } catch {
-        // Backend failure or offline mode: record is still safely moved to Trash
+        // Record is already preserved in Trash if offline
       }
-
       removePatient(idToDelete);
       onClose();
     } catch (err: any) {
@@ -514,7 +563,6 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     }
   };
 
-  // If this record represents a patient, render the standard 3-layer PatientDetailShell
   if (isPatientRecord) {
     return (
       <>
@@ -522,13 +570,13 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
           inline={inline}
           patient={unifiedPatient}
           moduleName={record.moduleName}
-          tableFields={record.fields}
+          tableFields={visibleFields}
           actions={record.actions}
           tableName={record.tableName}
           rawText={record.rawText}
           onClose={onClose}
           onRefresh={() => {
-            if (pId) {
+            if (pId && pId !== "—" && UUID_RE.test(pId)) {
               setLoadingPatient(true);
               Promise.allSettled([
                 fetchTenantPatientById(pId),
@@ -543,9 +591,9 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
           }}
           onPrint={handlePrint}
           onCopyData={handleCopyJSON}
-          onCheckIn={handleCheckIn}
-          onEditPatient={() => setIsEditingPatient(true)}
-          onDeletePatient={handleDeletePatient}
+          onCheckIn={pId && pId !== "—" && UUID_RE.test(pId) ? handleCheckIn : undefined}
+          onEditPatient={storePatient || detailedPatient ? () => setIsEditingPatient(true) : undefined}
+          onDeletePatient={storePatient || detailedPatient ? handleDeletePatient : undefined}
           copied={copied}
         />
 
@@ -561,96 +609,31 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
         />
 
         {showCheckInModal && (
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 9999,
-              background: "rgba(15, 23, 42, 0.6)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <div
-              style={{
-                background: "#ffffff",
-                padding: "24px",
-                width: "420px",
-                maxWidth: "92vw",
-                borderRadius: "0px",
-                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
-              }}
-            >
-              <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
-                Patient Check-In
-              </h3>
-              <p style={{ fontSize: "0.82rem", color: "#64748b", marginBottom: "16px" }}>
+          <div className="hmis-rd-backdrop" role="dialog" aria-modal="true">
+            <div className="hmis-rd-confirm">
+              <div className="hmis-rd-confirm-head">
+                <h3>Patient Check-In</h3>
+                <button type="button" className="hmis-rd-icon-btn" onClick={() => setShowCheckInModal(false)} aria-label="Close">
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="hmis-rd-confirm-sub">
                 Checking in <strong>{unifiedPatient.name || "Patient"}</strong> into {record.moduleName || "Service Point"}.
               </p>
-
-              <div style={{ marginBottom: "16px", padding: "10px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                <div style={{ fontSize: "0.75rem", color: "#64748b" }}>Patient Details Recorded / Registered:</div>
-                <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "#1e293b", marginTop: "2px" }}>
-                  {unifiedPatient.registeredAt
-                    ? new Date(unifiedPatient.registeredAt).toLocaleString()
-                    : detailedPatient?.createdAt
-                    ? new Date(detailedPatient.createdAt).toLocaleString()
-                    : "Recorded in MPI Registry"}
-                </div>
-              </div>
-
-              <div style={{ marginBottom: "20px" }}>
-                <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>
-                  Check-in Date:
-                </label>
-                <input
-                  type="date"
-                  value={checkInDate}
-                  onChange={(e) => setCheckInDate(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 12px",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "0px",
-                    fontSize: "0.88rem",
-                  }}
-                  required
-                />
-                <small style={{ display: "block", color: "#64748b", marginTop: "4px", fontSize: "0.75rem" }}>
-                  Default is current date. You may choose a past date for retrospective record updates.
-                </small>
-              </div>
-
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                <button
-                  type="button"
-                  onClick={() => setShowCheckInModal(false)}
-                  style={{
-                    padding: "8px 16px",
-                    border: "1px solid #cbd5e1",
-                    background: "#ffffff",
-                    borderRadius: "0px",
-                    fontSize: "0.85rem",
-                    cursor: "pointer",
-                  }}
-                >
+              <label className="hmis-rd-confirm-field">
+                <span>Check-in Date</span>
+                <input type="date" value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} required />
+                <small>Defaults to today. Pick an earlier date for retrospective updates.</small>
+              </label>
+              <div className="hmis-rd-confirm-actions">
+                <button type="button" className="hmis-rd-btn" onClick={() => setShowCheckInModal(false)}>
                   Cancel
                 </button>
                 <button
                   type="button"
+                  className="hmis-rd-btn is-primary"
                   onClick={() => confirmCheckIn(checkInDate)}
                   disabled={loadingPatient || !checkInDate}
-                  style={{
-                    padding: "8px 18px",
-                    background: "#059669",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: "0px",
-                    fontSize: "0.85rem",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
                 >
                   {loadingPatient ? "Checking in..." : "Confirm Check-In"}
                 </button>
@@ -665,9 +648,9 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
             editingPatient={storePatient || detailedPatient || (unifiedPatient as any)}
             onClose={() => setIsEditingPatient(false)}
             onCancel={() => setIsEditingPatient(false)}
-            onSaved={async (_saved) => {
+            onSaved={async () => {
               setIsEditingPatient(false);
-              if (pId) {
+              if (pId && pId !== "—" && UUID_RE.test(pId)) {
                 setLoadingPatient(true);
                 const [pRes, cRes] = await Promise.allSettled([
                   fetchTenantPatientById(pId),
@@ -684,113 +667,205 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
     );
   }
 
-  // Non-patient record (e.g. Asset, Vendor, Settings, Staff) -> Render Generic Module View Screen
+  // Categorize clicked row fields cleanly so every non-patient detail view matches the exact data clicked
+  const longFields = visibleFields.filter(isLongField);
+  const metricFields = visibleFields.filter((f) => !isLongField(f) && isMetricOrDateField(f));
+  const detailFields = visibleFields.filter((f) => !isLongField(f) && !isMetricOrDateField(f));
+  const heroHighlights = (metricFields.length > 0 ? metricFields : visibleFields).slice(0, 4);
+
+  const toneClass = `tone-${record.statusBadge?.type || "neutral"}`;
   const recordCard = (
-      <div className={`hmis-record-modal ${inline ? "is-inline" : ""}`.trim()}>
-        {/* Header */}
-        <div className="hmis-record-modal-header">
-          <div className="hmis-record-modal-title-group">
-            <div className="hmis-record-modal-badge-row">
-              {inline ? (
-                <button
-                  type="button"
-                  className="ml-btn ml-btn-secondary ml-btn-sm"
-                  onClick={onClose}
-                >
-                  ← Back to Worklist
-                </button>
-              ) : null}
-              <span className="hmis-module-pill">{record.moduleName}</span>
-              {record.tableName && (
-                <span className="hmis-table-pill">{record.tableName}</span>
-              )}
-              {record.recordId && (
-                <span className="hmis-id-pill">ID: {record.recordId}</span>
-              )}
-              {record.statusBadge && (
-                <span className={`hmis-status-pill hmis-status-${record.statusBadge.type || "neutral"}`}>
-                  {record.statusBadge.text}
-                </span>
-              )}
-            </div>
-            <h2 id="hmis-record-modal-title" className="hmis-record-modal-title">
+    <div className={`hmis-rd-surface ${inline ? "is-inline" : "is-modal"}`.trim()}>
+      {/* Header */}
+      <header className="hmis-rd-header">
+        <div className="hmis-rd-header-left">
+          {inline ? (
+            <button type="button" className="hmis-rd-back-btn" onClick={onClose}>
+              <ArrowLeft size={14} />
+              <span>Back to Worklist</span>
+            </button>
+          ) : null}
+          <div className="hmis-rd-breadcrumb">
+            <span className="hmis-rd-mod-pill">{record.moduleName}</span>
+            {record.tableName && record.tableName !== record.moduleName ? (
+              <>
+                <span className="hmis-rd-sep">/</span>
+                <span className="hmis-rd-table-label">{record.tableName}</span>
+              </>
+            ) : null}
+          </div>
+          <div className="hmis-rd-title-row">
+            <h2 id="hmis-record-modal-title" className="hmis-rd-title">
               {record.primaryTitle}
             </h2>
+            {record.statusBadge ? (
+              <span className={`hmis-rd-badge ${toneClass}`}>
+                {record.statusBadge.text}
+              </span>
+            ) : null}
           </div>
+          {record.recordId ? (
+            <div className="hmis-rd-id-row">
+              <Tag size={12} />
+              <span>Reference:</span>
+              <code>{record.recordId}</code>
+              <button
+                type="button"
+                className="hmis-rd-copy-id"
+                onClick={handleCopyId}
+                title="Copy reference ID"
+              >
+                {idCopied ? <Check size={12} /> : <ClipboardCopy size={12} />}
+                <span>{idCopied ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
 
-          <button
-            type="button"
-            className="hmis-record-modal-close"
-            onClick={onClose}
-            aria-label="Close details"
-            title="Close (Esc)"
-          >
-            ✕
+        <button
+          type="button"
+          className="hmis-rd-icon-btn"
+          onClick={onClose}
+          aria-label="Close details"
+          title="Close (Esc)"
+        >
+          <X size={16} />
+        </button>
+      </header>
+
+      {/* Key Highlights Strip */}
+      {heroHighlights.length > 0 ? (
+        <section className="hmis-rd-highlights" aria-label="Key record highlights">
+          {heroHighlights.map((field, idx) => (
+            <div key={`${field.label}-${idx}`} className="hmis-rd-highlight-card">
+              <span className="hmis-rd-highlight-label">{field.label}</span>
+              {field.isBadge ? (
+                <span className={`hmis-rd-badge tone-${field.badgeType || "neutral"}`}>
+                  {field.value}
+                </span>
+              ) : (
+                <strong className="hmis-rd-highlight-value">{field.value}</strong>
+              )}
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      {/* Structured Sections */}
+      <div className="hmis-rd-body">
+        {visibleFields.length === 0 ? (
+          <div className="hmis-rd-empty">
+            <Info size={20} />
+            <div>
+              <strong>No additional details available</strong>
+              <p>This row does not contain extra displayable columns.</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            {detailFields.length > 0 ? (
+              <section className="hmis-rd-section">
+                <h3 className="hmis-rd-section-title">
+                  <Layers size={14} /> Record Details
+                </h3>
+                <dl className="hmis-rd-grid">
+                  {detailFields.map((field, idx) => (
+                    <div key={`${field.label}-${idx}`} className="hmis-rd-item">
+                      <dt>{field.label}</dt>
+                      <dd>{field.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
+
+            {metricFields.length > 0 ? (
+              <section className="hmis-rd-section">
+                <h3 className="hmis-rd-section-title">
+                  <Info size={14} /> Status, Dates &amp; Metrics
+                </h3>
+                <dl className="hmis-rd-grid">
+                  {metricFields.map((field, idx) => (
+                    <div key={`${field.label}-${idx}`} className="hmis-rd-item">
+                      <dt>{field.label}</dt>
+                      <dd>
+                        {field.isBadge ? (
+                          <span className={`hmis-rd-badge tone-${field.badgeType || "neutral"}`}>
+                            {field.value}
+                          </span>
+                        ) : (
+                          field.value
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
+
+            {longFields.length > 0 ? (
+              <section className="hmis-rd-section">
+                <h3 className="hmis-rd-section-title">
+                  <FileText size={14} /> Notes &amp; Descriptions
+                </h3>
+                <dl className="hmis-rd-grid is-single">
+                  {longFields.map((field, idx) => (
+                    <div key={`${field.label}-${idx}`} className="hmis-rd-item is-wide">
+                      <dt>{field.label}</dt>
+                      <dd>{field.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      {/* Footer */}
+      <footer className="hmis-rd-footer">
+        <div className="hmis-rd-footer-group">
+          {record.actions.map((act, index) => (
+            <button
+              key={`${act.label}-${index}`}
+              type="button"
+              className={`hmis-rd-btn ${
+                act.variant === "danger"
+                  ? "is-danger"
+                  : act.variant === "primary"
+                    ? "is-primary"
+                    : ""
+              }`.trim()}
+              onClick={() => {
+                onClose();
+                act.onClick();
+              }}
+            >
+              {act.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="hmis-rd-footer-group">
+          <button type="button" className="hmis-rd-btn" onClick={handleCopyJSON}>
+            {copied ? <Check size={14} /> : <ClipboardCopy size={14} />}
+            <span>{copied ? "Copied JSON" : "Copy Details"}</span>
+          </button>
+          <button type="button" className="hmis-rd-btn" onClick={handlePrint}>
+            <Printer size={14} />
+            <span>Print</span>
+          </button>
+          <button type="button" className="hmis-rd-btn is-primary" onClick={onClose}>
+            Done
           </button>
         </div>
-
-        {/* Content */}
-        <div className="hmis-record-modal-body">
-          <div className="hmis-record-fields-grid">
-            {record.fields.map((field, idx) => (
-              <div key={idx} className="hmis-field-card">
-                <span className="hmis-field-label">{field.label}</span>
-                <span className={`hmis-field-value ${field.isBadge ? `hmis-status-pill hmis-status-${field.badgeType || "neutral"}` : ""}`}>
-                  {field.value || "—"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="hmis-record-modal-footer">
-          <div className="hmis-record-footer-actions">
-            {record.actions.map((act, index) => (
-              <button
-                key={index}
-                type="button"
-                className={`hmis-action-btn hmis-action-${act.variant || "secondary"}`}
-                onClick={() => {
-                  act.onClick();
-                  onClose();
-                }}
-              >
-                {act.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="hmis-record-footer-utilities">
-            <button
-              type="button"
-              className="hmis-btn-secondary"
-              onClick={handleCopyJSON}
-            >
-              {copied ? "✓ Copied" : "Copy Data"}
-            </button>
-            <button
-              type="button"
-              className="hmis-btn-secondary"
-              onClick={handlePrint}
-            >
-              Print
-            </button>
-            <button
-              type="button"
-              className="hmis-btn-primary"
-              onClick={onClose}
-            >
-              Done
-            </button>
-          </div>
-        </div>
-      </div>
+      </footer>
+    </div>
   );
 
   if (inline) {
     return (
-      <section className="ml-inspector-wrap" aria-label={`${record.primaryTitle} workspace details`}>
+      <section className="ml-inspector-wrap" aria-label={`${record.primaryTitle} details`}>
         {recordCard}
       </section>
     );
@@ -798,7 +873,7 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
 
   return (
     <div
-      className="hmis-record-modal-backdrop"
+      className="hmis-rd-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

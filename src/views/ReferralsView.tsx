@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { fetchQueueBoard } from "../lib/apiClient";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || "http://localhost:3000";
@@ -101,11 +102,37 @@ export default function ReferralsView() {
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
+  const [waitingListOpen, setWaitingListOpen] = useState(false);
+  const [waitingListLoading, setWaitingListLoading] = useState(false);
+  const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
 
   const showNotice = (text: string, tone: "success" | "warning" | "error" = "success") => {
     setNotice({ tone, text });
     window.setTimeout(() => setNotice((current) => (current?.text === text ? null : current)), tone === "success" ? 3200 : 5200);
   };
+
+  const loadWaitingList = async () => {
+    setWaitingListLoading(true);
+    try {
+      const board = await fetchQueueBoard({ departmentId: "REFERRAL_MANAGEMENT" });
+      setWaitingListRows(Array.isArray((board as any)?.tokens) ? (board as any).tokens : []);
+    } catch {
+      setWaitingListRows([]);
+    } finally {
+      setWaitingListLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleWaitingListOpen = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {};
+      if (Number(detail?.moduleId) !== 55 && detail?.departmentId !== "REFERRAL_MANAGEMENT") return;
+      setWaitingListOpen(true);
+      void loadWaitingList();
+    };
+    window.addEventListener("hmis:open-module-waiting-list", handleWaitingListOpen);
+    return () => window.removeEventListener("hmis:open-module-waiting-list", handleWaitingListOpen);
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -418,6 +445,23 @@ export default function ReferralsView() {
           }}>Update Availability</button>
         </Panel>
       </section>
+
+      {waitingListOpen ? (
+        <ReferralModal title="Referral Waiting List" tone="blue" onClose={() => setWaitingListOpen(false)}>
+          <div className="referrals-waiting-content">
+            <p>Patients currently queued for referral coordination and inter-facility routing.</p>
+            <div className="referrals-table-wrap">
+              <table className="referrals-table referrals-waiting-table">
+                <thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead>
+                <tbody>
+                  {waitingListLoading ? <tr><td colSpan={5} className="referrals-empty">Loading referral waiting list…</td></tr> : waitingListRows.length === 0 ? <tr><td colSpan={5} className="referrals-empty">No patients are waiting for referral coordination.</td></tr> : waitingListRows.map((row, index) => <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}><td>{row.tokenNumber || row.token || "-"}</td><td><strong>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</strong><small>{row.patientCode || row.patientId || ""}</small></td><td><span className={`referrals-pill ${String(row.priority || "NORMAL").toLowerCase()}`}>{pretty(row.priority || "NORMAL")}</span></td><td>{row.issuedAt ? fmtDateTime(row.issuedAt) : "-"}</td><td>{pretty(row.status || "WAITING")}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+            <div className="referrals-modal-actions"><button type="button" className="referrals-btn is-muted" onClick={() => void loadWaitingList()} disabled={waitingListLoading}><RefreshCw size={15} /> Refresh</button><button type="button" className="referrals-btn is-blue" onClick={() => setWaitingListOpen(false)}>Close</button></div>
+          </div>
+        </ReferralModal>
+      ) : null}
 
       {modal === "outgoing" ? (
         <ReferralModal title="Generate Electronic Referral Letter" tone="green" onClose={() => setModal("")}>

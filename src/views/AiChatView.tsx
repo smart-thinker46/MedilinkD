@@ -1,7 +1,7 @@
 // Ported from Medilink-Frontend/src/app/ai-chat/page.tsx for desktop parity.
 import { FormEvent, useState } from "react";
 import { Bot, Send, ShieldCheck, Sparkles, UserRound } from "lucide-react";
-import { getAccessToken } from "../lib/apiClient";
+import { getAccessToken, hasSession, refreshAccessToken } from "../lib/apiClient";
 
 const AI_URL = String(((import.meta as any).env?.VITE_MEDILINK_AI_URL) || "http://127.0.0.1:8088").replace(/\/+$/, "");
 type Message = { role: "assistant" | "user"; text: string };
@@ -14,8 +14,24 @@ export default function AiChatView() {
     event.preventDefault(); const text = question.trim(); if (!text || busy) return;
     setQuestion(""); setMessages((current) => [...current, { role: "user", text }]); setBusy(true);
     try {
-      const token = getAccessToken();
-      const response = await fetch(`${AI_URL}/v1/knowledge`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ question: text }) });
+      let token = getAccessToken();
+      if (!token && hasSession()) {
+        await refreshAccessToken().catch(() => false);
+        token = getAccessToken();
+      }
+      const doAsk = (bearer: string | null) =>
+        fetch(`${AI_URL}/v1/knowledge`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+          body: JSON.stringify({ question: text }),
+        });
+      let response = await doAsk(token);
+      if (response.status === 401 && hasSession()) {
+        const refreshed = await refreshAccessToken().catch(() => false);
+        if (refreshed) {
+          response = await doAsk(getAccessToken());
+        }
+      }
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.detail || body.message || "The AI assistant could not respond.");
       setMessages((current) => [...current, { role: "assistant", text: body.text || body.issues?.join("\n") || "No answer was returned." }]);

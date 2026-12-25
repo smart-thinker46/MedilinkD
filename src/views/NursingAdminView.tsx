@@ -18,6 +18,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { parseApiFailure } from "../components/workspace/WorkspaceUi";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type NoticeTone = "success" | "error" | "warning" | "info";
@@ -182,6 +183,27 @@ export default function NursingAdminView() {
     onTab: (next) => setActiveTab(next),
     onOverview: () => setActiveTab("roster"),
   });
+
+  useEffect(() => {
+    const handleAdminAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action === "new-roster") {
+        setActiveTab("roster");
+        setActiveModal("roster");
+      } else if (action === "assess-competency") {
+        setActiveTab("competency");
+        setActiveModal("competency");
+      } else if (action === "nurse-profile") {
+        setActiveModal("profile");
+      } else if (action === "training-cpd") {
+        setActiveTab("training");
+        setActiveModal("training");
+      }
+    };
+    window.addEventListener("hmis:nursing-admin-action", handleAdminAction);
+    return () => window.removeEventListener("hmis:nursing-admin-action", handleAdminAction);
+  }, []);
+
   const [dashboard, setDashboard] = useState<any>({});
   const [profiles, setProfiles] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
@@ -215,28 +237,41 @@ export default function NursingAdminView() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [dashboardRes, profileRes, shiftRes, certRes, skillRes, staffRes, trainingRes] = await Promise.all([
-        api.get("/nursing-admin/dashboard").catch(() => ({ data: {}, __failed: true })),
-        api.get("/nursing-admin/nurse-profiles", { params: { limit: 300 } }).catch(() => ({ data: [], __failed: true })),
-        api.get("/nursing-admin/shift-assignments", { params: { limit: 500 } }).catch(() => ({ data: [], __failed: true })),
-        api.get("/nursing-admin/certifications", { params: { limit: 500 } }).catch(() => ({ data: [], __failed: true })),
-        api.get("/nursing-admin/skills", { params: { limit: 500 } }).catch(() => ({ data: [], __failed: true })),
-        api.get("/staff").catch(() => ({ data: [], __failed: true })),
-        api.get("/nursing-admin/training-records", { params: { limit: 500 } }).catch(() => ({ data: [], __failed: true })),
+      const results = await Promise.allSettled([
+        api.get("/nursing-admin/dashboard"),
+        api.get("/nursing-admin/nurse-profiles", { params: { limit: 300 } }),
+        api.get("/nursing-admin/shift-assignments", { params: { limit: 500 } }),
+        api.get("/nursing-admin/certifications", { params: { limit: 500 } }),
+        api.get("/nursing-admin/skills", { params: { limit: 500 } }),
+        api.get("/staff"),
+        api.get("/nursing-admin/training-records", { params: { limit: 500 } }),
       ]);
 
-      setDashboard(unwrapData(dashboardRes.data));
-      setProfiles(unwrapRows(profileRes.data));
-      setAssignments(unwrapRows(shiftRes.data));
-      setCertifications(unwrapRows(certRes.data));
-      setSkills(unwrapRows(skillRes.data));
-      setStaff(unwrapRows(staffRes.data));
-      setTrainingRecords(unwrapRows(trainingRes.data));
-      if ([dashboardRes, profileRes, shiftRes, certRes, skillRes, staffRes, trainingRes].some((result: any) => result?.__failed)) {
-        setNotice("Some Nursing Administration data could not be loaded. Check your connection and refresh.");
+      const valueAt = (idx: number, fallback: any) => {
+        const res = results[idx];
+        return res?.status === "fulfilled" ? res.value?.data : fallback;
+      };
+
+      setDashboard(unwrapData(valueAt(0, {})));
+      setProfiles(unwrapRows(valueAt(1, [])));
+      setAssignments(unwrapRows(valueAt(2, [])));
+      setCertifications(unwrapRows(valueAt(3, [])));
+      setSkills(unwrapRows(valueAt(4, [])));
+      setStaff(unwrapRows(valueAt(5, [])));
+      setTrainingRecords(unwrapRows(valueAt(6, [])));
+
+      const firstRejected = results.find((result) => result.status === "rejected") as
+        | PromiseRejectedResult
+        | undefined;
+      if (firstRejected) {
+        const info = parseApiFailure(
+          firstRejected.reason,
+          "Some Nursing Administration data could not be loaded. Check your connection and refresh.",
+        );
+        setNotice(info.message);
       }
-    } catch {
-      setNotice("Nursing administration data could not be loaded.");
+    } catch (error) {
+      setNotice(parseApiFailure(error, "Nursing administration data could not be loaded.").message);
     } finally {
       setLoading(false);
     }
@@ -662,25 +697,6 @@ export default function NursingAdminView() {
       </div>
 
       <div className="nursing-admin-content-layout">
-        <aside className="nursing-admin-command-sidebar" aria-label="Nursing administration actions">
-          <div className="nursing-admin-command-heading">
-            <span>QUICK ACTIONS</span>
-            <strong>Administration</strong>
-          </div>
-          <button type="button" className="nursing-admin-action-btn is-roster" onClick={() => { setActiveTab("roster"); setActiveModal("roster"); }}>
-            <CalendarDays size={17} /> New Duty Roster
-          </button>
-          <button type="button" className="nursing-admin-action-btn is-competency" onClick={() => { setActiveTab("competency"); setActiveModal("competency"); }}>
-            <ClipboardCheck size={17} /> Assess Competency
-          </button>
-          <button type="button" className="nursing-admin-action-btn is-profile" onClick={() => setActiveModal("profile")}>
-            <UserPlus size={17} /> Nurse Profile
-          </button>
-          <button type="button" className="nursing-admin-action-btn is-training" onClick={() => setActiveModal("training")}>
-            <GraduationCap size={17} /> Training &amp; CPD Activity
-          </button>
-          <div className="nursing-admin-command-note">Create records in a focused popup. Your registers stay visible while you work.</div>
-        </aside>
         <main className="nursing-admin-content-main">
       <section className="pv-stats nursing-stats-grid nursing-admin-stats">
         {stats.map((stat) => {
@@ -930,9 +946,9 @@ export default function NursingAdminView() {
                   </label>
                 </div>
               </div>
-              <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+              <div className="nursing-admin-roster-table mt-5 overflow-hidden rounded-xl border border-slate-200">
                 <div className="overflow-x-auto">
-                <table className="min-w-full text-left text-sm">
+                <table className="min-w-full text-left text-sm" aria-label="Monthly nursing roster">
                   <thead className="bg-slate-100 text-xs font-black uppercase tracking-[0.1em] text-slate-600">
                     <tr>
                       <th className="px-4 py-4">Nurse</th>
@@ -1003,7 +1019,7 @@ export default function NursingAdminView() {
                     })}
                     {!visibleAssignments.length ? (
                       <tr>
-                        <td colSpan={7} className="px-4 py-10 text-center text-sm font-bold text-slate-500">
+                        <td colSpan={7} className="nursing-admin-roster-empty px-4 py-10 text-center text-sm font-bold text-slate-500">
                           No roster assignments found for this filter.
                         </td>
                       </tr>

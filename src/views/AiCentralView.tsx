@@ -1,7 +1,7 @@
 // Ported from Medilink-Frontend/src/app/ai-central/page.tsx for desktop parity.
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Activity, BookOpen, Bot, ClipboardPenLine, FileText, HeartPulse, RefreshCw, Search, ShieldCheck, Sparkles, X } from "lucide-react";
-import { getAccessToken } from "../lib/apiClient";
+import { getAccessToken, hasSession, refreshAccessToken } from "../lib/apiClient";
 
 const AI_URL = String(((import.meta as any).env?.VITE_MEDILINK_AI_URL) || "http://127.0.0.1:8088").replace(/\/+$/, "");
 type AiResult = { status: string; text?: string; issues?: string[]; sources?: Array<{ id: string; record_ref: string; date?: string }>; confidence?: string; evidence_count?: number };
@@ -13,8 +13,27 @@ export default function AiCentralView() {
   const [result, setResult] = useState<AiResult | null>(null), [active, setActive] = useState<"summary" | "knowledge" | "draft">("summary");
   const [loading, setLoading] = useState(false), [notice, setNotice] = useState("");
   const request = async (path: string, options: RequestInit = {}) => {
-    const token = getAccessToken();
-    const response = await fetch(`${AI_URL}${path}`, { ...options, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
+    let token = getAccessToken();
+    if (!token && hasSession()) {
+      await refreshAccessToken().catch(() => false);
+      token = getAccessToken();
+    }
+    const doFetch = (bearer: string | null) =>
+      fetch(`${AI_URL}${path}`, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          ...(options.headers || {}),
+        },
+      });
+    let response = await doFetch(token);
+    if (response.status === 401 && hasSession()) {
+      const refreshed = await refreshAccessToken().catch(() => false);
+      if (refreshed) {
+        response = await doFetch(getAccessToken());
+      }
+    }
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.detail || body.message || "Medilink AI could not complete this request.");
     return body;

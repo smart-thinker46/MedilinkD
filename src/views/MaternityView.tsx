@@ -2126,6 +2126,23 @@ export default function MaternityView() {
           </div>
         )}
 
+        {modal === "amendDelivery" && !selectedDeliveryForAction && (
+          <div className="module-modal-backdrop">
+            <div className="module-modal maternity-modal maternity-workflow-form" style={{ borderRadius: "0px" }}>
+              <div className="module-modal-header">
+                <h3>Authorized Delivery Amendment</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div style={{ padding: "16px", fontSize: "13px" }}>
+                No delivery record is selected. Choose a delivery from the Deliveries tab and click Amend to update it.
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Close</button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {modal === "amendDelivery" && selectedDeliveryForAction && (
           <div className="module-modal-backdrop">
             <form className="module-modal maternity-modal maternity-workflow-form" style={{ borderRadius: "0px" }} onSubmit={submitAmendDelivery}>
@@ -2145,6 +2162,23 @@ export default function MaternityView() {
                 <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Saving..." : "Save Amendment"}</button>
               </div>
             </form>
+          </div>
+        )}
+
+        {modal === "sequentialTwin" && !selectedDeliveryForAction && (
+          <div className="module-modal-backdrop">
+            <div className="module-modal maternity-modal maternity-workflow-form" style={{ borderRadius: "0px" }}>
+              <div className="module-modal-header">
+                <h3>Add Sequential Twin / Multiple Newborn</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div style={{ padding: "16px", fontSize: "13px" }}>
+                No delivery record is selected. Choose a delivery from the Deliveries tab first to register a sequential twin.
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Close</button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -2233,6 +2267,23 @@ export default function MaternityView() {
                 <button type="submit" className="nursing-action-btn" style={{ borderRadius: "0px" }} disabled={saving}>{saving ? "Sending..." : "Dispatch Order"}</button>
               </div>
             </form>
+          </div>
+        )}
+
+        {modal === "newbornPostnatal" && !selectedNewborn && (
+          <div className="module-modal-backdrop">
+            <div className="module-modal maternity-modal maternity-workflow-form" style={{ borderRadius: "0px" }}>
+              <div className="module-modal-header">
+                <h3>Newborn Postnatal Check</h3>
+                <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
+              </div>
+              <div style={{ padding: "16px", fontSize: "13px" }}>
+                No newborn record is selected. Select a newborn from the Newborns list before logging a postnatal review.
+              </div>
+              <div className="module-modal-footer">
+                <button type="button" className="nursing-secondary-btn" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Close</button>
+              </div>
+            </div>
           </div>
         )}
 

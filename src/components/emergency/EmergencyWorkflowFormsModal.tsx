@@ -777,6 +777,28 @@ export function EmergencyWorkflowFormsModal(props: EmergencyWorkflowFormsModalPr
               </div>
             )}
 
+            {/* Fallback when a case-specific stage is active without a selected case */}
+            {["resus", "trauma", "stat", "bay", "clinical", "disposition"].includes(modal) && !selectedCase && (
+              <div className="prf-panel">
+                <div className="prf-note warn" style={{ marginBottom: "12px" }}>
+                  <b>No active emergency case selected</b>
+                  <span>Select an emergency patient from the live board first, or register a new emergency arrival to open {activeStage.title}.</span>
+                </div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", paddingTop: "4px" }}>
+                  <button
+                    type="button"
+                    className="prf-btn pri"
+                    onClick={() => handleStageSwitch("register")}
+                  >
+                    Open Intake &amp; Triage
+                  </button>
+                  <button type="button" className="prf-btn ghost" onClick={onClose}>
+                    Close &amp; Select Case
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* 2. RESUSCITATION TIMELINE */}
             {modal === "resus" && selectedCase && (
               <div className="prf-panel">
@@ -1671,32 +1693,32 @@ export function EmergencyWorkflowFormsModal(props: EmergencyWorkflowFormsModalPr
                   {registering ? "Admitting Case..." : "Admit Patient to Emergency"}
                 </button>
               )}
-              {modal === "resus" && (
+              {modal === "resus" && selectedCase && (
                 <button type="button" className="prf-btn pri" disabled={submittingAction} onClick={onSubmitResus}>
                   {submittingAction ? "Recording..." : "Record Milestone Event"}
                 </button>
               )}
-              {modal === "trauma" && (
+              {modal === "trauma" && selectedCase && (
                 <button type="button" className="prf-btn pri" disabled={submittingAction} onClick={onSubmitTrauma}>
                   {submittingAction ? "Saving..." : "Save Trauma Assessment"}
                 </button>
               )}
-              {modal === "stat" && (
+              {modal === "stat" && selectedCase && (
                 <button type="button" className="prf-btn pri" disabled={submittingAction} onClick={validateAndSubmitStat}>
                   {submittingAction ? "Dispatching..." : "Send STAT Priority Order"}
                 </button>
               )}
-              {modal === "bay" && (
+              {modal === "bay" && selectedCase && (
                 <button type="button" className="prf-btn pri" disabled={submittingAction} onClick={onSubmitBayTransfer}>
                   {submittingAction ? "Transferring..." : "Confirm Bay Relocation"}
                 </button>
               )}
-              {modal === "clinical" && clinicalTab !== "timeline" && (
+              {modal === "clinical" && selectedCase && clinicalTab !== "timeline" && (
                 <button type="button" className="prf-btn pri" disabled={submittingAction} onClick={validateAndSubmitClinical}>
                   {submittingAction ? "Saving..." : "Save Entry"}
                 </button>
               )}
-              {modal === "disposition" && (
+              {modal === "disposition" && selectedCase && (
                 <button type="button" className="prf-btn pri" disabled={submittingAction} onClick={validateAndSubmitDisposition}>
                   {submittingAction ? "Processing..." : "Confirm Formal Disposition"}
                 </button>

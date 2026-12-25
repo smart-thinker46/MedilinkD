@@ -17,6 +17,7 @@ import {
   Save,
   Search,
   UserPlus,
+  X,
   XCircle,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -182,7 +183,7 @@ export default function RadiologyView() {
       setSelected((current: any) =>
         current && rows.some((row: any) => row.id === current.id)
           ? rows.find((row: any) => row.id === current.id)
-          : rows[0] || null,
+          : null,
       );
       const criticalErr =
         requestRes.status === "rejected"
@@ -282,11 +283,11 @@ export default function RadiologyView() {
     const totals = dashboard?.totals || {};
     const unavailableText = loadError ? (loadDenied ? "Restricted" : "Load failed") : null;
     return [
-      { label: "RIS Worklist", value: unavailableText ?? (totals.pendingReports ?? visible.length), color: "#1e3a8a" },
-      { label: "STAT", value: unavailableText ?? (totals.statCases ?? requests.filter((row) => urgencyLabel(row) === "STAT").length), color: "#dc2626" },
-      { label: "Performed", value: unavailableText ?? (totals.performed ?? requests.filter((row) => statusLabel(row) === "PERFORMED").length), color: "#f59e0b" },
-      { label: "Reported", value: unavailableText ?? (totals.reported ?? requests.filter((row) => statusLabel(row) === "REPORTED").length), color: "#16a34a" },
-      { label: "Avg TAT", value: unavailableText ?? `${totals.averageTurnaroundHours || 0}h`, color: "#7c3aed" },
+      { label: "RIS Worklist", value: unavailableText ?? (totals.pendingReports ?? visible.length), tone: "worklist", icon: MonitorUp, caption: "Active imaging requests" },
+      { label: "STAT", value: unavailableText ?? (totals.statCases ?? requests.filter((row) => urgencyLabel(row) === "STAT").length), tone: "stat", icon: Radiation, caption: "Priority examinations" },
+      { label: "Performed", value: unavailableText ?? (totals.performed ?? requests.filter((row) => statusLabel(row) === "PERFORMED").length), tone: "performed", icon: CheckCircle2, caption: "Studies completed" },
+      { label: "Reported", value: unavailableText ?? (totals.reported ?? requests.filter((row) => statusLabel(row) === "REPORTED").length), tone: "reported", icon: FileSignature, caption: "Reports available" },
+      { label: "Avg TAT", value: unavailableText ?? `${totals.averageTurnaroundHours || 0}h`, tone: "tat", icon: Clock, caption: "Average turnaround" },
     ];
   }, [dashboard, requests, visible.length, loadError, loadDenied]);
 
@@ -568,13 +569,20 @@ export default function RadiologyView() {
         />
       ) : null}
 
-      <div className="pv-stats nursing-stats-grid">
-        {stats.map((stat) => (
-          <article key={stat.label} className="pv-stat-card" style={{ borderLeftColor: stat.color }}>
-            <p className="pv-stat-label">{stat.label}</p>
-            <p className="pv-stat-value">{loading ? "..." : stat.value}</p>
-          </article>
-        ))}
+      <div className="pv-stats nursing-stats-grid radiology-stats-grid">
+        {stats.map((stat) => {
+          const StatIcon = stat.icon;
+          return (
+            <article key={stat.label} className={`pv-stat-card radiology-stat-card is-${stat.tone}`}>
+              <div className="radiology-stat-head">
+                <p className="pv-stat-label">{stat.label}</p>
+                <span className="radiology-stat-icon" aria-hidden="true"><StatIcon size={17} /></span>
+              </div>
+              <p className="pv-stat-value">{loading ? "..." : stat.value}</p>
+              <small>{stat.caption}</small>
+            </article>
+          );
+        })}
       </div>
 
       <div className="radiology-layout">
@@ -623,10 +631,11 @@ export default function RadiologyView() {
           />
         </section>
 
-        <section className="nursing-care-panel">
+        {selected ? <div className="radiology-study-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+        <section className="nursing-care-panel radiology-selected-study-panel" role="dialog" aria-modal="true" aria-label="Selected radiology study" onMouseDown={(event) => event.stopPropagation()}>
           <div className="nursing-care-header">
             <div><span>Selected Study</span><strong>{selected ? `${patientName(selected)} | ${selected.procedureName}` : "No study selected"}</strong></div>
-            <span className="pv-badge">{selected ? modalityLabel(selected) : "RIS"}</span>
+            <div className="radiology-study-header-meta"><span className="pv-badge">{modalityLabel(selected)}</span><button type="button" className="radiology-study-close" onClick={() => setSelected(null)} aria-label="Close selected study"><X size={16} /></button></div>
           </div>
           <div className="nursing-tabs radiology-tabs">
             <button type="button" className="rad-tab-action is-perform" disabled={!selected || isQueueOnlyPatient} onClick={() => selected && markPerformed(selected)}><Camera size={15} /> Performed</button>
@@ -652,9 +661,10 @@ export default function RadiologyView() {
                 </div>
                 {doseSummary?.thresholdExceeded ? <div className="nursing-risk-alert"><AlertTriangle size={16} /> Cumulative dose {doseSummary.cumulativeEffectiveDoseMs} mSv exceeds threshold {doseSummary.thresholdMs} mSv. Confirm justification before next dose-intensive study.</div> : null}
               </div>
-            ) : <div className="pv-empty">Select a request from the RIS worklist.</div>}
+            ) : null}
           </div>
         </section>
+        </div> : null}
       </div>
 
       <div className="radiology-bottom-grid">

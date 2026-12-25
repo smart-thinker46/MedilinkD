@@ -401,6 +401,43 @@ export default function AmbulanceView() {
     setModal("maintenance");
   };
 
+  useEffect(() => {
+    const handleWorkspaceAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; actionId?: string; modalKey?: string }>).detail || {};
+      if (Number(detail.moduleId) !== 26) return;
+      const key = detail.modalKey || detail.actionId;
+      if (key === "dispatch") {
+        openDispatchModal();
+      } else if (key === "fleet") {
+        setModal("fleet");
+      } else if (key === "gps") {
+        if (activeDispatches[0]) {
+          openDispatchAction("gps", activeDispatches[0]);
+        } else {
+          setNotice("Select an active dispatch before logging GPS telemetry.");
+        }
+      } else if (key === "maintenance") {
+        if (fleet[0]) {
+          openFleetAction(fleet[0]);
+        } else {
+          setNotice("Add a fleet unit before recording maintenance.");
+        }
+      }
+    };
+    const handleSectionSelect = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; target?: { kind?: string } }>).detail || {};
+      if (Number(detail.moduleId) === 26 && detail.target?.kind === "overview") {
+        setModal(null);
+      }
+    };
+    window.addEventListener("hmis:workspace-action-select", handleWorkspaceAction);
+    window.addEventListener("hmis:workspace-section-select", handleSectionSelect);
+    return () => {
+      window.removeEventListener("hmis:workspace-action-select", handleWorkspaceAction);
+      window.removeEventListener("hmis:workspace-section-select", handleSectionSelect);
+    };
+  }, [activeDispatches, fleet, availableFleet, latestLocationByFleet]);
+
   const submitDispatch = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
