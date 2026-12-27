@@ -19,6 +19,9 @@ import {
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { useAppStore } from "../store/appStore";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const CONSENT_TYPES = [
@@ -185,7 +188,19 @@ export default function ConsentView() {
   const [selectedWithdrawalId, setSelectedWithdrawalId] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [report, setReport] = useState<any>(null);
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"" | "template" | "workflow" | "withdrawal" | "review" | "request" | "verify" | "emergency" | "downtime" | "view">("");
+
+  useWorkspaceSectionSync({
+    moduleId: 54,
+    onOverview: () => { setModal(""); setViewRow(null); },
+    onAction: (action) => {
+      const normalized = action === "withdraw" ? "withdrawal" : action;
+      const valid = ["template", "workflow", "withdrawal", "review", "request", "verify", "emergency", "downtime"] as const;
+      const matched = valid.find((k) => k === normalized);
+      if (matched) setModal(matched);
+    },
+  });
   const [expandedTable, setExpandedTable] = useState<"templates" | "records" | null>(null);
   const [viewRow, setViewRow] = useState<any>(null);
   const [templateForm, setTemplateForm] = useState(emptyTemplate);
@@ -506,8 +521,12 @@ export default function ConsentView() {
         </div>
         <div className="consent-actions">
           <button className="consent-btn ghost" onClick={() => void load()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="consent-btn green" onClick={() => setModal("workflow")}><ClipboardSignature size={17} /> Capture Consent</button>
-          <button className="consent-btn teal" onClick={() => setModal("request")}><FileClock size={17} /> New Request</button>
+          {!inWorkspace ? (
+            <>
+              <button className="consent-btn green" onClick={() => setModal("workflow")}><ClipboardSignature size={17} /> Capture Consent</button>
+              <button className="consent-btn teal" onClick={() => setModal("request")}><FileClock size={17} /> New Request</button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -517,6 +536,51 @@ export default function ConsentView() {
           return <article className="consent-stat" key={stat.label}><div><span>{stat.label}</span><strong>{stat.value}</strong></div><i><Icon size={18} /></i></article>;
         })}
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Consent Status Distribution"
+          subtitle="Active, pending, withdrawn & emergency consents"
+          centerLabel="Records"
+          data={Object.entries(
+            records.reduce<Record<string, number>>((acc, r: any) => {
+              const st = String(r.status || "PENDING").toUpperCase();
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value]) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color:
+              label === "SIGNED" || label === "GRANTED" || label === "ACTIVE" || label === "VERIFIED"
+                ? "#16a34a"
+                : label === "WITHDRAWN" || label === "REVOKED" || label === "DENIED"
+                  ? "#dc2626"
+                  : label === "EMERGENCY"
+                    ? "#ea580c"
+                    : "#2563eb",
+          }))}
+          emptyText="No consent records captured yet."
+        />
+        <BarChartCard
+          title="Consents by Type"
+          subtitle="Distribution across clinical & Kenya DPA consent categories"
+          data={Object.entries(
+            records.reduce<Record<string, number>>((acc, r: any) => {
+              const t = pretty(r.consentType || "GENERAL");
+              acc[t] = (acc[t] || 0) + 1;
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#059669", "#2563eb", "#7c3aed", "#0d9488", "#f59e0b", "#dc2626"][idx % 6],
+            }))}
+          emptyText="No consent categories recorded yet."
+        />
+      </ChartRow>
       {report ? <section className="consent-report-strip"><strong>Compliance report</strong><span>{report.totals?.completionRate || 0}% completion rate</span><span>{report.totals?.withdrawals || 0} withdrawals</span><span>{report.totals?.events || 0} audit events</span><button type="button" onClick={() => setReport(null)}>Close</button></section> : null}
       {expandedTable ? <button type="button" className="consent-table-backdrop" aria-label="Close expanded table" onClick={() => setExpandedTable(null)} /> : null}
 
@@ -793,27 +857,63 @@ export default function ConsentView() {
 }
 
 function ConsentModal({ title, tone, onClose, children, document = false }: { title: string; tone: string; onClose: () => void; children: ReactNode; document?: boolean }) {
-  return (
-    <div
-      className={`consent-modal-backdrop${document ? " is-document-view" : ""}`}
-      role="presentation"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <section
-        className={`consent-modal is-${tone}${document ? " is-document" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
+  if (document) {
+    return (
+      <div
+        className="consent-modal-backdrop is-document-view"
+        role="presentation"
+        onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
-        {!document && (
-          <header>
-            <div><span>Consent Management</span><h2>{title}</h2></div>
-            <button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button>
-          </header>
-        )}
-        {children}
-      </section>
-    </div>
+        <section
+          className={`consent-modal is-${tone} is-document`}
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </section>
+      </div>
+    );
+  }
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Consent Management"
+      moduleSubtitle="Digital consent, witnessing & Kenya DPA 2019 withdrawals"
+      stages={[
+        { key: "workflow", title: "Capture Consent", subtitle: "Guided witness flow" },
+        { key: "request", title: "Consent Request", subtitle: "Request approval" },
+        { key: "verify", title: "Verify Consent", subtitle: "Check validity" },
+        { key: "withdrawal", title: "Withdrawal", subtitle: "Revoke consent" },
+        { key: "review", title: "DPO Review", subtitle: "Governance sign-off" },
+        { key: "emergency", title: "Emergency", subtitle: "Controlled exception" },
+        { key: "downtime", title: "Downtime Sync", subtitle: "Paper reconcile" },
+        { key: "template", title: "Template", subtitle: "Versioned form" },
+      ]}
+      activeStage={
+        title.includes("Template") ? "template"
+          : title.includes("Request") ? "request"
+            : title.includes("Verify") ? "verify"
+              : title.includes("Withdrawal") ? "withdrawal"
+                : title.includes("Review") ? "review"
+                  : title.includes("Emergency") ? "emergency"
+                    : title.includes("Downtime") ? "downtime"
+                      : "workflow"
+      }
+      heading={title}
+      banner={{
+        label: "CONSENT MANAGEMENT",
+        title,
+        line: "Tamper-evident signature & witness trail (Kenya DPA 2019).",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "red" ? "bad" : tone === "orange" ? "warn" : tone === "green" || tone === "teal" ? "ok" : "mid",
+      }}
+      hideFooter
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
   );
 }
 

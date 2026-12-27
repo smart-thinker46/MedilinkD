@@ -4,7 +4,9 @@ const useRouter = () => ({ push: (path: string) => window.dispatchEvent(new Cust
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 export default function FinanceView() {
   const router = useRouter();
@@ -41,6 +43,7 @@ export default function FinanceView() {
   useEffect(() => {
     loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const handleAddAccount = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,60 +141,52 @@ export default function FinanceView() {
         }
       />
 
-      {addModal && (
-        <div className="module-form-overlay" onClick={() => setAddModal(false)}>
-          <form onSubmit={handleAddAccount} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ModuleIcon name="account_balance" /></div>
-                <div>
-                  <div className="module-form-kicker">Finance & Accounting</div>
-                  <h2 className="module-form-title">New Ledger Account</h2>
-                  <p className="module-form-desc">Add a new account to the Chart of Accounts.</p>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setAddModal(false)}>x</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field">
-                  <label className="form-label">Account Code</label>
-                  <input required type="text" className="module-form-input uppercase"
-                    value={accountForm.accountCode} onChange={(e) => setAccountForm({...accountForm, accountCode: e.target.value.toUpperCase()})} 
-                    placeholder="e.g. 4000" />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Account Type</label>
-                  <select required className="module-form-input"
-                    value={accountForm.accountType} onChange={(e) => setAccountForm({...accountForm, accountType: e.target.value})}>
-                    <option value="REVENUE">Revenue</option>
-                    <option value="EXPENSE">Expense</option>
-                    <option value="ASSET">Asset</option>
-                    <option value="LIABILITY">Liability</option>
-                    <option value="EQUITY">Equity</option>
-                  </select>
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Account Name</label>
-                  <input required type="text" className="module-form-input" 
-                    value={accountForm.accountName} onChange={(e) => setAccountForm({...accountForm, accountName: e.target.value})} 
-                    placeholder="e.g. Outpatient Consultation Fees" />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Cost Center (Optional)</label>
-                  <input type="text" className="module-form-input" 
-                    value={accountForm.costCenter} onChange={(e) => setAccountForm({...accountForm, costCenter: e.target.value})} 
-                    placeholder="e.g. OPD" />
-                </div>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setAddModal(false)}>Cancel</button>
-                <button type="submit" disabled={adding} className="form-btn form-btn-primary module-form-submit">{adding ? "Saving..." : "Create Account"}</button>
-              </div>
-            </div>
-          </form>
+      <StagedFormModal
+        open={addModal}
+        onClose={() => setAddModal(false)}
+        moduleTitle="Finance & Accounting"
+        moduleSubtitle="Chart of Accounts"
+        stages={[{ key: "account", title: "Ledger Account", subtitle: "Code, type & cost center" }]}
+        activeStage="account"
+        heading="New Ledger Account"
+        description="Add a new account to the Chart of Accounts."
+        onSubmit={handleAddAccount}
+        submitLabel={adding ? "Saving..." : "Create Account"}
+        saving={adding}
+        hidePrevNext
+      >
+        <div className="module-form-grid">
+          <div className="module-form-field">
+            <label className="form-label">Account Code</label>
+            <input required type="text" className="module-form-input uppercase"
+              value={accountForm.accountCode} onChange={(e) => setAccountForm({...accountForm, accountCode: e.target.value.toUpperCase()})}
+              placeholder="e.g. 4000" />
+          </div>
+          <div className="module-form-field">
+            <label className="form-label">Account Type</label>
+            <select required className="module-form-input"
+              value={accountForm.accountType} onChange={(e) => setAccountForm({...accountForm, accountType: e.target.value})}>
+              <option value="REVENUE">Revenue</option>
+              <option value="EXPENSE">Expense</option>
+              <option value="ASSET">Asset</option>
+              <option value="LIABILITY">Liability</option>
+              <option value="EQUITY">Equity</option>
+            </select>
+          </div>
+          <div className="module-form-field is-wide">
+            <label className="form-label">Account Name</label>
+            <input required type="text" className="module-form-input"
+              value={accountForm.accountName} onChange={(e) => setAccountForm({...accountForm, accountName: e.target.value})}
+              placeholder="e.g. Outpatient Consultation Fees" />
+          </div>
+          <div className="module-form-field is-wide">
+            <label className="form-label">Cost Center (Optional)</label>
+            <input type="text" className="module-form-input"
+              value={accountForm.costCenter} onChange={(e) => setAccountForm({...accountForm, costCenter: e.target.value})}
+              placeholder="e.g. OPD" />
+          </div>
         </div>
-      )}
+      </StagedFormModal>
     </>
   );
 }

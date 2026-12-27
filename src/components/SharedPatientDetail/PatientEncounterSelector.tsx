@@ -1,5 +1,5 @@
 import React from "react";
-import { Stethoscope, CheckCircle2, Clock } from "lucide-react";
+import { Stethoscope, Lock, UserCheck } from "lucide-react";
 
 export interface EncounterOption {
   id: string;
@@ -18,6 +18,17 @@ export interface PatientEncounterSelectorProps {
   movementStatus?: string;
 }
 
+const formatEncounterOption = (enc: EncounterOption) => {
+  const prefix = enc.isCurrent ? "ACTIVE" : "HISTORY";
+  const parts = [enc.type || "Encounter"];
+  if (enc.date && enc.date !== "—" && enc.date !== "Invalid Date") {
+    parts.push(enc.date);
+  }
+  const location = enc.location ? `(${enc.location})` : "";
+  const status = enc.status ? `· ${enc.status}` : "";
+  return `[${prefix}] ${parts.join(" · ")} ${location} ${status}`.replace(/\s+/g, " ").trim();
+};
+
 export const PatientEncounterSelector: React.FC<PatientEncounterSelectorProps> = ({
   encounters,
   selectedEncounterId,
@@ -31,8 +42,8 @@ export const PatientEncounterSelector: React.FC<PatientEncounterSelectorProps> =
     <div className="hmis-encounter-selector-bar">
       <div className="hmis-encounter-selector-left">
         <span className="hmis-encounter-label">
-          <Stethoscope className="w-4 h-4 text-sky-600 inline mr-1" />
-          CARE ENCOUNTER:
+          <Stethoscope className="w-3.5 h-3.5" />
+          Care Encounter
         </span>
         <div className="hmis-encounter-select-wrap">
           <select
@@ -43,36 +54,36 @@ export const PatientEncounterSelector: React.FC<PatientEncounterSelectorProps> =
           >
             {encounters.map((enc) => (
               <option key={enc.id} value={enc.id}>
-                {enc.isCurrent ? "● [ACTIVE] " : "○ [HISTORICAL] "}
-                {enc.type} — {enc.date} ({enc.location}) · {enc.status}
+                {formatEncounterOption(enc)}
               </option>
             ))}
           </select>
         </div>
 
         {isHistorical ? (
-          <span className="hmis-encounter-pill hmis-encounter-historical" title="Past encounter. Operational records are locked to read-only.">
-            🔒 READ-ONLY HISTORICAL EPISODE
+          <span
+            className="hmis-encounter-pill hmis-encounter-historical"
+            title="Past encounter. Operational records are locked to read-only."
+          >
+            <Lock className="w-3 h-3" /> Read-Only Episode
           </span>
         ) : (
-          <span className="hmis-encounter-pill hmis-encounter-active" title="Active clinical episode.">
-            <span className="hmis-pulse-dot">●</span> ACTIVE ENCOUNTER ({movementStatus || "WAITING"})
+          <span
+            className="hmis-encounter-pill hmis-encounter-active"
+            title="Active clinical episode."
+          >
+            <span className="hmis-pulse-dot" />
+            Active · {movementStatus || selected?.status || "Waiting"}
           </span>
         )}
       </div>
 
       <div className="hmis-encounter-selector-right">
-        {selected?.clinician ? (
-          <span className="hmis-attending-text">
-            <Clock className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
-            Attending: <strong>{selected.clinician}</strong>
-          </span>
-        ) : (
-          <span className="hmis-attending-text">
-            <Clock className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
-            Attending: <strong>Not assigned</strong>
-          </span>
-        )}
+        <span className="hmis-attending-pill">
+          <UserCheck className="w-3.5 h-3.5" />
+          <span>Attending:</span>
+          <strong>{selected?.clinician || "Not assigned"}</strong>
+        </span>
       </div>
     </div>
   );

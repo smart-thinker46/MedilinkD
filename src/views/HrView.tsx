@@ -27,6 +27,8 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 const today = new Date().toISOString().slice(0, 10);
 const DEFAULT_JOB_CATEGORIES = ["CLINICAL", "NURSING", "PHARMACY", "LAB", "ADMIN", "SUPPORT"];
@@ -194,8 +196,29 @@ export default function HRDashboard() {
   useWorkspaceSectionSync<"directory" | "credentials" | "operations">({
     moduleId: 16,
     validTabs: ["directory", "credentials", "operations"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("directory"),
+    onTab: (next) => {
+      setModal("");
+      setActiveTab(next);
+    },
+    onOverview: () => {
+      setModal("");
+      setActiveTab("directory");
+    },
+    onAction: (action) => {
+      const valid = [
+        "employee",
+        "registration",
+        "privilege",
+        "assignment",
+        "leave",
+        "discipline",
+        "appraisal",
+        "lifecycle",
+        "clock",
+      ] as const;
+      const matched = valid.find((k) => k === action);
+      if (matched) setModal(matched);
+    },
   });
   const [dashboard, setDashboard] = useState<any>(null);
   const [staff, setStaff] = useState<any[]>([]);
@@ -816,6 +839,53 @@ export default function HRDashboard() {
         ))}
       </section>
 
+      <ChartRow>
+        <DonutChartCard
+          title="Workforce Status Breakdown"
+          subtitle="Employment status across all staff profiles"
+          centerLabel="Staff"
+          data={Object.entries(
+            staff.reduce<Record<string, number>>((acc, s) => {
+              const st = String(s.employmentStatus || s.status || "ACTIVE").toUpperCase();
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value]) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color:
+              label === "ACTIVE"
+                ? "#16a34a"
+                : label === "ON_LEAVE" || label === "PROBATION"
+                  ? "#f59e0b"
+                  : label === "SUSPENDED" || label === "TERMINATED"
+                    ? "#dc2626"
+                    : "#2563eb",
+          }))}
+        />
+        <BarChartCard
+          title="Headcount by Department"
+          subtitle="Staff distribution across hospital departments"
+          data={Object.entries(
+            staff.reduce<Record<string, number>>((acc, s) => {
+              const deptName =
+                s.department?.name ||
+                departments.find((d) => d.id === s.departmentId)?.name ||
+                s.departmentName ||
+                "Unassigned";
+              acc[deptName] = (acc[deptName] || 0) + 1;
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#059669", "#2563eb", "#7c3aed", "#0d9488", "#f59e0b", "#ea580c"][idx % 6],
+            }))}
+        />
+      </ChartRow>
+
       {sourceErrors.length ? (
         <div className="hr-source-warning" role="status">
           <AlertTriangle size={16} /> Some HR data may be incomplete ({sourceErrors.join(", ")}).
@@ -1211,19 +1281,19 @@ export default function HRDashboard() {
       ) : null}
       {loading ? <div className="hr-loading">Loading human resources...</div> : null}
 
-      {modal === "employee" ? <HrModal title="Complete Employee Profile" tone="green" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveEmployee}><Text label="First name" value={employeeForm.firstName} onChange={(v) => setEmployeeForm((f) => ({ ...f, firstName: v }))} required /><Text label="Last name" value={employeeForm.lastName} onChange={(v) => setEmployeeForm((f) => ({ ...f, lastName: v }))} required /><Select label="Gender" value={employeeForm.gender} onChange={(v) => setEmployeeForm((f) => ({ ...f, gender: v }))} options={["UNKNOWN", "FEMALE", "MALE", "OTHER"]} /><Text label="Date of birth" type="date" value={employeeForm.dateOfBirth} onChange={(v) => setEmployeeForm((f) => ({ ...f, dateOfBirth: v }))} /><Text label="National ID" value={employeeForm.idNumber} onChange={(v) => setEmployeeForm((f) => ({ ...f, idNumber: v }))} /><Text label="Phone" value={employeeForm.phone} onChange={(v) => setEmployeeForm((f) => ({ ...f, phone: v }))} /><Text label="Email" type="email" value={employeeForm.email} onChange={(v) => setEmployeeForm((f) => ({ ...f, email: v }))} /><Text label="Staff number" value={employeeForm.staffNumber} onChange={(v) => setEmployeeForm((f) => ({ ...f, staffNumber: v }))} /><Text label="Job title" value={employeeForm.jobTitle} onChange={(v) => setEmployeeForm((f) => ({ ...f, jobTitle: v }))} required /><Select label="Job category" value={employeeForm.jobCategory} onChange={(v) => setEmployeeForm((f) => ({ ...f, jobCategory: v }))} options={jobCategories} /><Select label="Department" value={employeeForm.departmentId} onChange={(v) => setEmployeeForm((f) => ({ ...f, departmentId: v }))} options={departments.length ? departments.map((row) => row.id) : [""]} labels={Object.fromEntries(departments.map((row) => [row.id, row.name]))} /><Select label="Contract type" value={employeeForm.contractType} onChange={(v) => setEmployeeForm((f) => ({ ...f, contractType: v }))} options={["FULL_TIME", "PART_TIME", "LOCUM", "CONTRACT", "INTERN"]} /><Text label="Hire date" type="date" value={employeeForm.hireDate} onChange={(v) => setEmployeeForm((f) => ({ ...f, hireDate: v }))} /><Text label="Basic salary" type="number" value={employeeForm.basicSalary} onChange={(v) => setEmployeeForm((f) => ({ ...f, basicSalary: v }))} /><Text label="Professional reg no." value={employeeForm.professionalRegNumber} onChange={(v) => setEmployeeForm((f) => ({ ...f, professionalRegNumber: v }))} /><Text label="Reg expiry" type="date" value={employeeForm.regExpiryDate} onChange={(v) => setEmployeeForm((f) => ({ ...f, regExpiryDate: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Employee" /></form></HrModal> : null}
+      {modal === "employee" ? <HrModal stage="employee" onStageChange={setModal} title="Complete Employee Profile" tone="green" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveEmployee}><Text label="First name" value={employeeForm.firstName} onChange={(v) => setEmployeeForm((f) => ({ ...f, firstName: v }))} required /><Text label="Last name" value={employeeForm.lastName} onChange={(v) => setEmployeeForm((f) => ({ ...f, lastName: v }))} required /><Select label="Gender" value={employeeForm.gender} onChange={(v) => setEmployeeForm((f) => ({ ...f, gender: v }))} options={["UNKNOWN", "FEMALE", "MALE", "OTHER"]} /><Text label="Date of birth" type="date" value={employeeForm.dateOfBirth} onChange={(v) => setEmployeeForm((f) => ({ ...f, dateOfBirth: v }))} /><Text label="National ID" value={employeeForm.idNumber} onChange={(v) => setEmployeeForm((f) => ({ ...f, idNumber: v }))} /><Text label="Phone" value={employeeForm.phone} onChange={(v) => setEmployeeForm((f) => ({ ...f, phone: v }))} /><Text label="Email" type="email" value={employeeForm.email} onChange={(v) => setEmployeeForm((f) => ({ ...f, email: v }))} /><Text label="Staff number" value={employeeForm.staffNumber} onChange={(v) => setEmployeeForm((f) => ({ ...f, staffNumber: v }))} /><Text label="Job title" value={employeeForm.jobTitle} onChange={(v) => setEmployeeForm((f) => ({ ...f, jobTitle: v }))} required /><Select label="Job category" value={employeeForm.jobCategory} onChange={(v) => setEmployeeForm((f) => ({ ...f, jobCategory: v }))} options={jobCategories} /><Select label="Department" value={employeeForm.departmentId} onChange={(v) => setEmployeeForm((f) => ({ ...f, departmentId: v }))} options={departments.length ? departments.map((row) => row.id) : [""]} labels={Object.fromEntries(departments.map((row) => [row.id, row.name]))} /><Select label="Contract type" value={employeeForm.contractType} onChange={(v) => setEmployeeForm((f) => ({ ...f, contractType: v }))} options={["FULL_TIME", "PART_TIME", "LOCUM", "CONTRACT", "INTERN"]} /><Text label="Hire date" type="date" value={employeeForm.hireDate} onChange={(v) => setEmployeeForm((f) => ({ ...f, hireDate: v }))} /><Text label="Basic salary" type="number" value={employeeForm.basicSalary} onChange={(v) => setEmployeeForm((f) => ({ ...f, basicSalary: v }))} /><Text label="Professional reg no." value={employeeForm.professionalRegNumber} onChange={(v) => setEmployeeForm((f) => ({ ...f, professionalRegNumber: v }))} /><Text label="Reg expiry" type="date" value={employeeForm.regExpiryDate} onChange={(v) => setEmployeeForm((f) => ({ ...f, regExpiryDate: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Employee" /></form></HrModal> : null}
 
-      {modal === "registration" ? <HrModal title="Submit Professional Credential" tone="blue" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveRegistration}><StaffSelect staff={staff} label="Staff Member" value={registrationForm.staffId} onChange={(v) => setRegistrationForm((f) => ({ ...f, staffId: v }))} /><Select label="Regulatory Board" value={registrationForm.board} onChange={(v) => setRegistrationForm((f) => ({ ...f, board: v }))} options={["KMPDB", "NCK", "KPS", "KMLTTB", "KPA", "KDA"]} /><Select label="Credential Type" value={registrationForm.credentialType} onChange={(v) => setRegistrationForm((f) => ({ ...f, credentialType: v }))} options={["PRACTICE_LICENSE", "BOARD_CERTIFICATION", "SPECIALIST_CERT", "CPR_ACLS", "BLS"]} /><Text label="License Number" value={registrationForm.professionalRegNumber} onChange={(v) => setRegistrationForm((f) => ({ ...f, professionalRegNumber: v }))} required /><Text label="Issue Date" type="date" value={registrationForm.issueDate} onChange={(v) => setRegistrationForm((f) => ({ ...f, issueDate: v }))} /><Text label="Expiry Date" type="date" value={registrationForm.expiryDate} onChange={(v) => setRegistrationForm((f) => ({ ...f, expiryDate: v }))} required /><UploadField label="Certificate URL / upload" value={registrationForm.certificateUrl} onChange={(v) => setRegistrationForm((f) => ({ ...f, certificateUrl: v }))} accept=".pdf,image/*" /><Area label="Notes" value={registrationForm.notes} onChange={(v) => setRegistrationForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit for Verification" /></form></HrModal> : null}
+      {modal === "registration" ? <HrModal stage="registration" onStageChange={setModal} title="Submit Professional Credential" tone="blue" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveRegistration}><StaffSelect staff={staff} label="Staff Member" value={registrationForm.staffId} onChange={(v) => setRegistrationForm((f) => ({ ...f, staffId: v }))} /><Select label="Regulatory Board" value={registrationForm.board} onChange={(v) => setRegistrationForm((f) => ({ ...f, board: v }))} options={["KMPDB", "NCK", "KPS", "KMLTTB", "KPA", "KDA"]} /><Select label="Credential Type" value={registrationForm.credentialType} onChange={(v) => setRegistrationForm((f) => ({ ...f, credentialType: v }))} options={["PRACTICE_LICENSE", "BOARD_CERTIFICATION", "SPECIALIST_CERT", "CPR_ACLS", "BLS"]} /><Text label="License Number" value={registrationForm.professionalRegNumber} onChange={(v) => setRegistrationForm((f) => ({ ...f, professionalRegNumber: v }))} required /><Text label="Issue Date" type="date" value={registrationForm.issueDate} onChange={(v) => setRegistrationForm((f) => ({ ...f, issueDate: v }))} /><Text label="Expiry Date" type="date" value={registrationForm.expiryDate} onChange={(v) => setRegistrationForm((f) => ({ ...f, expiryDate: v }))} required /><UploadField label="Certificate URL / upload" value={registrationForm.certificateUrl} onChange={(v) => setRegistrationForm((f) => ({ ...f, certificateUrl: v }))} accept=".pdf,image/*" /><Area label="Notes" value={registrationForm.notes} onChange={(v) => setRegistrationForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit for Verification" /></form></HrModal> : null}
 
-      {modal === "privilege" ? <HrModal title="Request Clinical Privilege" tone="purple" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={savePrivilege}><StaffSelect staff={staff} label="Staff Member" value={privilegeForm.staffId} onChange={(v) => setPrivilegeForm((f) => ({ ...f, staffId: v }))} /><Select label="Department (optional)" value={privilegeForm.departmentId} onChange={(v) => setPrivilegeForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Text label="Privilege Code" value={privilegeForm.privilegeCode} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeCode: v }))} required /><Text label="Privilege Name" value={privilegeForm.privilegeName} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeName: v }))} required /><Select label="Category" value={privilegeForm.category} onChange={(v) => setPrivilegeForm((f) => ({ ...f, category: v }))} options={["PROCEDURE", "PRESCRIBING", "SURGERY", "ANESTHESIA", "ICU", "ED", "MATERNITY", "RADIOLOGY", "LAB", "DISPENSING", "GENERAL"]} /><Select label="Privilege Level" value={privilegeForm.privilegeLevel} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeLevel: v }))} options={["SUPERVISED", "INDEPENDENT", "LEAD"]} /><Text label="Valid Until" type="date" value={privilegeForm.validUntil} onChange={(v) => setPrivilegeForm((f) => ({ ...f, validUntil: v }))} /><Area label="Clinical Scope / Conditions" value={privilegeForm.scope} onChange={(v) => setPrivilegeForm((f) => ({ ...f, scope: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Request Privilege" /></form></HrModal> : null}
+      {modal === "privilege" ? <HrModal stage="privilege" onStageChange={setModal} title="Request Clinical Privilege" tone="purple" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={savePrivilege}><StaffSelect staff={staff} label="Staff Member" value={privilegeForm.staffId} onChange={(v) => setPrivilegeForm((f) => ({ ...f, staffId: v }))} /><Select label="Department (optional)" value={privilegeForm.departmentId} onChange={(v) => setPrivilegeForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Text label="Privilege Code" value={privilegeForm.privilegeCode} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeCode: v }))} required /><Text label="Privilege Name" value={privilegeForm.privilegeName} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeName: v }))} required /><Select label="Category" value={privilegeForm.category} onChange={(v) => setPrivilegeForm((f) => ({ ...f, category: v }))} options={["PROCEDURE", "PRESCRIBING", "SURGERY", "ANESTHESIA", "ICU", "ED", "MATERNITY", "RADIOLOGY", "LAB", "DISPENSING", "GENERAL"]} /><Select label="Privilege Level" value={privilegeForm.privilegeLevel} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeLevel: v }))} options={["SUPERVISED", "INDEPENDENT", "LEAD"]} /><Text label="Valid Until" type="date" value={privilegeForm.validUntil} onChange={(v) => setPrivilegeForm((f) => ({ ...f, validUntil: v }))} /><Area label="Clinical Scope / Conditions" value={privilegeForm.scope} onChange={(v) => setPrivilegeForm((f) => ({ ...f, scope: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Request Privilege" /></form></HrModal> : null}
 
-      {modal === "assignment" ? <HrModal title="Department Membership & Transfer" tone="blue" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveAssignment}><StaffSelect staff={staff} label="Staff Member" value={assignmentForm.staffId} onChange={(v) => setAssignmentForm((f) => ({ ...f, staffId: v }))} /><Select label="Department" value={assignmentForm.departmentId} onChange={(v) => setAssignmentForm((f) => ({ ...f, departmentId: v }))} options={departments.length ? departments.map((d) => d.id) : [""]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Select label="Membership Type" value={assignmentForm.assignmentType} onChange={(v) => setAssignmentForm((f) => ({ ...f, assignmentType: v }))} options={["PRIMARY", "SECONDARY", "TEMPORARY", "ACTING"]} /><Text label="Role Title" value={assignmentForm.roleTitle} onChange={(v) => setAssignmentForm((f) => ({ ...f, roleTitle: v }))} /><Text label="Effective From" type="date" value={assignmentForm.effectiveFrom} onChange={(v) => setAssignmentForm((f) => ({ ...f, effectiveFrom: v }))} /><Text label="Effective To (optional)" type="date" value={assignmentForm.effectiveTo} onChange={(v) => setAssignmentForm((f) => ({ ...f, effectiveTo: v }))} /><Area label="Notes" value={assignmentForm.notes} onChange={(v) => setAssignmentForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Assignment" /></form></HrModal> : null}
+      {modal === "assignment" ? <HrModal stage="assignment" onStageChange={setModal} title="Department Membership & Transfer" tone="blue" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveAssignment}><StaffSelect staff={staff} label="Staff Member" value={assignmentForm.staffId} onChange={(v) => setAssignmentForm((f) => ({ ...f, staffId: v }))} /><Select label="Department" value={assignmentForm.departmentId} onChange={(v) => setAssignmentForm((f) => ({ ...f, departmentId: v }))} options={departments.length ? departments.map((d) => d.id) : [""]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Select label="Membership Type" value={assignmentForm.assignmentType} onChange={(v) => setAssignmentForm((f) => ({ ...f, assignmentType: v }))} options={["PRIMARY", "SECONDARY", "TEMPORARY", "ACTING"]} /><Text label="Role Title" value={assignmentForm.roleTitle} onChange={(v) => setAssignmentForm((f) => ({ ...f, roleTitle: v }))} /><Text label="Effective From" type="date" value={assignmentForm.effectiveFrom} onChange={(v) => setAssignmentForm((f) => ({ ...f, effectiveFrom: v }))} /><Text label="Effective To (optional)" type="date" value={assignmentForm.effectiveTo} onChange={(v) => setAssignmentForm((f) => ({ ...f, effectiveTo: v }))} /><Area label="Notes" value={assignmentForm.notes} onChange={(v) => setAssignmentForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Assignment" /></form></HrModal> : null}
 
-      {modal === "leave" ? <HrModal title="Leave Application" tone="blue" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveLeave}><StaffSelect staff={staff} label="Employee" value={leaveForm.staffId} onChange={(v) => setLeaveForm((f) => ({ ...f, staffId: v }))} /><Select label="Leave type" value={leaveForm.leaveType} onChange={(v) => setLeaveForm((f) => ({ ...f, leaveType: v }))} options={["ANNUAL", "SICK", "MATERNITY", "PATERNITY", "COMPASSIONATE", "STUDY"]} /><Text label="Start date" type="date" value={leaveForm.startDate} onChange={(v) => setLeaveForm((f) => ({ ...f, startDate: v }))} required /><Text label="End date" type="date" value={leaveForm.endDate} onChange={(v) => setLeaveForm((f) => ({ ...f, endDate: v }))} required /><UploadField label="Medical certificate URL" value={leaveForm.medicalCertificateUrl} onChange={(v) => setLeaveForm((f) => ({ ...f, medicalCertificateUrl: v }))} accept=".pdf,image/*" /><Area label={`Reason (${daysBetween(leaveForm.startDate, leaveForm.endDate)} day(s))`} value={leaveForm.reason} onChange={(v) => setLeaveForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Leave" /></form></HrModal> : null}
-      {modal === "discipline" ? <HrModal title="Disciplinary Case" tone="red" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveDiscipline}><StaffSelect staff={staff} label="Employee" value={disciplineForm.staffId} onChange={(v) => setDisciplineForm((f) => ({ ...f, staffId: v }))} /><Text label="Incident date" type="date" value={disciplineForm.incidentDate} onChange={(v) => setDisciplineForm((f) => ({ ...f, incidentDate: v }))} /><Select label="Category" value={disciplineForm.category} onChange={(v) => setDisciplineForm((f) => ({ ...f, category: v }))} options={["CONDUCT", "ABSENTEEISM", "NEGLIGENCE", "GROSS_MISCONDUCT", "PATIENT_COMPLAINT"]} /><Select label="Process step" value={disciplineForm.step} onChange={(v) => setDisciplineForm((f) => ({ ...f, step: v }))} options={["VERBAL_WARNING", "WRITTEN_WARNING", "NOTICE_TO_SHOW_CAUSE", "HEARING", "SUSPENSION", "FINAL_SANCTION"]} /><Area label="Description" value={disciplineForm.description} onChange={(v) => setDisciplineForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Case" /></form></HrModal> : null}
-      {modal === "appraisal" ? <HrModal title="Performance Appraisal" tone="purple" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveAppraisal}><StaffSelect staff={staff} label="Employee" value={appraisalForm.staffId} onChange={(v) => setAppraisalForm((f) => ({ ...f, staffId: v }))} /><Text label="Review period" value={appraisalForm.reviewPeriod} onChange={(v) => setAppraisalForm((f) => ({ ...f, reviewPeriod: v }))} /><Select label="Rating" value={appraisalForm.rating} onChange={(v) => setAppraisalForm((f) => ({ ...f, rating: v }))} options={["OUTSTANDING", "MEETS_EXPECTATIONS", "BELOW_EXPECTATIONS"]} /><Area label="Manager evaluation" value={appraisalForm.managerEvaluation} onChange={(v) => setAppraisalForm((f) => ({ ...f, managerEvaluation: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Appraisal" /></form></HrModal> : null}
-      {modal === "lifecycle" ? <HrModal title="Lifecycle / Exit Event" tone="orange" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveLifecycle}><StaffSelect staff={staff} label="Employee" value={lifecycleForm.staffId} onChange={(v) => setLifecycleForm((f) => ({ ...f, staffId: v }))} /><Select label="Event type" value={lifecycleForm.eventType} onChange={(v) => setLifecycleForm((f) => ({ ...f, eventType: v }))} options={["PROBATION_REVIEW", "CONFIRMATION", "SALARY_INCREMENT", "PROMOTION", "TRANSFER", "TRAINING", "EXIT_PROCESS"]} /><Text label="Effective date" type="date" value={lifecycleForm.effectiveDate} onChange={(v) => setLifecycleForm((f) => ({ ...f, effectiveDate: v }))} /><Area label="Notes" value={lifecycleForm.notes} onChange={(v) => setLifecycleForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Event" /></form></HrModal> : null}
-      {modal === "clock" ? <HrModal title="Staff Clock-In" tone="green" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={clockIn}><StaffSelect staff={staff} label="Employee" value={clockStaffId} onChange={setClockStaffId} /><Footer saving={saving} onCancel={() => setModal("")} label="Clock In" /></form></HrModal> : null}
+      {modal === "leave" ? <HrModal stage="leave" onStageChange={setModal} title="Leave Application" tone="blue" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveLeave}><StaffSelect staff={staff} label="Employee" value={leaveForm.staffId} onChange={(v) => setLeaveForm((f) => ({ ...f, staffId: v }))} /><Select label="Leave type" value={leaveForm.leaveType} onChange={(v) => setLeaveForm((f) => ({ ...f, leaveType: v }))} options={["ANNUAL", "SICK", "MATERNITY", "PATERNITY", "COMPASSIONATE", "STUDY"]} /><Text label="Start date" type="date" value={leaveForm.startDate} onChange={(v) => setLeaveForm((f) => ({ ...f, startDate: v }))} required /><Text label="End date" type="date" value={leaveForm.endDate} onChange={(v) => setLeaveForm((f) => ({ ...f, endDate: v }))} required /><UploadField label="Medical certificate URL" value={leaveForm.medicalCertificateUrl} onChange={(v) => setLeaveForm((f) => ({ ...f, medicalCertificateUrl: v }))} accept=".pdf,image/*" /><Area label={`Reason (${daysBetween(leaveForm.startDate, leaveForm.endDate)} day(s))`} value={leaveForm.reason} onChange={(v) => setLeaveForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Leave" /></form></HrModal> : null}
+      {modal === "discipline" ? <HrModal stage="discipline" onStageChange={setModal} title="Disciplinary Case" tone="red" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveDiscipline}><StaffSelect staff={staff} label="Employee" value={disciplineForm.staffId} onChange={(v) => setDisciplineForm((f) => ({ ...f, staffId: v }))} /><Text label="Incident date" type="date" value={disciplineForm.incidentDate} onChange={(v) => setDisciplineForm((f) => ({ ...f, incidentDate: v }))} /><Select label="Category" value={disciplineForm.category} onChange={(v) => setDisciplineForm((f) => ({ ...f, category: v }))} options={["CONDUCT", "ABSENTEEISM", "NEGLIGENCE", "GROSS_MISCONDUCT", "PATIENT_COMPLAINT"]} /><Select label="Process step" value={disciplineForm.step} onChange={(v) => setDisciplineForm((f) => ({ ...f, step: v }))} options={["VERBAL_WARNING", "WRITTEN_WARNING", "NOTICE_TO_SHOW_CAUSE", "HEARING", "SUSPENSION", "FINAL_SANCTION"]} /><Area label="Description" value={disciplineForm.description} onChange={(v) => setDisciplineForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Case" /></form></HrModal> : null}
+      {modal === "appraisal" ? <HrModal stage="appraisal" onStageChange={setModal} title="Performance Appraisal" tone="purple" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveAppraisal}><StaffSelect staff={staff} label="Employee" value={appraisalForm.staffId} onChange={(v) => setAppraisalForm((f) => ({ ...f, staffId: v }))} /><Text label="Review period" value={appraisalForm.reviewPeriod} onChange={(v) => setAppraisalForm((f) => ({ ...f, reviewPeriod: v }))} /><Select label="Rating" value={appraisalForm.rating} onChange={(v) => setAppraisalForm((f) => ({ ...f, rating: v }))} options={["OUTSTANDING", "MEETS_EXPECTATIONS", "BELOW_EXPECTATIONS"]} /><Area label="Manager evaluation" value={appraisalForm.managerEvaluation} onChange={(v) => setAppraisalForm((f) => ({ ...f, managerEvaluation: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Appraisal" /></form></HrModal> : null}
+      {modal === "lifecycle" ? <HrModal stage="lifecycle" onStageChange={setModal} title="Lifecycle / Exit Event" tone="orange" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={saveLifecycle}><StaffSelect staff={staff} label="Employee" value={lifecycleForm.staffId} onChange={(v) => setLifecycleForm((f) => ({ ...f, staffId: v }))} /><Select label="Event type" value={lifecycleForm.eventType} onChange={(v) => setLifecycleForm((f) => ({ ...f, eventType: v }))} options={["PROBATION_REVIEW", "CONFIRMATION", "SALARY_INCREMENT", "PROMOTION", "TRANSFER", "TRAINING", "EXIT_PROCESS"]} /><Text label="Effective date" type="date" value={lifecycleForm.effectiveDate} onChange={(v) => setLifecycleForm((f) => ({ ...f, effectiveDate: v }))} /><Area label="Notes" value={lifecycleForm.notes} onChange={(v) => setLifecycleForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Event" /></form></HrModal> : null}
+      {modal === "clock" ? <HrModal stage="clock" onStageChange={setModal} title="Staff Clock-In" tone="green" onClose={() => setModal("")}><form className="module-form-grid hr-form" onSubmit={clockIn}><StaffSelect staff={staff} label="Employee" value={clockStaffId} onChange={setClockStaffId} /><Footer saving={saving} onCancel={() => setModal("")} label="Clock In" /></form></HrModal> : null}
     </main>
   );
 }
@@ -1236,20 +1306,56 @@ function HrTable({ children }: { children: ReactNode }) {
   return <div className="hr-table-wrap"><table className="hr-table">{children}</table></div>;
 }
 
-function HrModal({ title, tone, onClose, children }: { title: string; tone: string; onClose: () => void; children: ReactNode }) {
+const HR_STAGES = [
+  { key: "employee", title: "Employee Profile", subtitle: "Onboarding" },
+  { key: "registration", title: "Credential", subtitle: "Board license" },
+  { key: "privilege", title: "Clinical Privilege", subtitle: "Scope approval" },
+  { key: "assignment", title: "Dept Transfer", subtitle: "Membership" },
+  { key: "leave", title: "Leave Request", subtitle: "Absence log" },
+  { key: "clock", title: "Clock-In", subtitle: "Attendance" },
+  { key: "appraisal", title: "Appraisal", subtitle: "Performance" },
+  { key: "discipline", title: "Disciplinary", subtitle: "HR case" },
+  { key: "lifecycle", title: "Lifecycle / Exit", subtitle: "Status event" },
+] as const;
+
+type HrModalKey = (typeof HR_STAGES)[number]["key"];
+
+function HrModal({
+  stage,
+  onStageChange,
+  title,
+  tone,
+  onClose,
+  children,
+}: {
+  stage: HrModalKey;
+  onStageChange: (next: HrModalKey) => void;
+  title: string;
+  tone: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="module-form-overlay" onClick={onClose}>
-      <section className={`module-form-panel modal-panel hr-modal is-${tone}`} role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-        <div className="module-form-header" style={{ background: "linear-gradient(180deg, #000 0%, #111 32%, #222 68%, #333 100%)" }}>
-          <div className="module-form-heading">
-            <div className="module-form-icon"><BriefcaseBusiness size={19} /></div>
-            <div><div className="module-form-kicker">Human Resources &amp; Staff</div><h2 className="module-form-title">{title}</h2></div>
-          </div>
-          <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close form"><X size={17} /></button>
-        </div>
-        <div className="module-form-body">{children}</div>
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Human Resources"
+      moduleSubtitle="Directory, credentials, leave & compliance"
+      stages={HR_STAGES}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "HUMAN RESOURCES",
+        title,
+        line: "HR record changes are audit-logged for governance.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "red" ? "bad" : tone === "orange" ? "warn" : tone === "green" ? "ok" : "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }
 

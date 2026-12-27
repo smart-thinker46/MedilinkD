@@ -20,7 +20,9 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { MODULE_CATALOG } from "../lib/moduleCatalog";
 import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 type TenantUser = {
   id: string;
@@ -153,6 +155,20 @@ export default function UsersPage() {
   const [breakGlassOpen, setBreakGlassOpen] = useState(false);
   const [serviceIdentityOpen, setServiceIdentityOpen] = useState(false);
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
+  const activeFormModal =
+    createUserOpen ? "create-user"
+    : accessRequestOpen ? "access-request"
+    : mfaOpen ? "mfa"
+    : breakGlassOpen ? "break-glass"
+    : serviceIdentityOpen ? "service-identity"
+    : "";
+  const openFormModal = (target: "" | "create-user" | "access-request" | "mfa" | "break-glass" | "service-identity") => {
+    setCreateUserOpen(target === "create-user");
+    setAccessRequestOpen(target === "access-request");
+    setMfaOpen(target === "mfa");
+    setBreakGlassOpen(target === "break-glass");
+    setServiceIdentityOpen(target === "service-identity");
+  };
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -488,15 +504,23 @@ export default function UsersPage() {
     setExpandedSection((current) => (current === section ? null : section));
   };
 
+  const { inWorkspace } = useWorkspaceShell();
+
   useWorkspaceSectionSync({
     moduleId: 20,
     onOverview: () => {
-      setCreateUserOpen(false);
+      openFormModal("");
       setExpandedSection(null);
     },
     onAction: (action) => {
-      if (action === "create-user") setCreateUserOpen(true);
+      if (action === "create-user") openFormModal("create-user");
       else if (action === "roles") setExpandedSection("roles");
+      else if (action === "sessions") setExpandedSection("sessions");
+      else if (action === "break-glass") openFormModal("break-glass");
+      else if (action === "service-identity") openFormModal("service-identity");
+      else if (action === "access-review") void createReview();
+      else if (action === "mfa") openFormModal("mfa");
+      else if (action === "access-request") openFormModal("access-request");
     },
   });
 
@@ -523,12 +547,16 @@ export default function UsersPage() {
           <button className="topbar-logout-btn" type="button" onClick={() => void loadData()}>
             <ModuleIcon name="sync_alt" /> Refresh
           </button>
-          <button className="topbar-logout-btn" type="button" onClick={() => void createReview()}>
-            <ShieldCheck size={15} /> Open Access Review
-          </button>
-          <button className="topbar-logout-btn" type="button" onClick={() => setCreateUserOpen(true)}>
-            <UserPlus size={15} /> New User
-          </button>
+          {!inWorkspace ? (
+            <>
+              <button className="topbar-logout-btn" type="button" onClick={() => void createReview()}>
+                <ShieldCheck size={15} /> Open Access Review
+              </button>
+              <button className="topbar-logout-btn" type="button" onClick={() => setCreateUserOpen(true)}>
+                <UserPlus size={15} /> New User
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -552,6 +580,36 @@ export default function UsersPage() {
           <div className="user-security-stat-icon"><Activity size={18} /></div><div><p className="pv-stat-label">Active Sessions</p><p className="pv-stat-value">{activeSessionCount}</p></div>
         </div>
       </div>
+
+      <ChartRow>
+        <DonutChartCard
+          title="MFA & Account Status"
+          subtitle="Active vs locked accounts and MFA adoption"
+          centerLabel="Users"
+          data={[
+            { label: "Active (MFA On)", value: users.filter((u) => String(u.status).toUpperCase() === "ACTIVE" && u.mfaEnabled).length, color: "#16a34a" },
+            { label: "Active (No MFA)", value: users.filter((u) => String(u.status).toUpperCase() === "ACTIVE" && !u.mfaEnabled).length, color: "#f59e0b" },
+            { label: "Locked / Suspended", value: users.filter((u) => String(u.status).toUpperCase() !== "ACTIVE").length, color: "#dc2626" },
+          ]}
+        />
+        <BarChartCard
+          title="Users by Role"
+          subtitle="Account distribution across RBAC roles"
+          data={Object.entries(
+            users.reduce<Record<string, number>>((acc, u) => {
+              const r = formatRole(u.role?.name) || "Unassigned";
+              acc[r] = (acc[r] || 0) + 1;
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#2563eb", "#059669", "#7c3aed", "#0d9488", "#f59e0b", "#dc2626"][idx % 6],
+            }))}
+        />
+      </ChartRow>
 
       <div className="grid gap-4 lg:grid-cols-3 user-security-overview">
         <section className={`security-permissions-catalog ${expandedSection === "posture" ? "is-expanded" : ""}`} data-expandable-section="posture">
@@ -591,7 +649,7 @@ export default function UsersPage() {
           </div>
         </section>
 
-        <section className={`security-permissions-catalog security-launch-only ${expandedSection === "roles" ? "is-expanded" : ""}`} data-expandable-section="roles">
+        <section className={`security-permissions-catalog ${expandedSection === "roles" ? "is-expanded" : ""}`} data-expandable-section="roles">
           <div className="security-permissions-title">
             <UsersRound size={18} />
             <div>
@@ -639,115 +697,214 @@ export default function UsersPage() {
       </div>
 
       <section className={`security-permissions-catalog security-governance-panel ${expandedSection === "governance" ? "is-expanded" : ""}`} data-expandable-section="governance">
-        <div className="security-permissions-title"><ShieldCheck size={18} /><div><h3>Privileged Access Governance</h3><p>High-impact privileges require an independent decision and are retained in the security audit trail.</p></div><button type="button" className="security-panel-launch" onClick={() => setAccessRequestOpen(true)}>Request Access</button><SectionExpandButton section="governance" expandedSection={expandedSection} onToggle={toggleExpandedSection} /></div>
-        <form className={`mt-4 grid gap-3 md:grid-cols-4 security-popup-form module-form-grid ${accessRequestOpen ? "is-open" : ""}`} onSubmit={requestAccessChange}>
-          <div className="security-popup-form-head"><strong>Request privileged access</strong><button type="button" onClick={() => setAccessRequestOpen(false)} aria-label="Close access request">×</button></div>
-          <select className="module-form-input" value={accessForm.targetUserId} onChange={(event) => setAccessForm((current) => ({ ...current, targetUserId: event.target.value }))} required>
-            <option value="">Select user</option>{users.map((user) => <option key={user.id} value={user.id}>{user.name || user.email}</option>)}
-          </select>
-          <input className="module-form-input" list="security-privilege-options" value={accessForm.privilege} onChange={(event) => setAccessForm((current) => ({ ...current, privilege: event.target.value }))} placeholder="Search or select privilege" required />
-          <datalist id="security-privilege-options">{privilegeOptions.map((privilege) => <option key={privilege} value={privilege} />)}</datalist>
-          <select className="module-form-input" value={accessForm.scope} onChange={(event) => setAccessForm((current) => ({ ...current, scope: event.target.value }))}><option>FACILITY</option><option>DEPARTMENT</option><option>OWN</option><option>GLOBAL</option></select>
-          <input className="module-form-input" value={accessForm.reason} onChange={(event) => setAccessForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Business justification" required />
-          <button type="submit" className="form-btn form-btn-primary"><ShieldCheck size={15} /> Request Approval</button>
-        </form>
+        <div className="security-permissions-title"><ShieldCheck size={18} /><div><h3>Privileged Access Governance</h3><p>High-impact privileges require an independent decision and are retained in the security audit trail.</p></div><button type="button" className="security-panel-launch" onClick={() => openFormModal("access-request")}>Request Access</button><SectionExpandButton section="governance" expandedSection={expandedSection} onToggle={toggleExpandedSection} /></div>
         <div className="mt-4 overflow-auto"><table className="pv-table"><thead><tr><th>Target</th><th>Privilege</th><th>Status</th><th>Requested</th><th>Decision</th></tr></thead><tbody>{accessChanges.length ? accessChanges.slice(0, 8).map((change) => <tr key={change.auditId}><td>{users.find((user) => user.id === change.targetUserId)?.email || change.targetUserId}</td><td>{change.privilege || formatRole(change.roleName)}</td><td>{change.status}</td><td>{formatDate(change.createdAt)}</td><td>{change.status === "PENDING_APPROVAL" ? <span className="flex gap-2"><button type="button" className="topbar-logout-btn" onClick={() => void decideAccessChange(change.auditId, true)}>Approve</button><button type="button" className="topbar-logout-btn" onClick={() => void decideAccessChange(change.auditId, false)}>Reject</button></span> : "Recorded"}</td></tr>) : <tr><td className="pv-empty" colSpan={5}>No access changes awaiting review.</td></tr>}</tbody></table></div>
       </section>
 
-      <section className={`security-form-shell security-launch-only ${createUserOpen ? "is-open" : ""} ${expandedSection === "provisioning" ? "is-expanded" : ""}`} data-expandable-section="provisioning">
-        <div className="security-form-header">
-          <div className="security-form-icon"><UserPlus size={22} /></div>
-          <div>
-            <p>User Account Provisioning</p>
-            <h2>Create User Access</h2>
-            <span>Passwords expire every 30 days. Selected modules control what appears on the user's dashboard.</span>
-          </div>
-          {createUserOpen ? <button type="button" className="security-form-close" onClick={() => setCreateUserOpen(false)} aria-label="Close Create User form">×</button> : <button type="button" className="security-panel-launch" onClick={() => setCreateUserOpen(true)}>Create User</button>}
-          <SectionExpandButton section="provisioning" expandedSection={expandedSection} onToggle={toggleExpandedSection} />
-        </div>
-
-        <form onSubmit={handleSubmit} className="security-user-form module-form-grid">
-          <label className="module-form-field">
-            <span>Full Name</span>
-            <input
-              className="module-form-input"
-              value={form.name}
-              onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-              required
-              placeholder="e.g. Grace Otieno"
-            />
-          </label>
-          <label className="module-form-field">
-            <span>Email / Username</span>
-            <input
-              className="module-form-input"
-              type="email"
-              value={form.email}
-              onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-              required
-              placeholder="user@hospital.co.ke"
-            />
-          </label>
-          <label className="module-form-field">
-            <span>Initial Password</span>
-            <input
-              className="module-form-input"
-              type="password"
-              value={form.password}
-              onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
-              required
-              minLength={12}
-              placeholder="Minimum 12 characters"
-            />
-          </label>
-          <label className="module-form-field">
-            <span>Role</span>
-            <select
-              className="module-form-input"
-              value={form.roleName}
-              onChange={(event) => setForm((current) => ({ ...current, roleName: event.target.value }))}
-            >
-              {roles.map((role) => (
-                <option key={role.name} value={role.name}>
-                  {role.label || formatRole(role.name)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="security-module-access module-form-field is-wide">
-            <div className="security-module-access-head">
-              <div>
-                <span>Module Access <strong className="security-module-count">{form.moduleIds.length}/{MODULE_CATALOG.length} selected</strong></span>
-                <small>Select the modules this user will see after login.</small>
+      <StagedFormModal
+        open={Boolean(activeFormModal)}
+        onClose={() => openFormModal("")}
+        moduleTitle="User & Security"
+        moduleSubtitle="Account provisioning, MFA & governance"
+        stages={[
+          { key: "create-user", title: "Create User", subtitle: "Account, role & modules" },
+          { key: "access-request", title: "Privileged Access", subtitle: "Independent approval" },
+          { key: "mfa", title: "Manage MFA", subtitle: "TOTP enrollment" },
+          { key: "break-glass", title: "Break-Glass", subtitle: "Emergency patient access" },
+          { key: "service-identity", title: "Service Identity", subtitle: "Non-human credential" },
+        ]}
+        activeStage={activeFormModal || "create-user"}
+        onStageChange={(stage) => openFormModal(stage as "create-user" | "access-request" | "mfa" | "break-glass" | "service-identity")}
+        heading={
+          activeFormModal === "create-user" ? "Create User Access"
+          : activeFormModal === "access-request" ? "Request Privileged Access"
+          : activeFormModal === "mfa" ? "Manage Multi-Factor Authentication"
+          : activeFormModal === "break-glass" ? "Grant Emergency Break-Glass Access"
+          : "Register Service Identity"
+        }
+        description={
+          activeFormModal === "create-user" ? "Passwords expire every 30 days. Selected modules control what appears on the user's dashboard."
+          : activeFormModal === "access-request" ? "High-impact privileges require an independent approval and are logged in the audit trail."
+          : activeFormModal === "mfa" ? "Bootstrap or confirm a TOTP authenticator for the current account."
+          : activeFormModal === "break-glass" ? "Emergency access is time-limited, reasoned, and permanently visible to audit."
+          : "Non-human identities remain scoped, non-interactive, and revocable."
+        }
+        onSubmit={
+          activeFormModal === "create-user" ? handleSubmit
+          : activeFormModal === "access-request" ? requestAccessChange
+          : activeFormModal === "service-identity" ? createServiceIdentity
+          : undefined
+        }
+        submitLabel={
+          activeFormModal === "create-user" ? (saving ? "Creating..." : "Create User")
+          : activeFormModal === "access-request" ? "Request Approval"
+          : "Register Identity"
+        }
+        saving={saving || loadingMfa || breakGlassSaving}
+        hideFooter={activeFormModal === "mfa" || activeFormModal === "break-glass"}
+        hidePrevNext
+        maxWidthClass="max-w-4xl"
+      >
+        {activeFormModal === "create-user" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field">
+              <span>Full Name *</span>
+              <input className="module-form-input" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} required placeholder="e.g. Grace Otieno" />
+            </label>
+            <label className="module-form-field">
+              <span>Email / Username *</span>
+              <input className="module-form-input" type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} required placeholder="user@hospital.co.ke" />
+            </label>
+            <label className="module-form-field">
+              <span>Initial Password *</span>
+              <input className="module-form-input" type="password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required minLength={12} placeholder="Minimum 12 characters" />
+            </label>
+            <label className="module-form-field">
+              <span>Role</span>
+              <select className="module-form-input" value={form.roleName} onChange={(event) => setForm((current) => ({ ...current, roleName: event.target.value }))}>
+                {roles.map((role) => (
+                  <option key={role.name} value={role.name}>{role.label || formatRole(role.name)}</option>
+                ))}
+              </select>
+            </label>
+            <div className="security-module-access module-form-field is-wide">
+              <div className="security-module-access-head">
+                <div>
+                  <span>Module Access <strong className="security-module-count">{form.moduleIds.length}/{MODULE_CATALOG.length} selected</strong></span>
+                  <small>Select the modules this user will see after login.</small>
+                </div>
+                <button type="button" onClick={selectAllModules}>
+                  {form.moduleIds.length === MODULE_CATALOG.length ? "Clear All" : "Select All"}
+                </button>
               </div>
-              <button type="button" onClick={selectAllModules}>
-                {form.moduleIds.length === MODULE_CATALOG.length ? "Clear All" : "Select All"}
+              <div className="security-module-grid">
+                {MODULE_CATALOG.map((module) => (
+                  <label key={module.id} className="security-module-option">
+                    <input type="checkbox" checked={form.moduleIds.includes(module.id)} onChange={() => toggleModule(module.id)} />
+                    <span>{module.name}</span>
+                    <small>{module.layer}</small>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {activeFormModal === "access-request" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field">
+              <span>Target User *</span>
+              <select className="module-form-input" value={accessForm.targetUserId} onChange={(event) => setAccessForm((current) => ({ ...current, targetUserId: event.target.value }))} required>
+                <option value="">Select user</option>
+                {users.map((user) => <option key={user.id} value={user.id}>{user.name || user.email}</option>)}
+              </select>
+            </label>
+            <label className="module-form-field">
+              <span>Privilege *</span>
+              <input className="module-form-input" list="security-privilege-options" value={accessForm.privilege} onChange={(event) => setAccessForm((current) => ({ ...current, privilege: event.target.value }))} placeholder="Search or select privilege" required />
+              <datalist id="security-privilege-options">{privilegeOptions.map((privilege) => <option key={privilege} value={privilege} />)}</datalist>
+            </label>
+            <label className="module-form-field">
+              <span>Scope</span>
+              <select className="module-form-input" value={accessForm.scope} onChange={(event) => setAccessForm((current) => ({ ...current, scope: event.target.value }))}>
+                <option>FACILITY</option><option>DEPARTMENT</option><option>OWN</option><option>GLOBAL</option>
+              </select>
+            </label>
+            <label className="module-form-field is-wide">
+              <span>Business Justification *</span>
+              <textarea className="module-form-input" rows={3} value={accessForm.reason} onChange={(event) => setAccessForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Explain why this privilege is needed" required />
+            </label>
+          </div>
+        ) : null}
+
+        {activeFormModal === "mfa" ? (
+          <div className="grid gap-4">
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Email</span>
+                <input className="module-form-input" value={mfaForm.email} onChange={(event) => setMfaForm((current) => ({ ...current, email: event.target.value }))} placeholder="user@hospital.co.ke" />
+              </label>
+              <label className="module-form-field">
+                <span>Password</span>
+                <input className="module-form-input" type="password" value={mfaForm.password} onChange={(event) => setMfaForm((current) => ({ ...current, password: event.target.value }))} placeholder="Current password" />
+              </label>
+              <label className="module-form-field">
+                <span>TOTP Code</span>
+                <input className="module-form-input" value={mfaForm.otp} onChange={(event) => setMfaForm((current) => ({ ...current, otp: event.target.value }))} placeholder="6-digit code" />
+              </label>
+            </div>
+            {mfaBootstrap.secret ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                <div className="font-semibold">MFA secret generated</div>
+                <div className="mt-1 break-all font-mono text-xs">{mfaBootstrap.secret}</div>
+                {mfaBootstrap.otpauthUrl ? <div className="mt-2 break-all text-xs text-emerald-800">{mfaBootstrap.otpauthUrl}</div> : null}
+              </div>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="prf-btn" onClick={() => openFormModal("")}>Cancel</button>
+              <button type="button" className="prf-btn" onClick={() => void submitMfaBootstrap()} disabled={loadingMfa}>
+                <Fingerprint size={15} /> {loadingMfa ? "Working..." : "Bootstrap MFA"}
+              </button>
+              <button type="button" className="prf-btn pri" onClick={() => void submitMfaConfirm()} disabled={loadingMfa}>
+                <ShieldCheck size={15} /> Confirm MFA
               </button>
             </div>
-            <div className="security-module-grid">
-              {MODULE_CATALOG.map((module) => (
-                <label key={module.id} className="security-module-option">
-                  <input
-                    type="checkbox"
-                    checked={form.moduleIds.includes(module.id)}
-                    onChange={() => toggleModule(module.id)}
-                  />
-                  <span>{module.name}</span>
-                  <small>{module.layer}</small>
-                </label>
-              ))}
+          </div>
+        ) : null}
+
+        {activeFormModal === "break-glass" ? (
+          <div className="grid gap-4">
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Patient ID *</span>
+                <input className="module-form-input" value={breakGlassForm.patientId} onChange={(event) => setBreakGlassForm((current) => ({ ...current, patientId: event.target.value }))} placeholder="Patient ID" />
+              </label>
+              <label className="module-form-field">
+                <span>Reason</span>
+                <select className="module-form-input" value={breakGlassForm.reason} onChange={(event) => setBreakGlassForm((current) => ({ ...current, reason: event.target.value }))}>
+                  <option>Emergency treatment</option>
+                  <option>Life-threatening situation</option>
+                  <option>Legal requirement</option>
+                  <option>Coroner investigation</option>
+                </select>
+              </label>
+              <label className="module-form-field">
+                <span>Expires in minutes</span>
+                <input className="module-form-input" type="number" min="15" value={breakGlassForm.expiresInMinutes} onChange={(event) => setBreakGlassForm((current) => ({ ...current, expiresInMinutes: event.target.value }))} />
+              </label>
+              <label className="module-form-field is-wide">
+                <span>Clinical Justification (min 50 chars) *</span>
+                <textarea className="module-form-input" rows={4} value={breakGlassForm.justification} onChange={(event) => setBreakGlassForm((current) => ({ ...current, justification: event.target.value }))} placeholder="Minimum 50 characters of clinical justification" />
+              </label>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="prf-btn" onClick={() => openFormModal("")}>Cancel</button>
+              <button type="button" className="prf-btn pri" onClick={() => void submitBreakGlass()} disabled={breakGlassSaving}>
+                <ShieldAlert size={15} /> {breakGlassSaving ? "Granting..." : "Grant Access"}
+              </button>
             </div>
           </div>
+        ) : null}
 
-          <div className="module-form-footer security-form-footer">
-            <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>
-              <ShieldCheck size={16} />
-              {saving ? "Creating..." : "Create User"}
-            </button>
+        {activeFormModal === "service-identity" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field">
+              <span>Identity Name *</span>
+              <input className="module-form-input" placeholder="e.g. lab-analyzer-sync" value={serviceForm.name} onChange={(event) => setServiceForm((current) => ({ ...current, name: event.target.value }))} required />
+            </label>
+            <label className="module-form-field">
+              <span>Owner Team *</span>
+              <input className="module-form-input" placeholder="e.g. Biomedical IT" value={serviceForm.ownerTeam} onChange={(event) => setServiceForm((current) => ({ ...current, ownerTeam: event.target.value }))} required />
+            </label>
+            <label className="module-form-field">
+              <span>Scope</span>
+              <select className="module-form-input" value={serviceForm.scope} onChange={(event) => setServiceForm((current) => ({ ...current, scope: event.target.value }))}>
+                <option>FACILITY</option><option>DEPARTMENT</option><option>GLOBAL</option>
+              </select>
+            </label>
           </div>
-        </form>
-      </section>
+        ) : null}
+      </StagedFormModal>
 
       <div className="grid gap-4 lg:grid-cols-3 user-security-controls">
         <section className={`security-permissions-catalog ${expandedSection === "mfa" ? "is-expanded" : ""}`} data-expandable-section="mfa">
@@ -757,69 +914,13 @@ export default function UsersPage() {
               <h3>Current User MFA</h3>
               <p>One-time password state for the signed-in account.</p>
             </div>
-            <button type="button" className="security-panel-launch" onClick={() => setMfaOpen(true)}>Manage MFA</button>
+            <button type="button" className="security-panel-launch" onClick={() => openFormModal("mfa")}>Manage MFA</button>
             <SectionExpandButton section="mfa" expandedSection={expandedSection} onToggle={toggleExpandedSection} />
           </div>
           <div className="security-section-summary"><strong>{securityMe?.mfaEnabled ? "MFA is enabled" : "MFA enrollment pending"}</strong><span>{securityMe?.mfaVerifiedAt ? "Authenticator verification is complete." : "Open Manage MFA to bootstrap or confirm an authenticator."}</span></div>
-          <div className={`mt-4 grid gap-3 security-action-surface ${mfaOpen ? "is-open" : ""}`}>
-            <div className="security-popup-form-head"><strong>Manage multi-factor authentication</strong><button type="button" onClick={() => setMfaOpen(false)} aria-label="Close MFA form">×</button></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-slate-500">Enabled</div>
-                <div className="mt-1 text-lg font-black text-slate-900">{securityMe?.mfaEnabled ? "Yes" : "No"}</div>
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-slate-500">Verified</div>
-                <div className="mt-1 text-lg font-black text-slate-900">{securityMe?.mfaVerifiedAt ? "Complete" : "Pending"}</div>
-              </div>
-            </div>
-            <label className="module-form-field">
-              <span>Email</span>
-              <input
-                className="module-form-input"
-                value={mfaForm.email}
-                onChange={(event) => setMfaForm((current) => ({ ...current, email: event.target.value }))}
-                placeholder="user@hospital.co.ke"
-              />
-            </label>
-            <label className="module-form-field">
-              <span>Password</span>
-              <input
-                className="module-form-input"
-                type="password"
-                value={mfaForm.password}
-                onChange={(event) => setMfaForm((current) => ({ ...current, password: event.target.value }))}
-                placeholder="Current password"
-              />
-            </label>
-            <label className="module-form-field">
-              <span>TOTP Code</span>
-              <input
-                className="module-form-input"
-                value={mfaForm.otp}
-                onChange={(event) => setMfaForm((current) => ({ ...current, otp: event.target.value }))}
-                placeholder="6-digit code"
-              />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="topbar-logout-btn" onClick={() => void submitMfaBootstrap()} disabled={loadingMfa}>
-                <Fingerprint size={16} /> {loadingMfa ? "Working..." : "Bootstrap MFA"}
-              </button>
-              <button type="button" className="topbar-logout-btn" onClick={() => void submitMfaConfirm()} disabled={loadingMfa}>
-                <ShieldCheck size={16} /> Confirm MFA
-              </button>
-            </div>
-            {mfaBootstrap.secret ? (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-                <div className="font-semibold">MFA secret generated</div>
-                <div className="mt-1 break-all font-mono text-xs">{mfaBootstrap.secret}</div>
-                {mfaBootstrap.otpauthUrl ? <div className="mt-2 break-all text-xs text-emerald-800">{mfaBootstrap.otpauthUrl}</div> : null}
-              </div>
-            ) : null}
-          </div>
         </section>
 
-        <section className={`security-permissions-catalog security-launch-only ${expandedSection === "sessions" ? "is-expanded" : ""}`} data-expandable-section="sessions">
+        <section className={`security-permissions-catalog ${expandedSection === "sessions" ? "is-expanded" : ""}`} data-expandable-section="sessions">
           <div className="security-permissions-title">
             <Clock3 size={18} />
             <div>
@@ -879,80 +980,23 @@ export default function UsersPage() {
               <h3>Break-Glass</h3>
               <p>Emergency access is logged and reviewable.</p>
             </div>
-            <button type="button" className="security-panel-launch" onClick={() => setBreakGlassOpen(true)}>Grant Access</button>
+            <button type="button" className="security-panel-launch" onClick={() => openFormModal("break-glass")}>Grant Access</button>
             <SectionExpandButton section="break-glass" expandedSection={expandedSection} onToggle={toggleExpandedSection} />
           </div>
           <div className="security-section-summary"><strong>{breakGlassActive.length ? `${breakGlassActive.length} active emergency entr${breakGlassActive.length === 1 ? "y" : "ies"}` : "No active emergency access"}</strong><span>Time-limited break-glass grants remain logged for review.</span></div>
-          <div className={`mt-4 grid gap-3 security-action-surface ${breakGlassOpen ? "is-open" : ""}`}>
-            <div className="security-popup-form-head"><strong>Grant emergency break-glass access</strong><button type="button" onClick={() => setBreakGlassOpen(false)} aria-label="Close break-glass form">×</button></div>
-            <label className="module-form-field">
-              <span>Patient ID</span>
-              <input
-                className="module-form-input"
-                value={breakGlassForm.patientId}
-                onChange={(event) => setBreakGlassForm((current) => ({ ...current, patientId: event.target.value }))}
-                placeholder="Patient ID"
-              />
-            </label>
-            <label className="module-form-field">
-              <span>Reason</span>
-              <select
-                className="module-form-input"
-                value={breakGlassForm.reason}
-                onChange={(event) => setBreakGlassForm((current) => ({ ...current, reason: event.target.value }))}
-              >
-                <option>Emergency treatment</option>
-                <option>Life-threatening situation</option>
-                <option>Legal requirement</option>
-                <option>Coroner investigation</option>
-              </select>
-            </label>
-            <label className="module-form-field">
-              <span>Justification</span>
-              <textarea
-                className="module-form-input"
-                rows={4}
-                value={breakGlassForm.justification}
-                onChange={(event) => setBreakGlassForm((current) => ({ ...current, justification: event.target.value }))}
-                placeholder="Minimum 50 characters of clinical justification"
-              />
-            </label>
-            <label className="module-form-field">
-              <span>Expires in minutes</span>
-              <input
-                className="module-form-input"
-                type="number"
-                min="15"
-                value={breakGlassForm.expiresInMinutes}
-                onChange={(event) => setBreakGlassForm((current) => ({ ...current, expiresInMinutes: event.target.value }))}
-              />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="topbar-logout-btn" onClick={() => void submitBreakGlass()} disabled={breakGlassSaving}>
-                <ShieldAlert size={16} /> {breakGlassSaving ? "Granting..." : "Grant Access"}
-              </button>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-              <div className="mb-2 text-sm font-semibold text-slate-900">Active entries</div>
-              {breakGlassActive.length ? (
-                <div className="grid gap-2">
-                  {breakGlassActive.map((entry) => (
-                    <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-                      <div>
-                        <div className="font-semibold text-slate-900">{entry.reason}</div>
-                        <div className="text-slate-500">{entry.patientId} • Expires {formatDate(entry.expiresAt)}</div>
-                      </div>
-                      <button type="button" className="topbar-logout-btn" onClick={() => void revokeBreakGlass(entry.patientId)}>
-                        Revoke
-                      </button>
-                    </div>
-                  ))}
+          {breakGlassActive.length ? (
+            <div className="mt-3 grid gap-2">
+              {breakGlassActive.map((entry) => (
+                <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+                  <div>
+                    <div className="font-semibold text-slate-900">{entry.reason}</div>
+                    <div className="text-slate-500">{entry.patientId} • Expires {formatDate(entry.expiresAt)}</div>
+                  </div>
+                  <button type="button" className="topbar-logout-btn" onClick={() => void revokeBreakGlass(entry.patientId)}>Revoke</button>
                 </div>
-              ) : (
-                <div className="text-sm text-slate-500">No active break-glass entries.</div>
-              )}
+              ))}
             </div>
-          </div>
+          ) : null}
         </section>
       </div>
 
@@ -1041,29 +1085,50 @@ export default function UsersPage() {
         </div>
       </section>
 
-      {selectedUser ? (
-        <div className="security-user-detail-overlay" role="dialog" aria-modal="true" aria-label="Selected user details">
-          <section className="security-user-detail-card">
-            <header className="security-user-detail-header">
-              <div><span>SELECTED USER</span><h2>{selectedUser.name || selectedUser.email}</h2><p>{selectedUser.email}</p></div>
-              <button type="button" className="security-user-detail-close" onClick={() => setSelectedUser(null)} aria-label="Close user details">×</button>
-            </header>
-            <div className="security-user-detail-grid">
+      <StagedFormModal
+        open={Boolean(selectedUser)}
+        onClose={() => setSelectedUser(null)}
+        moduleTitle="User & Security"
+        moduleSubtitle="Account details & access controls"
+        stages={[{ key: "user", title: "Account Details", subtitle: "Role, MFA & module access" }]}
+        activeStage="user"
+        banner={
+          selectedUser
+            ? {
+                label: "SELECTED USER",
+                title: selectedUser.name || selectedUser.email,
+                line: selectedUser.email,
+                chip: selectedUser.status,
+                chipTone: String(selectedUser.status).toUpperCase() === "ACTIVE" ? "ok" : "bad",
+              }
+            : undefined
+        }
+        heading={selectedUser ? selectedUser.name || selectedUser.email : "User Details"}
+        description={selectedUser?.email}
+        hideFooter
+        hidePrevNext
+      >
+        {selectedUser ? (
+          <div style={{ display: "grid", gap: "16px" }}>
+            <div className="security-user-detail-grid" style={{ padding: 0 }}>
               <div><small>ROLE</small><strong>{formatRole(selectedUser.role?.name)}</strong></div>
               <div><small>STATUS</small><strong>{selectedUser.status}</strong></div>
               <div><small>PASSWORD EXPIRY</small><strong>{formatDate(selectedUser.passwordExpiresAt)}</strong><span>{selectedUser.passwordExpiresInDays ?? 0} days remaining</span></div>
               <div><small>MFA</small><strong>{selectedUser.mfaEnabled ? "Enabled" : "Not enrolled"}</strong><span>{selectedUser.mfaVerifiedAt ? "Verified" : "Verification pending"}</span></div>
               <div className="is-wide"><small>MODULE ACCESS</small><strong>{moduleNames(selectedUser)}</strong></div>
             </div>
-            <footer className="security-user-detail-actions"><button type="button" className="security-danger-btn" onClick={() => void deleteUser(selectedUser)}><Trash2 size={15} /> Delete User</button><button type="button" className="topbar-logout-btn" onClick={() => { void toggleUserStatus(selectedUser); setSelectedUser(null); }}>{String(selectedUser.status).toUpperCase() === "ACTIVE" ? "Suspend User" : "Activate User"}</button><button type="button" className="topbar-logout-btn" onClick={() => { void resetMfa(selectedUser.id); setSelectedUser(null); }}>Reset MFA</button></footer>
-          </section>
-        </div>
-      ) : null}
+            <footer className="security-user-detail-actions" style={{ padding: 0, borderTop: "none" }}>
+              <button type="button" className="security-danger-btn" onClick={() => void deleteUser(selectedUser)}><Trash2 size={15} /> Delete User</button>
+              <button type="button" className="topbar-logout-btn" onClick={() => { void toggleUserStatus(selectedUser); setSelectedUser(null); }}>{String(selectedUser.status).toUpperCase() === "ACTIVE" ? "Suspend User" : "Activate User"}</button>
+              <button type="button" className="topbar-logout-btn" onClick={() => { void resetMfa(selectedUser.id); setSelectedUser(null); }}>Reset MFA</button>
+            </footer>
+          </div>
+        ) : null}
+      </StagedFormModal>
 
       <div className="grid gap-4 lg:grid-cols-2 user-security-monitoring">
         <section className={`security-permissions-catalog ${expandedSection === "service-identities" ? "is-expanded" : ""}`} data-expandable-section="service-identities">
-          <div className="security-permissions-title"><KeyRound size={18} /><div><h3>Service Identities</h3><p>Non-human identities remain scoped, non-interactive, and revocable.</p></div><button type="button" className="security-panel-launch" onClick={() => setServiceIdentityOpen(true)}>Register Identity</button><SectionExpandButton section="service-identities" expandedSection={expandedSection} onToggle={toggleExpandedSection} /></div>
-          <form className={`mt-4 grid gap-2 md:grid-cols-4 security-popup-form module-form-grid ${serviceIdentityOpen ? "is-open" : ""}`} onSubmit={createServiceIdentity}><div className="security-popup-form-head"><strong>Register service identity</strong><button type="button" onClick={() => setServiceIdentityOpen(false)} aria-label="Close service identity form">×</button></div><input className="module-form-input" placeholder="Identity name" value={serviceForm.name} onChange={(event) => setServiceForm((current) => ({ ...current, name: event.target.value }))} required /><input className="module-form-input" placeholder="Owner team" value={serviceForm.ownerTeam} onChange={(event) => setServiceForm((current) => ({ ...current, ownerTeam: event.target.value }))} required /><select className="module-form-input" value={serviceForm.scope} onChange={(event) => setServiceForm((current) => ({ ...current, scope: event.target.value }))}><option>FACILITY</option><option>DEPARTMENT</option><option>GLOBAL</option></select><button className="form-btn form-btn-primary" type="submit">Register</button></form>
+          <div className="security-permissions-title"><KeyRound size={18} /><div><h3>Service Identities</h3><p>Non-human identities remain scoped, non-interactive, and revocable.</p></div><button type="button" className="security-panel-launch" onClick={() => openFormModal("service-identity")}>Register Identity</button><SectionExpandButton section="service-identities" expandedSection={expandedSection} onToggle={toggleExpandedSection} /></div>
           <div className="mt-4 overflow-auto"><table className="pv-table"><thead><tr><th>Name</th><th>Scope</th><th>Status</th><th>Action</th></tr></thead><tbody>{serviceIdentities.length ? serviceIdentities.map((identity: any) => <tr key={identity.id}><td><strong>{identity.name}</strong><br /><small>{identity.ownerTeam || "Unassigned owner"}</small></td><td>{identity.scope || "FACILITY"}</td><td>{identity.status || "ACTIVE"}</td><td>{identity.status !== "REVOKED" ? <button type="button" className="topbar-logout-btn" onClick={() => void revokeServiceIdentity(identity.id)}>Revoke</button> : "Revoked"}</td></tr>) : <tr><td className="pv-empty" colSpan={4}>No service identities registered.</td></tr>}</tbody></table></div>
         </section>
         <section className={`security-permissions-catalog ${expandedSection === "security-events" ? "is-expanded" : ""}`} data-expandable-section="security-events">

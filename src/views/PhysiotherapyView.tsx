@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -94,6 +96,7 @@ export default function PhysiotherapyView() {
   const [workflowLoading, setWorkflowLoading] = useState(false);
   const [queuePatientId, setQueuePatientId] = useState("");
   const [waitingCheckInDate, setWaitingCheckInDate] = useState(todayValue());
+  const { inWorkspace } = useWorkspaceShell();
 
   const [referralForm, setReferralForm] = useState({ patientId: "", diagnosis: "", reasonForReferral: "", relevantInvestigations: "", doctorInstructions: "", urgency: "ROUTINE" });
   const [triageForm, setTriageForm] = useState({ urgency: "SOON", dueDate: todayValue(), dueTime: nowTime(), triageNotes: "" });
@@ -196,8 +199,8 @@ export default function PhysiotherapyView() {
       if (action === "queue-patient") setWorkflowPopup("queue");
     };
     const handleWaitingList = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleKey?: string }>).detail;
-      if (detail?.moduleKey !== "physiotherapy") return;
+      const detail = (event as CustomEvent<{ moduleKey?: string; departmentId?: string }>).detail;
+      if (detail?.moduleKey !== "physiotherapy" && detail?.departmentId !== "PHYSIOTHERAPY") return;
       setWorkflowPopup("waiting");
       setWorkflowLoading(true);
       api.get("/opd/queue/board", { params: { departmentId: "PHYSIOTHERAPY" } })
@@ -210,7 +213,20 @@ export default function PhysiotherapyView() {
     };
     window.addEventListener("hmis:physiotherapy-sidebar-action", handleSidebarAction);
     window.addEventListener("hmis:open-module-waiting-list", handleWaitingList);
-    return () => {
+    const handleStageSwitch = (stage: string) => {
+    if (stage === "referral") setModal("referral");
+    else if (stage === "triage") { if (requireReferral()) setModal("triage"); }
+    else if (stage === "assessment") openAssessment();
+    else if (stage === "plan") openPlan();
+    else if (stage === "session") openSession();
+    else if (stage === "outcome") openOutcome();
+    else if (stage === "non-attendance") { if (requireReferral()) setModal("non-attendance"); }
+    else if (stage === "discharge") openDischarge();
+    else if (stage === "device") { if (requireReferral()) { setDeviceForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("device"); } }
+    else if (stage === "homeExercise") { if (requireReferral()) { setHomeExerciseForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("homeExercise"); } }
+  };
+
+  return () => {
       window.removeEventListener("hmis:physiotherapy-sidebar-action", handleSidebarAction);
       window.removeEventListener("hmis:open-module-waiting-list", handleWaitingList);
     };
@@ -251,6 +267,35 @@ export default function PhysiotherapyView() {
     { label: "Reviews", value: totals.outcomeReviews || 0, color: "#d97706", icon: LineChart },
     { label: "Discharges", value: totals.discharges || 0, color: "#0891b2", icon: CheckCircle2 },
   ];
+
+  useWorkspaceSectionSync({
+    moduleId: 49,
+    onOverview: () => {
+      setModal("");
+      setWorkflowPopup("");
+    },
+    onAction: (actionId, modalKey) => {
+      const action = modalKey || actionId;
+      setWorkflowPopup("");
+      if (action === "referral") setModal("referral");
+      else if (action === "triage") { if (requireReferral()) setModal("triage"); }
+      else if (action === "assessment") openAssessment();
+      else if (action === "plan") openPlan();
+      else if (action === "session") openSession();
+      else if (action === "outcomes" || action === "outcome") openOutcome();
+      else if (action === "device") {
+        if (requireReferral()) {
+          setDeviceForm((prev) => ({ ...prev, patientId: selectedReferral.patientId }));
+          setModal("device");
+        }
+      } else if (action === "homeExercise") {
+        if (requireReferral()) {
+          setHomeExerciseForm((prev) => ({ ...prev, patientId: selectedReferral.patientId }));
+          setModal("homeExercise");
+        }
+      } else if (action === "discharge") openDischarge();
+    },
+  });
 
   const requireReferral = () => {
     if (selectedReferral?.referralId) return true;
@@ -497,6 +542,19 @@ export default function PhysiotherapyView() {
     }
   };
 
+  const handleStageSwitch = (stage: string) => {
+    if (stage === "referral") setModal("referral");
+    else if (stage === "triage") { if (requireReferral()) setModal("triage"); }
+    else if (stage === "assessment") openAssessment();
+    else if (stage === "plan") openPlan();
+    else if (stage === "session") openSession();
+    else if (stage === "outcome") openOutcome();
+    else if (stage === "non-attendance") { if (requireReferral()) setModal("non-attendance"); }
+    else if (stage === "discharge") openDischarge();
+    else if (stage === "device") { if (requireReferral()) { setDeviceForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("device"); } }
+    else if (stage === "homeExercise") { if (requireReferral()) { setHomeExerciseForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("homeExercise"); } }
+  };
+
   return (
     <div className="nursing-view physiotherapy-view">
       <div className="pv-header">
@@ -507,7 +565,9 @@ export default function PhysiotherapyView() {
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={load}><RefreshCw size={15} /> Refresh</button>
           <button type="button" className="nursing-action-btn" onClick={() => setModal("referral")}><Plus size={15} /> New Referral</button>
-          <button type="button" className="nursing-action-btn is-blue" onClick={openAssessment}><Stethoscope size={15} /> Initial Assessment</button>
+          {!inWorkspace ? (
+            <button type="button" className="nursing-action-btn is-blue" onClick={openAssessment}><Stethoscope size={15} /> Initial Assessment</button>
+          ) : null}
         </div>
       </div>
 
@@ -664,7 +724,7 @@ export default function PhysiotherapyView() {
       </div>
 
       {modal === "referral" ? (
-        <PhysioModal tone="success" title="Create Physiotherapy Referral" subtitle="Referrals appear in the incoming queue and urgent cases flag the physiotherapist on duty." onSubmit={saveReferral} onClose={() => setModal("")} saving={saving === "referral"} saveText="Send Referral">
+        <PhysioModal tone="success" title="Create Physiotherapy Referral" subtitle="Referrals appear in the incoming queue and urgent cases flag the physiotherapist on duty." onSubmit={saveReferral} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "referral"} saveText="Send Referral">
           <div className="physio-form-grid">
             <Field label="Patient" wide><select required value={referralForm.patientId} onChange={(e) => setReferralForm({ ...referralForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
             <Field label="Diagnosis"><input required value={referralForm.diagnosis} onChange={(e) => setReferralForm({ ...referralForm, diagnosis: e.target.value })} /></Field>
@@ -677,7 +737,7 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "triage" ? (
-        <PhysioModal tone="info" title="Triage Referral" subtitle="Set urgency and expected response time: urgent, within 24 hours, or routine within 3 working days." onSubmit={saveTriage} onClose={() => setModal("")} saving={saving === "triage"} saveText="Save Triage">
+        <PhysioModal tone="info" title="Triage Referral" subtitle="Set urgency and expected response time: urgent, within 24 hours, or routine within 3 working days." onSubmit={saveTriage} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "triage"} saveText="Save Triage">
           <div className="physio-form-grid">
             <Field label="Urgency"><select value={triageForm.urgency} onChange={(e) => setTriageForm({ ...triageForm, urgency: e.target.value })}><option>URGENT</option><option>SOON</option><option>ROUTINE</option></select></Field>
             <Field label="Due date"><input type="date" value={triageForm.dueDate} onChange={(e) => setTriageForm({ ...triageForm, dueDate: e.target.value })} /></Field>
@@ -688,7 +748,7 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "assessment" ? (
-        <PhysioModal tone="success" title="Initial Assessment" subtitle="Capture subjective history, objective measures, pain, functional score, and baseline treatment goals." onSubmit={saveAssessment} onClose={() => setModal("")} saving={saving === "assessment"} saveText="Save Assessment">
+        <PhysioModal tone="success" title="Initial Assessment" subtitle="Capture subjective history, objective measures, pain, functional score, and baseline treatment goals." onSubmit={saveAssessment} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "assessment"} saveText="Save Assessment">
           <div className="physio-form-grid">
             <Field label="Referral diagnosis"><input required value={assessmentForm.referralDiagnosis} onChange={(e) => setAssessmentForm({ ...assessmentForm, referralDiagnosis: e.target.value })} /></Field>
             <Field label="Pain score 0-10"><input required type="number" min="0" max="10" value={assessmentForm.painScore} onChange={(e) => setAssessmentForm({ ...assessmentForm, painScore: e.target.value })} /></Field>
@@ -713,7 +773,7 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "plan" ? (
-        <PhysioModal tone="purple" title="Treatment Plan" subtitle="Define goals, session frequency, and standardised interventions visible to doctors and ward nurses." onSubmit={savePlan} onClose={() => setModal("")} saving={saving === "plan"} saveText="Save Plan">
+        <PhysioModal tone="purple" title="Treatment Plan" subtitle="Define goals, session frequency, and standardised interventions visible to doctors and ward nurses." onSubmit={savePlan} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "plan"} saveText="Save Plan">
           <div className="physio-form-grid">
             <Field label="Physiotherapy diagnosis" wide><textarea value={planForm.physiotherapyDiagnosis} onChange={(e) => setPlanForm({ ...planForm, physiotherapyDiagnosis: e.target.value })} /></Field>
             <Field label="Short-term goals" wide><input value={planForm.shortTermGoals} onChange={(e) => setPlanForm({ ...planForm, shortTermGoals: e.target.value })} /></Field>
@@ -726,7 +786,7 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "session" ? (
-        <PhysioModal tone="blue" title="Session Record" subtitle="Document attendance, interventions, parameters, response, adverse events, and progress toward goals." onSubmit={saveSession} onClose={() => setModal("")} saving={saving === "session"} saveText="Save Session">
+        <PhysioModal tone="blue" title="Session Record" subtitle="Document attendance, interventions, parameters, response, adverse events, and progress toward goals." onSubmit={saveSession} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "session"} saveText="Save Session">
           <div className="physio-form-grid">
             <Field label="Date"><input type="date" value={sessionForm.sessionDate} onChange={(e) => setSessionForm({ ...sessionForm, sessionDate: e.target.value })} /></Field>
             <Field label="Time"><input type="time" value={sessionForm.sessionTime} onChange={(e) => setSessionForm({ ...sessionForm, sessionTime: e.target.value })} /></Field>
@@ -748,7 +808,7 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "outcome" ? (
-        <PhysioModal tone="warning" title="Outcome Measurement and Goal Review" subtitle="Repeat baseline measures and compare progress. Slow progress requires clinical reasoning." onSubmit={saveOutcome} onClose={() => setModal("")} saving={saving === "outcome"} saveText="Save Review">
+        <PhysioModal tone="warning" title="Outcome Measurement and Goal Review" subtitle="Repeat baseline measures and compare progress. Slow progress requires clinical reasoning." onSubmit={saveOutcome} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "outcome"} saveText="Save Review">
           <div className="physio-form-grid">
             <Field label="Review date"><input type="date" value={outcomeForm.reviewDate} onChange={(e) => setOutcomeForm({ ...outcomeForm, reviewDate: e.target.value })} /></Field>
             <Field label="Review time"><input type="time" value={outcomeForm.reviewTime} onChange={(e) => setOutcomeForm({ ...outcomeForm, reviewTime: e.target.value })} /></Field>
@@ -765,13 +825,13 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "non-attendance" ? (
-        <PhysioModal tone="danger" title="Document Non-Attendance" subtitle="A referral can only close without assessment when a clear reason is recorded." onSubmit={saveNonAttendance} onClose={() => setModal("")} saving={saving === "non-attendance"} saveText="Close Referral">
+        <PhysioModal tone="danger" title="Document Non-Attendance" subtitle="A referral can only close without assessment when a clear reason is recorded." onSubmit={saveNonAttendance} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "non-attendance"} saveText="Close Referral">
           <div className="physio-form-grid"><Field label="Reason" wide><textarea required value={nonAttendanceForm.reason} onChange={(e) => setNonAttendanceForm({ reason: e.target.value })} /></Field></div>
         </PhysioModal>
       ) : null}
 
       {modal === "discharge" ? (
-        <PhysioModal tone="teal" title="Discharge and Outcome Summary" subtitle="Send final physiotherapy outcomes to the referring EMR view and request follow-up appointment when needed." onSubmit={saveDischarge} onClose={() => setModal("")} saving={saving === "discharge"} saveText="Save Discharge">
+        <PhysioModal tone="teal" title="Discharge and Outcome Summary" subtitle="Send final physiotherapy outcomes to the referring EMR view and request follow-up appointment when needed." onSubmit={saveDischarge} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "discharge"} saveText="Save Discharge">
           <div className="physio-form-grid">
             <Field label="Sessions attended"><input type="number" value={dischargeForm.totalSessionsAttended} onChange={(e) => setDischargeForm({ ...dischargeForm, totalSessionsAttended: e.target.value })} /></Field>
             <Field label="Final pain score"><input type="number" value={dischargeForm.finalPainScore} onChange={(e) => setDischargeForm({ ...dischargeForm, finalPainScore: e.target.value })} /></Field>
@@ -789,7 +849,7 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "device" ? (
-        <PhysioModal tone="purple" title="Prescribe & Issue Assistive Device" subtitle="Issue mobility aid or orthosis with gait training and precautions." onSubmit={saveDevice} onClose={() => setModal("")} saving={saving === "device"} saveText="Issue Device">
+        <PhysioModal tone="purple" title="Prescribe & Issue Assistive Device" subtitle="Issue mobility aid or orthosis with gait training and precautions." onSubmit={saveDevice} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "device"} saveText="Issue Device">
           <div className="physio-form-grid">
             <Field label="Device Type"><select value={deviceForm.deviceType} onChange={(e) => setDeviceForm({ ...deviceForm, deviceType: e.target.value })}><option>Axillary Crutches</option><option>Elbow Crutches</option><option>Zimmer Frame / Walker</option><option>Standard Wheelchair</option><option>Ankle-Foot Orthosis (AFO)</option><option>Lumbosacral Corset</option><option>Philadelphia Cervical Collar</option></select></Field>
             <Field label="Size / Specification"><input value={deviceForm.specification} onChange={(e) => setDeviceForm({ ...deviceForm, specification: e.target.value })} placeholder="e.g. Adult Medium, 5'6''-5'10''" required /></Field>
@@ -800,7 +860,7 @@ export default function PhysiotherapyView() {
       ) : null}
 
       {modal === "homeExercise" ? (
-        <PhysioModal tone="teal" title="Prescribe Home Exercise Programme" subtitle="Build home exercise plan with repetitions, precautions, and review schedule." onSubmit={saveHomeExercise} onClose={() => setModal("")} saving={saving === "homeExercise"} saveText="Prescribe Programme">
+        <PhysioModal tone="teal" title="Prescribe Home Exercise Programme" subtitle="Build home exercise plan with repetitions, precautions, and review schedule." onSubmit={saveHomeExercise} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "homeExercise"} saveText="Prescribe Programme">
           <div className="physio-form-grid">
             <Field label="Programme Title" wide><input value={homeExerciseForm.programmeTitle} onChange={(e) => setHomeExerciseForm({ ...homeExerciseForm, programmeTitle: e.target.value })} required /></Field>
             <Field label="Exercise List (one per line)" wide><textarea rows={5} value={homeExerciseForm.exercisesText} onChange={(e) => setHomeExerciseForm({ ...homeExerciseForm, exercisesText: e.target.value })} required /></Field>
@@ -826,28 +886,48 @@ function PhysioInfo({ title, rows }: { title: string; rows: Array<[string, React
   );
 }
 
-function PhysioModal({ tone = "info", title, subtitle, onClose, onSubmit, saving, saveText, children }: { tone?: "success" | "info" | "purple" | "blue" | "warning" | "danger" | "teal"; title: string; subtitle: string; onClose: () => void; onSubmit: (event: FormEvent) => void; saving: boolean; saveText: string; children: ReactNode }) {
+function PhysioModal({ tone = "info", title, subtitle, onClose, onStageChange, onSubmit, saving, saveText, children }: { tone?: "success" | "info" | "purple" | "blue" | "warning" | "danger" | "teal"; title: string; subtitle: string; onClose: () => void; onStageChange?: (stage: string) => void; onSubmit: (event: FormEvent) => void; saving: boolean; saveText: string; children: ReactNode }) {
+  const stageKey =
+    title.includes("Referral") && title.includes("Create") ? "referral"
+      : title.includes("Triage") ? "triage"
+      : title.includes("Assessment") ? "assessment"
+      : title.includes("Treatment Plan") ? "plan"
+      : title.includes("Session") ? "session"
+      : title.includes("Outcome") ? "outcome"
+      : title.includes("Non-Attendance") ? "non-attendance"
+      : title.includes("Discharge") ? "discharge"
+      : title.includes("Assistive") ? "device"
+      : "homeExercise";
+  const chipTone = tone === "danger" ? "bad" : tone === "warning" ? "warn" : "ok";
   return (
-    <div className="module-form-overlay">
-      <form className={`module-form-panel modal-panel module-form-panel-physiotherapy physio-modal tone-${tone}`} onSubmit={onSubmit}>
-        <div className="module-form-header">
-          <div className="module-form-heading">
-            <div className="module-form-icon"><HeartPulse size={21} /></div>
-            <div>
-              <div className="module-form-kicker">Physiotherapy & Rehabilitation</div>
-              <h2 className="module-form-title">{title}</h2>
-            </div>
-          </div>
-          <div className="unified-rail-details tone-teal" aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div></div>
-          <button type="button" className="module-form-close" onClick={onClose} aria-label="Close form"><X size={18} /></button>
-        </div>
-        <div className="module-form-intro"><p className="module-form-note">{subtitle}</p></div>
-        <div className="module-form-body physio-form-body">{children}</div>
-        <div className="module-form-footer">
-          <button type="button" className="form-btn form-btn-cancel" onClick={onClose}>Cancel</button>
-          <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}><CheckCircle2 size={15} /> {saving ? "Saving..." : saveText}</button>
-        </div>
-      </form>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Physiotherapy"
+      moduleSubtitle="Rehabilitation care pathway"
+      stages={[
+        { key: "referral", title: "Referral", subtitle: "Intake & urgency" },
+        { key: "triage", title: "Triage", subtitle: "Priority & SLA" },
+        { key: "assessment", title: "Assessment", subtitle: "ROM & baseline" },
+        { key: "plan", title: "Care Plan", subtitle: "Goals & freq." },
+        { key: "session", title: "Session", subtitle: "Therapy log" },
+        { key: "outcome", title: "Outcomes", subtitle: "Goal review" },
+        { key: "device", title: "Assistive Aid", subtitle: "Mobility device" },
+        { key: "homeExercise", title: "Home Program", subtitle: "Exercise plan" },
+        { key: "non-attendance", title: "DNA / Close", subtitle: "Non-attendance" },
+        { key: "discharge", title: "Discharge", subtitle: "Final summary" },
+      ]}
+      activeStage={stageKey}
+      onStageChange={onStageChange}
+      heading={title}
+      description={subtitle}
+      banner={{ label: "PHYSIOTHERAPY", title, chip: tone === "danger" ? "CLOSED" : "ACTIVE", chipTone }}
+      saving={saving}
+      onSubmit={onSubmit}
+      submitLabel={saveText}
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
   );
 }

@@ -4,6 +4,7 @@ import { useRouter } from "../lib/navigation";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 import { FormDialog } from "../components/workspace/FormDialog";
 import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
@@ -76,6 +77,7 @@ export default function PortalView() {
   useEffect(() => {
     loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   useEffect(() => {
     const refresh = () => void loadData();
@@ -229,8 +231,19 @@ export default function PortalView() {
         onClose={() => setAddModal(false)}
         title="Manage Portal Access"
         subtitle="Grant or update a patient's access to the patient portal."
+        kicker="Patient Portal"
+        railTitle="Portal Desk"
+        railSubtitle="Access & record requests"
+        stages={[
+          { key: "access", title: "Portal Access", subtitle: "Credentials & status" },
+          { key: "request", title: "Record Request", subtitle: "Release authorization" },
+        ]}
+        activeStage="access"
+        onStageChange={(next) => {
+          if (next === "request") { setAddModal(false); setRequestModal(true); }
+        }}
         icon={<ModuleIcon name="vpn_key" />}
-        size="md"
+        size="lg"
         submitLabel={granting ? "Saving..." : "Save Access"}
         submitting={granting}
         isDirty={Boolean(accountForm.patientId || accountForm.email || accountForm.password)}
@@ -270,8 +283,19 @@ export default function PortalView() {
         onClose={() => setRequestModal(false)}
         title="Request Medical Records"
         subtitle="Submit a patient record request for identity and Medical Records Officer review."
+        kicker="Patient Portal"
+        railTitle="Portal Desk"
+        railSubtitle="Access & record requests"
+        stages={[
+          { key: "access", title: "Portal Access", subtitle: "Credentials & status" },
+          { key: "request", title: "Record Request", subtitle: "Release authorization" },
+        ]}
+        activeStage="request"
+        onStageChange={(next) => {
+          if (next === "access") { setRequestModal(false); setAddModal(true); }
+        }}
         icon={<ModuleIcon name="description" />}
-        size="md"
+        size="lg"
         submitLabel={requesting ? "Submitting..." : "Submit Request"}
         submitting={requesting}
         isDirty={Boolean(requestForm.patientId || requestForm.dateRange)}

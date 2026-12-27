@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { FormDialog } from "../components/workspace/FormDialog";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
 type HelpdeskTicket = {
@@ -92,6 +93,7 @@ const toastTone = (message: string) => {
 };
 
 export default function HelpdeskView() {
+  const { inWorkspace } = useWorkspaceShell();
   const [dashboard, setDashboard] = useState<any>(null);
   const [report, setReport] = useState<any>(null);
   const [catalog, setCatalog] = useState<any>(null);
@@ -121,9 +123,12 @@ export default function HelpdeskView() {
 
   useWorkspaceSectionSync({
     moduleId: 29,
-    onOverview: () => setShowCreate(false),
+    onOverview: () => { setShowCreate(false); setFilters({ team: "ALL", priority: "ALL", status: "ALL", search: "" }); },
     onAction: (action) => {
       if (action === "new-ticket") setShowCreate(true);
+      else if (action.startsWith("team-")) setFilters((current) => ({ ...current, team: action.slice(5) }));
+      else if (action === "critical") setFilters((current) => ({ ...current, priority: "CRITICAL" }));
+      else if (action === "escalated") setFilters((current) => ({ ...current, status: "ESCALATED" }));
     },
   });
 
@@ -273,7 +278,7 @@ export default function HelpdeskView() {
         </div>
         <div className="helpdesk-header-actions">
           <button type="button" onClick={() => void loadData()} className="helpdesk-action-btn"><RefreshCw size={16} /> Refresh</button>
-          <button type="button" onClick={() => setShowCreate(true)} className="helpdesk-action-btn primary"><LifeBuoy size={16} /> Create Routed Ticket</button>
+          {!inWorkspace ? <button type="button" onClick={() => setShowCreate(true)} className="helpdesk-action-btn primary"><LifeBuoy size={16} /> Create Routed Ticket</button> : null}
         </div>
       </div>
 
@@ -301,6 +306,32 @@ export default function HelpdeskView() {
         <div><span>Resolution SLA</span><strong>{report?.slaCompliance ?? dashboard?.sla?.complianceRate ?? 100}%</strong></div>
       </section>
 
+      <ChartRow>
+        <DonutChartCard
+          title="SLA Health Mix"
+          subtitle="On-target vs approaching vs breached tickets"
+          centerLabel="Tickets"
+          data={[
+            { label: "On Target", value: Number(totals.onTarget ?? 0), color: "#16a34a" },
+            { label: "Approaching", value: Number(totals.approaching ?? 0), color: "#f59e0b" },
+            { label: "Breached", value: Number(totals.overdue ?? 0), color: "#dc2626" },
+          ]}
+          emptyText="No SLA ticket data yet."
+        />
+        <BarChartCard
+          title="Tickets by Support Team"
+          subtitle="Open queue volume routed per department"
+          data={teamOptions
+            .filter((team: string) => team !== "ALL")
+            .map((team: string, idx: number) => ({
+              label: team.replace(/_/g, " "),
+              value: Number(byTeam[team] ?? 0),
+              color: ["#2563eb", "#0d9488", "#7c3aed", "#f59e0b"][idx % 4],
+            }))}
+          emptyText="No routed team tickets yet."
+        />
+      </ChartRow>
+
       <div className="helpdesk-team-grid">
         {teamOptions.filter((team: string) => team !== "ALL").map((team: string) => (
           <button
@@ -321,8 +352,15 @@ export default function HelpdeskView() {
         onClose={() => setShowCreate(false)}
         title="Create Routed Ticket"
         subtitle="Category selection automatically places the ticket into the right team queue."
+        kicker="Support Services"
+        railTitle="Helpdesk Intake"
+        railSubtitle="Routing & SLA classification"
+        stages={[
+          { key: "ticket", title: "Ticket Details", subtitle: "Category, priority & issue" },
+        ]}
+        activeStage="ticket"
         icon={<LifeBuoy size={18} />}
-        size="md"
+        size="lg"
         submitLabel={saving === "create" ? "Creating..." : "Create Ticket"}
         submitting={saving === "create"}
         isDirty={Boolean(form.subject || form.description || form.location)}

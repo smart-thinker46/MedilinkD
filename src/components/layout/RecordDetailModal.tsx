@@ -442,7 +442,7 @@ export function RecordDetailModal({ record, onClose, inline = false }: RecordDet
       ? rawVisits.map((v: any, index: number) => ({
           id: v.id || `VISIT-${index + 1}`,
           type: v.visitType || v.type || `${record.moduleName} Visit`,
-          date: formatEncDate(v.visitDate || v.createdAt || v.date),
+          date: formatEncDate(v.visitDate || v.startedAt || v.checkInAt || v.createdAt || v.date),
           location: v.department || record.moduleName,
           status: v.status || "OPEN",
           clinician: v.attendingDoctor || v.clinicianName || "Not assigned",

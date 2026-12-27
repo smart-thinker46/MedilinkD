@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { FormDialog } from "../components/workspace/FormDialog";
 import {
@@ -227,6 +228,30 @@ const emptyFalls = {
 const emptyTask = { title: "", details: "", priority: "MEDIUM", dueAt: "" };
 const emptyIncident = { category: "FALL_RISK", severity: "MEDIUM", description: "", actionTaken: "" };
 
+const NURSING_FORM_STAGES = [
+  { key: "assessment", title: "Assessment", subtitle: "History & risks" },
+  { key: "vitals", title: "Vital Signs", subtitle: "EWS observations" },
+  { key: "care-plan", title: "Care Plan", subtitle: "NANDA / goals" },
+  { key: "mar-admin", title: "MAR Admin", subtitle: "Give medication" },
+  { key: "vip-score", title: "IV VIP Score", subtitle: "Cannula check" },
+  { key: "fluid", title: "Fluid Balance", subtitle: "Intake & output" },
+  { key: "wound", title: "Wound Care", subtitle: "Dressing & stage" },
+  { key: "braden", title: "Braden Scale", subtitle: "Pressure risk" },
+  { key: "falls", title: "Falls Risk", subtitle: "Safety score" },
+  { key: "task", title: "Nursing Task", subtitle: "Assign care" },
+  { key: "reconciliation", title: "Med. Recon", subtitle: "Home meds" },
+  { key: "handover", title: "Handover", subtitle: "ISBAR shift" },
+  { key: "incident", title: "Incident", subtitle: "Safety report" },
+  { key: "discharge", title: "Discharge", subtitle: "Ward clearance" },
+] as const;
+
+const NURSING_ADMIN_STAGES = [
+  { key: "assign", title: "Assign Nurse", subtitle: "Primary RN" },
+  { key: "escalate", title: "Escalate", subtitle: "Clinical alert" },
+  { key: "policy", title: "Thresholds", subtitle: "EWS policy" },
+  { key: "reports", title: "Reports", subtitle: "Quality KPIs" },
+] as const;
+
 const patientName = (visit: any) =>
   [visit?.patient?.firstName, visit?.patient?.middleName, visit?.patient?.lastName]
     .filter(Boolean)
@@ -405,6 +430,36 @@ export default function NursingView() {
     validTabs: VALID_TABS,
     onTab: (tab) => setActiveTab(tab),
     onOverview: () => setActiveTab("assessment"),
+    onAction: (action) => {
+      if (action === "assign") {
+        setDialogError("");
+        setShowAssignModal(true);
+        return;
+      }
+      if (action === "escalate") {
+        setDialogError("");
+        setShowEscalateModal(true);
+        return;
+      }
+      if (action === "policy") {
+        void openPolicyModal();
+        return;
+      }
+      if (action === "reports") {
+        void openReportsModal();
+        return;
+      }
+      if (
+        action === "falls" ||
+        action === "wound" ||
+        action === "vip-score" ||
+        action === "task" ||
+        action === "incident" ||
+        action === "discharge"
+      ) {
+        openPopup(action as NursingPopupForm);
+      }
+    },
   });
 
   useEffect(() => {
@@ -807,6 +862,8 @@ export default function NursingView() {
     await fetchActiveVisits();
     await fetchSelectedPatientData();
   };
+
+  useLiveRefresh(() => void refreshAll(), { intervalMs: 30000 });
 
   const requireVisit = () => {
     if (!selectedVisit?.id) {
@@ -2767,6 +2824,12 @@ export default function NursingView() {
         subtitle="Save as Draft, Submit, or Finalize & Lock directly for the selected patient encounter."
         icon={<ClipboardCheck size={18} />}
         size="lg"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="assessment"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: "ASSESSMENT", chipTone: "ok" }}
         saving={saving.startsWith("assessment-")}
         isDirty={Boolean(assessment.nursingHistory.trim())}
         error={dialogError}
@@ -2841,6 +2904,12 @@ export default function NursingView() {
         subtitle="Automatically evaluates thresholds and raises escalations when abnormal."
         icon={<AlertTriangle size={18} />}
         size="md"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="vitals"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: "VITALS", chipTone: "warn" }}
         saving={saving === "vitals"}
         isDirty={Boolean(vitals.temperature || vitals.bloodPressure || vitals.pulseRate || vitals.oxygenSaturation)}
         error={dialogError}
@@ -2865,6 +2934,12 @@ export default function NursingView() {
         kicker="Care Planning"
         icon={<ClipboardList size={18} />}
         size="md"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="care-plan"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: "CARE PLAN", chipTone: "ok" }}
         saving={saving === "care-plan"}
         isDirty={Boolean(carePlan.nursingDiagnosis || carePlan.intervention)}
         error={dialogError}
@@ -2887,6 +2962,12 @@ export default function NursingView() {
         subtitle={selectedVisit ? `Patient: ${patientName(selectedVisit)} (${patientMrn(selectedVisit)})` : undefined}
         icon={<Pill size={18} />}
         size="lg"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="mar-admin"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: marStatus, chipTone: marStatus === "GIVEN" ? "ok" : "warn" }}
         saving={saving === "mar-admin"}
         isDirty={Boolean(doseSite || marReason || prnDetails || witnessNurseName)}
         error={dialogError}
@@ -2994,6 +3075,12 @@ export default function NursingView() {
         title="Record IV Cannula & VIP Score"
         kicker="Infusion Safety"
         size="sm"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="vip-score"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: "IV VIP", chipTone: Number(vipForm.vipScore) >= 2 ? "bad" : "ok" }}
         saving={saving === "vip-score"}
         error={dialogError}
         onSubmit={() => void submitVipScore()}
@@ -3021,7 +3108,12 @@ export default function NursingView() {
         onClose={() => setSelectedAdminForReassess(null)}
         title={`PRN Effectiveness Reassessment`}
         subtitle={selectedAdminForReassess?.prescription?.medication || "Administered dose follow-up"}
-        size="md"
+        kicker="Nursing MAR"
+        railTitle="PRN Follow-Up"
+        railSubtitle="Medication effectiveness check"
+        stages={[{ key: "reassess", title: "Reassessment", subtitle: "Score, outcome & notes" }]}
+        activeStage="reassess"
+        size="lg"
         saving={saving === "prn-reassess"}
         error={dialogError}
         onSubmit={() => void submitPrnReassessment()}
@@ -3048,6 +3140,12 @@ export default function NursingView() {
         title="Medication Reconciliation"
         kicker="Continuity of Care"
         size="lg"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="reconciliation"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: "MED RECON", chipTone: "mid" }}
         saving={saving === "med-rec"}
         isDirty={recMeds.length > 0 || Boolean(recMedName)}
         error={dialogError}
@@ -3094,6 +3192,12 @@ export default function NursingView() {
         title="Log Shift Handover"
         kicker="Shift Accountability"
         size="lg"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="handover"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: "HANDOVER", chipTone: "ok" }}
         saving={saving === "handover"}
         isDirty={Boolean(handover.incomingNurseName || handover.clinicalStatus)}
         error={dialogError}
@@ -3124,6 +3228,12 @@ export default function NursingView() {
         subtitle={`Entry Net: ${fluidBalance} ml (Input ${fluidInput} ml / Output ${fluidOutput} ml)`}
         icon={<Droplets size={18} />}
         size="lg"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="fluid"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: `Net: ${fluidBalance} ml`, chip: "I/O BALANCE", chipTone: "mid" }}
         saving={saving === "fluid"}
         isDirty={Boolean(fluidInput || fluidOutput || fluid.notes)}
         error={dialogError}
@@ -3153,6 +3263,12 @@ export default function NursingView() {
         onClose={() => setActiveForm("")}
         title="Structured Wound Care Log"
         size="lg"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="wound"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: wound.infectionConcern ? "INFECTION FLAG" : "WOUND CARE", chipTone: wound.infectionConcern ? "bad" : "ok" }}
         saving={saving === "wound"}
         error={dialogError}
         onSubmit={() => void saveWoundCare()}
@@ -3174,6 +3290,12 @@ export default function NursingView() {
         title="Braden Pressure Injury Assessment"
         subtitle={`Computed Total Score: ${bradenTotal}/23 (${bradenRisk})`}
         size="md"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="braden"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "BRADEN SCORE", title: `${bradenTotal} / 23`, line: selectedVisit ? patientName(selectedVisit) : undefined, chip: bradenRisk, chipTone: bradenTotal <= 12 ? "bad" : bradenTotal <= 14 ? "warn" : "ok" }}
         saving={saving === "braden"}
         error={dialogError}
         onSubmit={() => void saveBraden()}
@@ -3194,6 +3316,12 @@ export default function NursingView() {
         onClose={() => setActiveForm("")}
         title="Falls Risk & Post-Fall Review"
         size="sm"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="falls"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: `SCORE ${falls.score}`, chipTone: Number(falls.score) >= 45 ? "bad" : "warn" }}
         saving={saving === "falls"}
         error={dialogError}
         onSubmit={() => void saveFallsRisk()}
@@ -3211,6 +3339,12 @@ export default function NursingView() {
         onClose={() => setActiveForm("")}
         title="Create Nursing Task"
         size="md"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="task"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: task.priority, chipTone: task.priority === "URGENT" ? "bad" : "ok" }}
         saving={saving === "task"}
         error={dialogError}
         onSubmit={() => void saveTask()}
@@ -3229,6 +3363,12 @@ export default function NursingView() {
         onClose={() => setActiveForm("")}
         title="Nursing Discharge Readiness Checklist"
         size="md"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="discharge"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SELECTED PATIENT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: selectedVisit ? patientMrn(selectedVisit) : undefined, chip: "DISCHARGE", chipTone: "ok" }}
         saving={saving === "discharge"}
         error={dialogError}
         onSubmit={() => void saveDischargePrep()}
@@ -3262,6 +3402,12 @@ export default function NursingView() {
         onClose={() => setActiveForm("")}
         title="Report Nursing Safety Incident"
         size="md"
+        railTitle="Nursing Care"
+        railSubtitle="Bedside workflow stages"
+        stages={NURSING_FORM_STAGES}
+        activeStage="incident"
+        onStageChange={(stage) => setActiveForm(stage as any)}
+        banner={{ label: "SAFETY REPORT", title: selectedVisit ? patientName(selectedVisit) : "Nursing Patient", line: incident.category, chip: incident.severity, chipTone: incident.severity === "CRITICAL" || incident.severity === "HIGH" ? "bad" : "warn" }}
         saving={saving === "incident"}
         error={dialogError}
         onSubmit={() => void saveIncident()}
@@ -3281,6 +3427,16 @@ export default function NursingView() {
         onClose={() => setShowAssignModal(false)}
         title="Assign / Reassign Primary Nurse"
         size="sm"
+        railTitle="Nursing Ops"
+        railSubtitle="Management & policy"
+        stages={NURSING_ADMIN_STAGES}
+        activeStage="assign"
+        onStageChange={(stage) => {
+          setShowAssignModal(stage === "assign");
+          setShowEscalateModal(stage === "escalate");
+          setShowPolicyModal(stage === "policy");
+          setShowReportsModal(stage === "reports");
+        }}
         saving={saving === "assign"}
         error={dialogError}
         onSubmit={() => void submitAssignment()}
@@ -3301,6 +3457,16 @@ export default function NursingView() {
         onClose={() => setShowEscalateModal(false)}
         title="Escalate Clinical Concern"
         size="md"
+        railTitle="Nursing Ops"
+        railSubtitle="Management & policy"
+        stages={NURSING_ADMIN_STAGES}
+        activeStage="escalate"
+        onStageChange={(stage) => {
+          setShowAssignModal(stage === "assign");
+          setShowEscalateModal(stage === "escalate");
+          setShowPolicyModal(stage === "policy");
+          setShowReportsModal(stage === "reports");
+        }}
         saving={saving === "escalate"}
         error={dialogError}
         onSubmit={() => void submitEscalation()}
@@ -3318,6 +3484,16 @@ export default function NursingView() {
         onClose={() => setShowPolicyModal(false)}
         title="Facility Nursing Policy & Escalation Thresholds"
         size="lg"
+        railTitle="Nursing Ops"
+        railSubtitle="Management & policy"
+        stages={NURSING_ADMIN_STAGES}
+        activeStage="policy"
+        onStageChange={(stage) => {
+          setShowAssignModal(stage === "assign");
+          setShowEscalateModal(stage === "escalate");
+          setShowPolicyModal(stage === "policy");
+          setShowReportsModal(stage === "reports");
+        }}
         saving={saving === "policy"}
         error={dialogError}
         onSubmit={() => void savePolicyConfig()}
@@ -3350,6 +3526,16 @@ export default function NursingView() {
         onClose={() => setShowReportsModal(false)}
         title="Nursing Operational & Quality Report"
         size="lg"
+        railTitle="Nursing Ops"
+        railSubtitle="Management & policy"
+        stages={NURSING_ADMIN_STAGES}
+        activeStage="reports"
+        onStageChange={(stage) => {
+          setShowAssignModal(stage === "assign");
+          setShowEscalateModal(stage === "escalate");
+          setShowPolicyModal(stage === "policy");
+          setShowReportsModal(stage === "reports");
+        }}
         hideFooter
         error={dialogError}
       >
@@ -3373,7 +3559,12 @@ export default function NursingView() {
         open={Boolean(amendAssessmentTarget)}
         onClose={() => setAmendAssessmentTarget(null)}
         title="Amend Finalized Assessment"
-        size="md"
+        kicker="Nursing Governance"
+        railTitle="Record Amendment"
+        railSubtitle="Audited clinical correction"
+        stages={[{ key: "amend", title: "Amendment", subtitle: "Reason & updated summary" }]}
+        activeStage="amend"
+        size="lg"
         saving={saving === "amend-assessment"}
         error={dialogError}
         onSubmit={() => void submitAmendAssessment()}
@@ -3389,7 +3580,12 @@ export default function NursingView() {
         open={Boolean(amendVitalTarget)}
         onClose={() => setAmendVitalTarget(null)}
         title="Amend Vital Observation"
-        size="md"
+        kicker="Nursing Governance"
+        railTitle="Vitals Amendment"
+        railSubtitle="Audited observation update"
+        stages={[{ key: "amend", title: "Amendment", subtitle: "Reason & corrected vitals" }]}
+        activeStage="amend"
+        size="lg"
         saving={saving === "amend-vital"}
         error={dialogError}
         onSubmit={() => void submitAmendVital()}
@@ -3406,7 +3602,12 @@ export default function NursingView() {
         open={Boolean(amendMarTarget)}
         onClose={() => setAmendMarTarget(null)}
         title="Amend MAR Entry"
-        size="sm"
+        kicker="Nursing Governance"
+        railTitle="MAR Amendment"
+        railSubtitle="Audited medication correction"
+        stages={[{ key: "amend", title: "Amendment", subtitle: "Mandatory reason" }]}
+        activeStage="amend"
+        size="lg"
         saving={saving === "amend-mar"}
         error={dialogError}
         onSubmit={() => void submitAmendMar()}
@@ -3421,7 +3622,17 @@ export default function NursingView() {
         open={Boolean(workflowPopup)}
         onClose={() => setWorkflowPopup("")}
         title={workflowPopup === "monitor" ? "Monitor Patient" : workflowPopup === "waiting" ? "Nursing Waiting List" : "Queue Patient to Nursing"}
-        size="md"
+        kicker="Nursing Queue"
+        railTitle="Nursing Desk"
+        railSubtitle="Patient movement & queue"
+        stages={[
+          { key: "monitor", title: "Monitor Patient", subtitle: "Active ward patients" },
+          { key: "waiting", title: "Waiting List", subtitle: "Queued arrivals" },
+          { key: "queue", title: "Queue Patient", subtitle: "Issue token" },
+        ]}
+        activeStage={workflowPopup || "monitor"}
+        onStageChange={(next) => setWorkflowPopup(next as "monitor" | "waiting" | "queue")}
+        size="lg"
         hideFooter={workflowPopup !== "queue"}
         saving={saving === "queue-patient"}
         error={dialogError}

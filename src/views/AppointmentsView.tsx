@@ -50,11 +50,12 @@ export default function AppointmentsView() {
       setWaitingListOpen(false);
     },
     onAction: (action) => {
-      if (action === "book") {
+      if (action === "book" || action === "slots" || action === "cancel") {
         setSelectedSlot(null);
         setSidebarInitialData(null);
         setActiveQueuePatient(null);
-        setFormMode("booking");
+        setWaitingListOpen(false);
+        setFormMode(action === "book" ? "booking" : action);
         setIsFormOpen(true);
       }
     },

@@ -8,8 +8,6 @@ import {
   FileText,
   FlaskConical,
   Hand,
-  Maximize2,
-  Minimize2,
   Pill,
   Plus,
   RefreshCw,
@@ -19,10 +17,11 @@ import {
   Sparkles,
   Trash2,
   UserCheck,
-  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any): any[] => {
@@ -56,8 +55,46 @@ export default function InfectionControlView() {
   useWorkspaceSectionSync<"surveillance" | "outbreaks" | "audits" | "environment" | "safety">({
     moduleId: 53,
     validTabs: ["surveillance", "outbreaks", "audits", "environment", "safety"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("surveillance"),
+    onTab: (next) => {
+      setWorkflowPopup("");
+      setModal("");
+      setActiveTab(next);
+    },
+    onAction: (action) => {
+      setWorkflowPopup("");
+      if (action === "hai") {
+        setActiveTab("surveillance");
+        setModal("hai");
+      } else if (action === "isolation") {
+        setActiveTab("surveillance");
+        setModal("isolation");
+      } else if (action === "hand" || action === "audit" || action === "template" || action === "clean") {
+        setActiveTab("audits");
+        setModal(action);
+      } else if (action === "cycle" || action === "cssd" || action === "recall") {
+        setActiveTab("audits");
+        setModal(action);
+      } else if (action === "antibiogram") {
+        setActiveTab("surveillance");
+        setModal("antibiogram");
+      } else if (action === "outbreak" || action === "rule" || action === "contactRec" || action === "contactTracing") {
+        setActiveTab("outbreaks");
+        setModal(action);
+      } else if (action === "capa" || action === "waste" || action === "env" || action === "policy") {
+        setActiveTab("environment");
+        setModal(action);
+      } else if (action === "occ" || action === "train" || action === "clearance") {
+        setActiveTab("safety");
+        setModal(action);
+      } else if (action === "monitor" || action === "waiting" || action === "queue") {
+        setWorkflowPopup(action);
+      }
+    },
+    onOverview: () => {
+      setWorkflowPopup("");
+      setModal("");
+      setActiveTab("surveillance");
+    },
   });
   const [dashboard, setDashboard] = useState<any>({});
   const [enterpriseDash, setEnterpriseDash] = useState<any>({});
@@ -505,12 +542,16 @@ export default function InfectionControlView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={load}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("cssd")}><Sparkles size={14} /> CSSD Trays</button>
-          <button type="button" className="nursing-secondary-btn text-red-600 border-red-300" onClick={() => setModal("recall")}><AlertTriangle size={14} /> CSSD Recall</button>
-          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("occ")}><Biohazard size={14} /> Report Occ Incident</button>
-          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("contactTracing")}><Hand size={14} /> Contact Tracing</button>
-          <button type="button" className="nursing-action-btn" onClick={openHai}><Plus size={15} /> HAI Flag</button>
-          <button type="button" className="nursing-action-btn is-blue" onClick={openIsolation}><ShieldAlert size={15} /> Coordinate Isolation</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("cssd")}><Sparkles size={14} /> CSSD Trays</button>
+              <button type="button" className="nursing-secondary-btn text-red-600 border-red-300" onClick={() => setModal("recall")}><AlertTriangle size={14} /> CSSD Recall</button>
+              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("occ")}><Biohazard size={14} /> Report Occ Incident</button>
+              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("contactTracing")}><Hand size={14} /> Contact Tracing</button>
+              <button type="button" className="nursing-action-btn" onClick={openHai}><Plus size={15} /> HAI Flag</button>
+              <button type="button" className="nursing-action-btn is-blue" onClick={openIsolation}><ShieldAlert size={15} /> Coordinate Isolation</button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -531,21 +572,31 @@ export default function InfectionControlView() {
         </div>
       ) : null}
 
-      {workflowPopup ? (
-        <div className="infection-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>
-          <section className="infection-workflow-modal" role="dialog" aria-modal="true" aria-labelledby="infection-workflow-title" onClick={(event) => event.stopPropagation()}>
-            <header>
-              <div><span>INFECTION CONTROL WORKSPACE</span><h2 id="infection-workflow-title">{workflowPopup === "monitor" ? "Monitor infection-control patients" : workflowPopup === "waiting" ? "Infection Control waiting list" : "Queue a patient"}</h2><p>Coordinate isolation precautions and active IPC reviews.</p></div>
-              <button type="button" aria-label="Close" onClick={() => setWorkflowPopup("")}><X size={17} /></button>
-            </header>
-            <div className="infection-workflow-body">
-              {workflowPopup === "monitor" ? <div className="infection-workflow-list">{patients.filter((patient) => hai.some((row) => row.patientId === patient.id) || isolations.some((row) => row.patientId === patient.id)).slice(0, 100).map((patient) => <button key={patient.id} type="button" onClick={() => { setSelectedPatientId(patient.id); setWorkflowPopup(""); }}><strong>{patientName(patient)}</strong><span>{patientLabel(patient.id)}</span></button>)}</div> : null}
-              {workflowPopup === "waiting" ? <div><label className="infection-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>{workflowLoading ? <p className="infection-workflow-note">Loading...</p> : waitingRows.map((row, index) => <div className="infection-workflow-list-item" key={row.id || index}><button type="button" onClick={() => { if (row.patientId) setSelectedPatientId(row.patientId); setWorkflowPopup(""); }}><strong>{row.patientName || patientLabel(row.patientId)}</strong></button><button type="button" className="infection-workflow-checkin" onClick={() => void checkInQueuedPatient(row)}>Update</button></div>)}</div> : null}
-              {workflowPopup === "queue" ? <form className="infection-workflow-form" onSubmit={queueSelectedPatient}><label><span>Registered patient</span><select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}><option value="">Select a patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)}</option>)}</select></label><footer><button type="button" className="nursing-secondary-btn" onClick={() => setWorkflowPopup("")}>Cancel</button><button type="submit" className="nursing-action-btn">Queue Patient</button></footer></form> : null}
-            </div>
-          </section>
+      <StagedFormModal
+        open={Boolean(workflowPopup)}
+        onClose={() => setWorkflowPopup("")}
+        moduleTitle="Infection Control & CSSD"
+        moduleSubtitle="Patient movement, isolation & queue coordination"
+        stages={[
+          { key: "monitor", title: "Monitored Patients", subtitle: "Active HAI / isolation" },
+          { key: "waiting", title: "Waiting List", subtitle: "IPC queue board" },
+          { key: "queue", title: "Queue Patient", subtitle: "Issue IPC token" },
+        ]}
+        activeStage={workflowPopup || "monitor"}
+        onStageChange={(stage) => setWorkflowPopup(stage as "monitor" | "waiting" | "queue")}
+        heading={workflowPopup === "monitor" ? "Monitor infection-control patients" : workflowPopup === "waiting" ? "Infection Control waiting list" : "Queue a patient"}
+        description="Coordinate isolation precautions and active IPC reviews."
+        onSubmit={workflowPopup === "queue" ? queueSelectedPatient : undefined}
+        submitLabel="Queue Patient"
+        hideFooter={workflowPopup !== "queue"}
+        hidePrevNext
+      >
+        <div className="infection-workflow-body" style={{ padding: 0 }}>
+          {workflowPopup === "monitor" ? <div className="infection-workflow-list">{patients.filter((patient) => hai.some((row) => row.patientId === patient.id) || isolations.some((row) => row.patientId === patient.id)).slice(0, 100).map((patient) => <button key={patient.id} type="button" onClick={() => { setSelectedPatientId(patient.id); setWorkflowPopup(""); }}><strong>{patientName(patient)}</strong><span>{patientLabel(patient.id)}</span></button>)}</div> : null}
+          {workflowPopup === "waiting" ? <div><label className="infection-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>{workflowLoading ? <p className="infection-workflow-note">Loading...</p> : waitingRows.map((row, index) => <div className="infection-workflow-list-item" key={row.id || index}><button type="button" onClick={() => { if (row.patientId) setSelectedPatientId(row.patientId); setWorkflowPopup(""); }}><strong>{row.patientName || patientLabel(row.patientId)}</strong></button><button type="button" className="infection-workflow-checkin" onClick={() => void checkInQueuedPatient(row)}>Update</button></div>)}</div> : null}
+          {workflowPopup === "queue" ? <div className="infection-workflow-form" style={{ padding: 0 }}><label><span>Registered patient</span><select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}><option value="">Select a patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)}</option>)}</select></label></div> : null}
         </div>
-      ) : null}
+      </StagedFormModal>
 
       <div className="pv-stats nursing-stats-grid">
         {statCards.map(({ label, value, color, icon: Icon, action }) => (
@@ -556,6 +607,38 @@ export default function InfectionControlView() {
           </button>
         ))}
       </div>
+
+      <ChartRow>
+        <DonutChartCard
+          title="HAI Cases by Category"
+          subtitle="Active surveillance flags grouped by infection type"
+          centerLabel="HAI Flags"
+          data={Object.entries(
+            hai.reduce((acc: Record<string, number>, row: any) => {
+              const key = String(row.infectionCategory || row.haiType || "OTHER").replace(/_/g, " ");
+              acc[key] = (acc[key] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: ["#dc2626", "#f59e0b", "#7c3aed", "#2563eb", "#0d9488", "#ea580c"][idx % 6],
+          }))}
+          emptyText="No HAI surveillance flags recorded yet."
+        />
+        <BarChartCard
+          title="IPC & CSSD Operational Load"
+          subtitle="Active records across isolations, audits, CSSD, CAPA & OHS"
+          data={[
+            { label: "Isolations", value: isolations.length, color: "#f59e0b" },
+            { label: "Hand Audits", value: handAudits.length, color: "#16a34a" },
+            { label: "CSSD Cycles", value: cycles.length, color: "#7c3aed" },
+            { label: "Outbreaks", value: investigations.length + outbreaks.length, color: "#dc2626" },
+            { label: "Open CAPA", value: capas.filter((c) => c.status !== "CLOSED").length, color: "#2563eb" },
+            { label: "OHS Incidents", value: occIncidents.length, color: "#0d9488" },
+          ]}
+        />
+      </ChartRow>
 
       {activeTab === "surveillance" ? (
         <div className="infection-layout">
@@ -1098,21 +1181,62 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
 function InfoCard({ title, rows }: { title: string; rows: Array<[string, ReactNode]> }) {
   return <div className="infection-info-card"><h3>{title}</h3>{rows.map(([label, value]) => <p key={label}><span>{label}</span><strong>{value}</strong></p>)}</div>;
 }
+const INFECTION_MODAL_STAGES = [
+  { key: "hai", title: "HAI Flag", subtitle: "Surveillance case" },
+  { key: "isolation", title: "Isolation", subtitle: "Precautions & bed" },
+  { key: "antibiogram", title: "Antibiogram", subtitle: "Susceptibility data" },
+  { key: "outbreak", title: "Outbreak", subtitle: "Cluster investigation" },
+  { key: "contactTracing", title: "Contact Tracing", subtitle: "Ward line list" },
+  { key: "hand", title: "Hand Hygiene", subtitle: "WHO 5 moments" },
+  { key: "cycle", title: "CSSD Cycle", subtitle: "Autoclave validation" },
+  { key: "cssd", title: "CSSD Trays", subtitle: "Processing & issue" },
+  { key: "recall", title: "CSSD Recall", subtitle: "Quarantine trays" },
+  { key: "capa", title: "CAPA Action", subtitle: "Corrective action" },
+  { key: "waste", title: "Waste Manifest", subtitle: "Segregation & disposal" },
+  { key: "env", title: "Env Sample", subtitle: "Water, air & surfaces" },
+  { key: "policy", title: "IPC Policy", subtitle: "Versioned protocol" },
+  { key: "occ", title: "OHS Incident", subtitle: "Exposure reporting" },
+] as const;
+
 function InfectionModal({ tone = "success", title, subtitle, onClose, onSubmit, saving, saveText, children }: { tone?: "success" | "info" | "blue" | "purple" | "warning" | "teal" | "danger"; title: string; subtitle: string; onClose: () => void; onSubmit: (event: FormEvent) => void; saving: boolean; saveText: string; children: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+  const stageKey =
+    /classify/i.test(title) || /history/i.test(title) ? "hai"
+    : /isolation/i.test(title) ? "isolation"
+    : /antibiogram/i.test(title) ? "antibiogram"
+    : /recall/i.test(title) ? "recall"
+    : /tray processing/i.test(title) ? "cssd"
+    : /sterilisation/i.test(title) ? "cycle"
+    : /hand hygiene/i.test(title) ? "hand"
+    : /contact tracing/i.test(title) ? "contactTracing"
+    : /outbreak|cluster|signal rule|exposed contact|line list/i.test(title) ? "outbreak"
+    : /capa/i.test(title) ? "capa"
+    : /waste/i.test(title) ? "waste"
+    : /environmental/i.test(title) ? "env"
+    : /policy/i.test(title) ? "policy"
+    : /occupational|exposure|training|clearance/i.test(title) ? "occ"
+    : "hai";
+  const chipTone = tone === "danger" ? "bad" : tone === "warning" ? "warn" : tone === "success" ? "ok" : "mid";
   return (
-    <div className="module-modal-backdrop" onClick={onClose}>
-      <form className={`module-modal infection-modal tone-${tone}${expanded ? " is-expanded" : ""}`} onSubmit={onSubmit} onClick={(event) => event.stopPropagation()}>
-        <div className="module-modal-header">
-          <div><h3><Biohazard size={18} /> {title}</h3><p>{subtitle}</p></div>
-          <div className="infection-modal-header-tools"><button type="button" className="infection-modal-expand" aria-label={expanded ? `Restore ${title}` : `Expand ${title}`} onClick={() => setExpanded((current) => !current)}>{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" className="module-modal-close" aria-label={`Close ${title}`} onClick={onClose}><X size={18} /></button></div>
-        </div>
-        {children}
-        <div className="module-modal-footer">
-          <button type="button" className="nursing-secondary-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="nursing-action-btn" disabled={saving}><CheckCircle2 size={15} /> {saving ? "Saving..." : saveText}</button>
-        </div>
-      </form>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Infection Control & CSSD"
+      moduleSubtitle="IPC, sterilisation, environmental health & OHS"
+      stages={INFECTION_MODAL_STAGES}
+      activeStage={stageKey}
+      onStageChange={(next) => {
+        window.dispatchEvent(new CustomEvent("hmis:workspace-action-select", { detail: { moduleId: 53, actionId: next } }));
+      }}
+      banner={{ label: "IPC & CSSD", title, line: subtitle, chip: tone.toUpperCase(), chipTone }}
+      heading={title}
+      description={subtitle}
+      onSubmit={onSubmit}
+      submitLabel={saving ? "Saving..." : saveText}
+      saving={saving}
+      hidePrevNext
+      maxWidthClass="max-w-4xl"
+    >
+      <div className={`infection-modal-stage tone-${tone}`}>{children}</div>
+    </StagedFormModal>
   );
 }

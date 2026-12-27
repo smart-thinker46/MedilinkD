@@ -14,7 +14,10 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const rowsFromResponse = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -144,6 +147,7 @@ export default function CdssView() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const filteredRules = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -300,37 +304,52 @@ export default function CdssView() {
     }
   };
 
-  useEffect(() => {
-    const handleWorkspaceAction = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleId?: number; actionId?: string }>).detail || {};
-      if (Number(detail.moduleId) !== 48) return;
-      switch (detail.actionId) {
+  useWorkspaceSectionSync({
+    moduleId: 48,
+    onOverview: () => {
+      setReviewOpen(false);
+      setModal("");
+      setWorkflowPopup("");
+    },
+    onAction: (actionId) => {
+      switch (actionId) {
         case "review":
+          setWorkflowPopup("");
+          setModal("");
           setReviewOpen(true);
           break;
         case "alerts":
+          setReviewOpen(false);
+          setModal("");
+          setWorkflowPopup("");
           jumpTo("cdss-alert-worklist");
           break;
         case "rules":
         case "rule":
+          setReviewOpen(false);
+          setWorkflowPopup("");
           setModal("rule");
           break;
         case "monitor":
+          setReviewOpen(false);
+          setModal("");
           setWorkflowPopup("monitor");
           break;
         case "waiting":
+          setReviewOpen(false);
+          setModal("");
           void openWaitingList();
           break;
         case "queue":
+          setReviewOpen(false);
+          setModal("");
           setWorkflowPopup("queue");
           break;
         default:
           break;
       }
-    };
-    window.addEventListener("hmis:workspace-action-select", handleWorkspaceAction);
-    return () => window.removeEventListener("hmis:workspace-action-select", handleWorkspaceAction);
-  }, []);
+    },
+  });
 
   return (
     <main className="cdss-page">
@@ -596,29 +615,39 @@ export default function CdssView() {
       </section>
 
       {modal === "rule" ? (
-        <Modal
-          title="Create CDSS Rule"
-          subtitle="Store a new clinical safety rule for this facility."
-          stages={[
-            { title: "Rule identity", subtitle: "Name the safety rule" },
-            { title: "Trigger & severity", subtitle: "Define when it fires" },
-            { title: "Guidance & save", subtitle: "Review the rule details" },
-          ]}
-          statusText={ruleForm.ruleName ? "Draft rule" : "Ready to begin"}
+        <StagedFormModal
+          open
           onClose={() => setModal("")}
+          moduleTitle="CDSS Safety Rules"
+          moduleSubtitle="Clinical Decision Support"
+          stages={[
+            { key: "identity", title: "Rule identity", subtitle: "Name the safety rule" },
+            { key: "trigger", title: "Trigger & severity", subtitle: "Define when it fires" },
+            { key: "guidance", title: "Guidance & save", subtitle: "Review & publish" },
+          ]}
+          activeStage={ruleForm.alertMessage ? "guidance" : ruleForm.ruleName ? "trigger" : "identity"}
+          heading="Create CDSS Safety Rule"
+          description="Store a new evidence-based clinical safety rule for this facility."
+          banner={{
+            label: "RULE DRAFT",
+            title: ruleForm.ruleName || "New Safety Rule",
+            line: `${ruleForm.triggerEvent} · ${ruleForm.severity}`,
+            chip: ruleForm.ruleName ? "IN PROGRESS" : "READY",
+            chipTone: ruleForm.severity === "CRITICAL" ? "bad" : ruleForm.ruleName ? "ok" : "mid",
+          }}
+          saving={saving === "rule"}
+          onSubmit={saveRule}
+          submitLabel="Save Rule"
+          hidePrevNext
         >
-          <form className="cdss-modal-form" onSubmit={saveRule}>
+          <div className="cdss-modal-form">
             <label><span>Rule name</span><input value={ruleForm.ruleName} onChange={(event) => setRuleForm((state) => ({ ...state, ruleName: event.target.value }))} placeholder="e.g. CAP severity prompt" /></label>
             <label><span>Trigger event</span><select value={ruleForm.triggerEvent} onChange={(event) => setRuleForm((state) => ({ ...state, triggerEvent: event.target.value }))}><option value="PRESCRIBE">Prescribe</option><option value="DISPENSE">Dispense</option><option value="ADMISSION">Admission</option><option value="DISCHARGE">Discharge</option></select></label>
-            <label><span>Severity</span><select value={ruleForm.severity} onChange={(event) => setRuleForm((state) => ({ ...state, severity: event.target.value }))}><option value="INFO">Informational</option><option value="LOW">Low</option><option value="MODERATE">Moderate</option><option value="HIGH">High</option><option value="WARNING">Warning</option><option value="CRITICAL">Critical</option></select></label>
-            <label className="wide"><span>Alert message</span><textarea required value={ruleForm.alertMessage} onChange={(event) => setRuleForm((state) => ({ ...state, alertMessage: event.target.value }))} placeholder="Explain what was detected and why it matters" /></label>
-            <label className="wide"><span>Guideline reference</span><textarea value={ruleForm.guidelineRef} onChange={(event) => setRuleForm((state) => ({ ...state, guidelineRef: event.target.value }))} /></label>
-            <footer>
-              <button type="button" className="cdss-btn ghost" onClick={() => setModal("")}>Cancel</button>
-              <button type="submit" className="cdss-btn green" disabled={saving === "rule"}>{saving === "rule" ? "Saving..." : "Save Rule"}</button>
-            </footer>
-          </form>
-        </Modal>
+            <label className="wide"><span>Severity</span><select value={ruleForm.severity} onChange={(event) => setRuleForm((state) => ({ ...state, severity: event.target.value }))}><option value="INFO">Informational</option><option value="LOW">Low</option><option value="MODERATE">Moderate</option><option value="HIGH">High</option><option value="WARNING">Warning</option><option value="CRITICAL">Critical</option></select></label>
+            <label className="wide"><span>Alert message *</span><textarea required value={ruleForm.alertMessage} onChange={(event) => setRuleForm((state) => ({ ...state, alertMessage: event.target.value }))} placeholder="Explain what was detected and why it matters" /></label>
+            <label className="wide"><span>Guideline reference</span><textarea value={ruleForm.guidelineRef} onChange={(event) => setRuleForm((state) => ({ ...state, guidelineRef: event.target.value }))} placeholder="MoH / WHO / facility guideline citation..." /></label>
+          </div>
+        </StagedFormModal>
       ) : null}
 
       {notice ? <div className={`module-notice-toast is-${notice.tone}`} role="status" aria-live="polite"><div><strong>{notice.tone === "error" ? "CDSS Error" : notice.tone === "warning" ? "CDSS Attention" : "CDSS Update"}</strong><span>{notice.text}</span></div><button type="button" className="module-notice-close" onClick={() => setNotice(null)} aria-label="Dismiss notification"><X size={14} /></button></div> : null}

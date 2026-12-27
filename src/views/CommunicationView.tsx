@@ -172,8 +172,19 @@ export default function CommunicationView() {
         onClose={() => setDialog("")}
         title="Send SMS Alert"
         subtitle="Send a direct text message to one or more phone numbers."
+        kicker="Communications"
+        railTitle="Communication Desk"
+        railSubtitle="Direct alerts & campaigns"
+        stages={[
+          { key: "sms", title: "Direct SMS", subtitle: "Instant text alert" },
+          { key: "email", title: "Direct Email", subtitle: "HTML email alert" },
+          { key: "sms_campaign", title: "SMS Campaign", subtitle: "Role broadcast" },
+          { key: "email_campaign", title: "Email Campaign", subtitle: "Role bulletin" },
+        ]}
+        activeStage="sms"
+        onStageChange={(next) => setDialog(next as typeof dialog)}
         icon={<MessageSquare size={18} />}
-        size="md"
+        size="lg"
         submitLabel="Send SMS"
         submitting={sending}
         error={formError}
@@ -213,8 +224,19 @@ export default function CommunicationView() {
         onClose={() => setDialog("")}
         title="Send Email Notification"
         subtitle="Send a formatted HTML email to one or more recipient addresses."
+        kicker="Communications"
+        railTitle="Communication Desk"
+        railSubtitle="Direct alerts & campaigns"
+        stages={[
+          { key: "sms", title: "Direct SMS", subtitle: "Instant text alert" },
+          { key: "email", title: "Direct Email", subtitle: "HTML email alert" },
+          { key: "sms_campaign", title: "SMS Campaign", subtitle: "Role broadcast" },
+          { key: "email_campaign", title: "Email Campaign", subtitle: "Role bulletin" },
+        ]}
+        activeStage="email"
+        onStageChange={(next) => setDialog(next as typeof dialog)}
         icon={<Mail size={18} />}
-        size="md"
+        size="lg"
         submitLabel="Send Email"
         submitting={sending}
         error={formError}
@@ -263,8 +285,19 @@ export default function CommunicationView() {
         onClose={() => setDialog("")}
         title="Queue SMS Campaign"
         subtitle="Broadcast an SMS outreach message to all users in a selected role."
+        kicker="Communications"
+        railTitle="Communication Desk"
+        railSubtitle="Direct alerts & campaigns"
+        stages={[
+          { key: "sms", title: "Direct SMS", subtitle: "Instant text alert" },
+          { key: "email", title: "Direct Email", subtitle: "HTML email alert" },
+          { key: "sms_campaign", title: "SMS Campaign", subtitle: "Role broadcast" },
+          { key: "email_campaign", title: "Email Campaign", subtitle: "Role bulletin" },
+        ]}
+        activeStage="sms_campaign"
+        onStageChange={(next) => setDialog(next as typeof dialog)}
         icon={<Megaphone size={18} />}
-        size="md"
+        size="lg"
         submitLabel="Queue Campaign"
         submitting={sending}
         error={formError}
@@ -304,8 +337,19 @@ export default function CommunicationView() {
         onClose={() => setDialog("")}
         title="Queue Email Campaign"
         subtitle="Broadcast a structured email bulletin to all users in a selected role."
+        kicker="Communications"
+        railTitle="Communication Desk"
+        railSubtitle="Direct alerts & campaigns"
+        stages={[
+          { key: "sms", title: "Direct SMS", subtitle: "Instant text alert" },
+          { key: "email", title: "Direct Email", subtitle: "HTML email alert" },
+          { key: "sms_campaign", title: "SMS Campaign", subtitle: "Role broadcast" },
+          { key: "email_campaign", title: "Email Campaign", subtitle: "Role bulletin" },
+        ]}
+        activeStage="email_campaign"
+        onStageChange={(next) => setDialog(next as typeof dialog)}
         icon={<Send size={18} />}
-        size="md"
+        size="lg"
         submitLabel="Queue Campaign"
         submitting={sending}
         error={formError}

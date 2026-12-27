@@ -28,6 +28,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const DOCUMENT_TYPES = [
@@ -125,6 +128,7 @@ export default function DocumentsView() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<
     | ""
     | "upload"
@@ -139,6 +143,26 @@ export default function DocumentsView() {
     | "hold"
     | "lifecycle"
   >("");
+
+  useWorkspaceSectionSync({
+    moduleId: 57,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "upload" || action === "templates" || action === "report") {
+        setModal(action);
+        return;
+      }
+      const needsDoc = ["version", "amend", "preview", "compare", "purge", "share", "hold", "lifecycle"] as const;
+      const matched = needsDoc.find((k) => k === action);
+      if (matched) {
+        if (!selectedDocument) {
+          setNotice("Select a document in the repository table first.");
+          return;
+        }
+        setModal(matched);
+      }
+    },
+  });
   const [documentForm, setDocumentForm] = useState(emptyDocument);
   const [versionForm, setVersionForm] = useState({ ...emptyDocument, changeSummary: "" });
   const [amendForm, setAmendForm] = useState({ reason: "", amendmentType: "ADDENDUM", ocrText: "", fileContentBase64: "", fileName: "", mimeType: "application/pdf", fileSizeBytes: "" });
@@ -654,24 +678,28 @@ export default function DocumentsView() {
           </p>
         </div>
         <div className="documents-header-actions">
-          <button className="documents-btn green" style={{ borderRadius: "0px" }} onClick={() => setModal("upload")}>
-            <UploadCloud size={17} /> Upload Document
-          </button>
-          <button
-            className="documents-btn blue"
-            style={{ borderRadius: "0px" }}
-            onClick={() => setModal("version")}
-            disabled={!selectedDocument}
-          >
-            <History size={17} /> New Version
-          </button>
-          <button
-            className="documents-btn ghost"
-            style={{ borderRadius: "0px" }}
-            onClick={() => setModal("templates")}
-          >
-            <FilePlus2 size={17} /> Templates ({templates.length})
-          </button>
+          {!inWorkspace ? (
+            <>
+              <button className="documents-btn green" style={{ borderRadius: "0px" }} onClick={() => setModal("upload")}>
+                <UploadCloud size={17} /> Upload Document
+              </button>
+              <button
+                className="documents-btn blue"
+                style={{ borderRadius: "0px" }}
+                onClick={() => setModal("version")}
+                disabled={!selectedDocument}
+              >
+                <History size={17} /> New Version
+              </button>
+              <button
+                className="documents-btn ghost"
+                style={{ borderRadius: "0px" }}
+                onClick={() => setModal("templates")}
+              >
+                <FilePlus2 size={17} /> Templates ({templates.length})
+              </button>
+            </>
+          ) : null}
           <button className="documents-btn ghost" style={{ borderRadius: "0px" }} onClick={() => void load()} disabled={loading}>
             <RefreshCw size={17} /> Refresh
           </button>
@@ -706,6 +734,51 @@ export default function DocumentsView() {
           );
         })}
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Document Lifecycle Status"
+          subtitle="Distribution across draft, signed, archived & held records"
+          centerLabel="Docs"
+          data={Object.entries(
+            documents.reduce<Record<string, number>>((acc, d: any) => {
+              const st = String(d.legalHold ? "LEGAL_HOLD" : d.lifecycleStatus || d.status || "ACTIVE").toUpperCase();
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value]) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color:
+              label === "SIGNED" || label === "FINAL" || label === "ACTIVE"
+                ? "#16a34a"
+                : label === "LEGAL_HOLD" || label === "PURGED"
+                  ? "#dc2626"
+                  : label === "ARCHIVED"
+                    ? "#64748b"
+                    : "#2563eb",
+          }))}
+          emptyText="No documents stored in the repository yet."
+        />
+        <BarChartCard
+          title="Documents by Type"
+          subtitle="Repository volume grouped by clinical record type"
+          data={Object.entries(
+            documents.reduce<Record<string, number>>((acc, d: any) => {
+              const t = String(d.documentType || d.category || "Clinical Note");
+              acc[t] = (acc[t] || 0) + 1;
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#059669", "#2563eb", "#7c3aed", "#0d9488", "#f59e0b", "#ea580c"][idx % 6],
+            }))}
+          emptyText="No document types recorded yet."
+        />
+      </ChartRow>
 
       <section className="documents-toolbar" style={{ flexWrap: "wrap", gap: "8px", borderRadius: "0px" }}>
         <label style={{ minWidth: "220px" }}>
@@ -1041,190 +1114,293 @@ export default function DocumentsView() {
       ) : null}
 
       {/* UPLOAD / NEW VERSION MODAL */}
-      {modal === "upload" || modal === "version" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className={`documents-modal ${modal === "version" ? "is-blue" : "is-green"}`} style={{ borderRadius: "0px" }}>
-            <header>
-              <div><span>{modal === "upload" ? "Universal Repository" : "Version Control"}</span><h2>{modal === "upload" ? "Upload & Index Document" : "Upload New Version"}</h2></div>
-              <button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button>
-            </header>
-            <form className="documents-modal-form" onSubmit={modal === "upload" ? submitDocument : submitVersion}>
-              <label><span>Document Type</span><select value={modal === "upload" ? documentForm.documentType : versionForm.documentType} onChange={(event) => modal === "upload" ? updateForm("documentType", event.target.value) : updateVersion("documentType", event.target.value)}>{DOCUMENT_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>
-              <label><span>Title</span><input value={modal === "upload" ? documentForm.title : versionForm.title} onChange={(event) => modal === "upload" ? updateForm("title", event.target.value) : updateVersion("title", event.target.value)} placeholder="Document title" required={modal === "upload"} /></label>
-              <label><span>File Name</span><input value={modal === "upload" ? documentForm.fileName : versionForm.fileName} onChange={(event) => modal === "upload" ? updateForm("fileName", event.target.value) : updateVersion("fileName", event.target.value)} placeholder="document.pdf" /></label>
-              <label><span>Select Document File</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.txt,.csv,.docx,.xlsx,.dcm" onChange={(event) => handleFileSelection(event, modal)} /></label>
-              <label><span>Patient ID</span><input value={modal === "upload" ? documentForm.patientId : versionForm.patientId} onChange={(event) => modal === "upload" ? updateForm("patientId", event.target.value) : updateVersion("patientId", event.target.value)} /></label>
-              <label><span>Encounter ID (Visit)</span><input value={modal === "upload" ? documentForm.encounterId : versionForm.encounterId} onChange={(event) => modal === "upload" ? updateForm("encounterId", event.target.value) : updateVersion("encounterId", event.target.value)} /></label>
-              <label><span>Department</span><input value={modal === "upload" ? documentForm.department : versionForm.department} onChange={(event) => modal === "upload" ? updateForm("department", event.target.value) : updateVersion("department", event.target.value)} /></label>
-              <label><span>Author</span><input value={modal === "upload" ? documentForm.author : versionForm.author} onChange={(event) => modal === "upload" ? updateForm("author", event.target.value) : updateVersion("author", event.target.value)} /></label>
-              <label><span>Access Level</span><select value={modal === "upload" ? documentForm.accessLevel : versionForm.accessLevel} onChange={(event) => modal === "upload" ? updateForm("accessLevel", event.target.value) : updateVersion("accessLevel", event.target.value)}>{ACCESS_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
-              <label><span>Retention Category</span><select value={modal === "upload" ? documentForm.retentionCategory : versionForm.retentionCategory} onChange={(event) => modal === "upload" ? updateForm("retentionCategory", event.target.value) : updateVersion("retentionCategory", event.target.value)}>{RETENTION_CATEGORIES.map((category) => <option key={category} value={category}>{pretty(category)}</option>)}</select></label>
-              {modal === "version" ? <label className="wide"><span>Change Summary</span><textarea value={versionForm.changeSummary} onChange={(event) => updateVersion("changeSummary", event.target.value)} placeholder="What changed in this version?" /></label> : null}
-              <label className="wide"><span>OCR / Search Text</span><textarea value={modal === "upload" ? documentForm.ocrText : versionForm.ocrText} onChange={(event) => modal === "upload" ? updateForm("ocrText", event.target.value) : updateVersion("ocrText", event.target.value)} placeholder="Extracted text for repository search" /></label>
-              {uploadProgress > 0 ? <div className="wide" style={{ fontSize: "12px", fontWeight: 600 }}>Upload Progress: {uploadProgress}%</div> : null}
-              <footer>
-                <button type="button" onClick={() => setModal("")}>Cancel</button>
-                <button disabled={saving === modal} style={{ borderRadius: "0px" }}><UploadCloud size={16} /> {saving === modal ? "Uploading..." : modal === "upload" ? "Upload & Index" : "Save Version"}</button>
-              </footer>
-            </form>
-          </div>
+      <StagedFormModal
+        open={modal === "upload" || modal === "version"}
+        onClose={() => setModal("")}
+        moduleTitle={modal === "upload" ? "Upload & Index Document" : "Upload New Version"}
+        moduleSubtitle={modal === "upload" ? "Universal Repository" : "Version Control"}
+        stages={[
+          { key: "upload", title: "Upload & Index", subtitle: "Register new record" },
+          { key: "version", title: "New Version", subtitle: "Update existing record" },
+        ]}
+        activeStage={modal === "version" ? "version" : "upload"}
+        onStageChange={(stage) => {
+          if (stage === "upload" || (stage === "version" && selectedDocument)) setModal(stage);
+        }}
+        banner={selectedDocument && modal === "version" ? { label: "DOCUMENT", title: selectedDocument.title || "Selected document", line: selectedDocument.fileName || selectedDocument.documentType, chip: `v${selectedDocument.version || 1}`, chipTone: "mid" } : undefined}
+        heading={modal === "upload" ? "Upload & Index Document" : "Upload New Version"}
+        description="Provide document metadata, source file, access classification, and retention category."
+        onSubmit={modal === "upload" ? submitDocument : submitVersion}
+        submitLabel={saving === modal ? "Uploading..." : modal === "upload" ? "Upload & Index" : "Save Version"}
+        saving={saving === modal}
+        hidePrevNext
+      >
+        <div className="documents-modal-form" style={{ padding: 0 }}>
+          <label><span>Document Type</span><select value={modal === "upload" ? documentForm.documentType : versionForm.documentType} onChange={(event) => modal === "upload" ? updateForm("documentType", event.target.value) : updateVersion("documentType", event.target.value)}>{DOCUMENT_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>
+          <label><span>Title</span><input value={modal === "upload" ? documentForm.title : versionForm.title} onChange={(event) => modal === "upload" ? updateForm("title", event.target.value) : updateVersion("title", event.target.value)} placeholder="Document title" required={modal === "upload"} /></label>
+          <label><span>File Name</span><input value={modal === "upload" ? documentForm.fileName : versionForm.fileName} onChange={(event) => modal === "upload" ? updateForm("fileName", event.target.value) : updateVersion("fileName", event.target.value)} placeholder="document.pdf" /></label>
+          <label><span>Select Document File</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.txt,.csv,.docx,.xlsx,.dcm" onChange={(event) => handleFileSelection(event, modal === "version" ? "version" : "upload")} /></label>
+          <label><span>Patient ID</span><input value={modal === "upload" ? documentForm.patientId : versionForm.patientId} onChange={(event) => modal === "upload" ? updateForm("patientId", event.target.value) : updateVersion("patientId", event.target.value)} /></label>
+          <label><span>Encounter ID (Visit)</span><input value={modal === "upload" ? documentForm.encounterId : versionForm.encounterId} onChange={(event) => modal === "upload" ? updateForm("encounterId", event.target.value) : updateVersion("encounterId", event.target.value)} /></label>
+          <label><span>Department</span><input value={modal === "upload" ? documentForm.department : versionForm.department} onChange={(event) => modal === "upload" ? updateForm("department", event.target.value) : updateVersion("department", event.target.value)} /></label>
+          <label><span>Author</span><input value={modal === "upload" ? documentForm.author : versionForm.author} onChange={(event) => modal === "upload" ? updateForm("author", event.target.value) : updateVersion("author", event.target.value)} /></label>
+          <label><span>Access Level</span><select value={modal === "upload" ? documentForm.accessLevel : versionForm.accessLevel} onChange={(event) => modal === "upload" ? updateForm("accessLevel", event.target.value) : updateVersion("accessLevel", event.target.value)}>{ACCESS_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
+          <label><span>Retention Category</span><select value={modal === "upload" ? documentForm.retentionCategory : versionForm.retentionCategory} onChange={(event) => modal === "upload" ? updateForm("retentionCategory", event.target.value) : updateVersion("retentionCategory", event.target.value)}>{RETENTION_CATEGORIES.map((category) => <option key={category} value={category}>{pretty(category)}</option>)}</select></label>
+          {modal === "version" ? <label className="wide"><span>Change Summary</span><textarea value={versionForm.changeSummary} onChange={(event) => updateVersion("changeSummary", event.target.value)} placeholder="What changed in this version?" /></label> : null}
+          <label className="wide"><span>OCR / Search Text</span><textarea value={modal === "upload" ? documentForm.ocrText : versionForm.ocrText} onChange={(event) => modal === "upload" ? updateForm("ocrText", event.target.value) : updateVersion("ocrText", event.target.value)} placeholder="Extracted text for repository search" /></label>
+          {uploadProgress > 0 ? <div className="wide" style={{ fontSize: "12px", fontWeight: 600 }}>Upload Progress: {uploadProgress}%</div> : null}
         </div>
-      ) : null}
+      </StagedFormModal>
 
       {/* AMEND DOCUMENT MODAL */}
-      {modal === "amend" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-blue" style={{ borderRadius: "0px" }}>
-            <header><div><span>Clinical Governance</span><h2>Amend Document (New Version)</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <form className="documents-modal-form single" onSubmit={submitAmend}>
-              <label><span>Amendment Type</span><select value={amendForm.amendmentType} onChange={(e) => setAmendForm({ ...amendForm, amendmentType: e.target.value })}><option value="ADDENDUM">Addendum</option><option value="CORRECTION">Error Correction</option><option value="CLARIFICATION">Clinical Clarification</option></select></label>
-              <label className="wide"><span>Mandatory Amendment Reason</span><textarea value={amendForm.reason} onChange={(e) => setAmendForm({ ...amendForm, reason: e.target.value })} required placeholder="Reason why prior signed/active version requires amendment" /></label>
-              <label><span>Optional Updated File</span><input type="file" onChange={(e) => handleFileSelection(e, "amend")} /></label>
-              <label className="wide"><span>Updated Text / Addendum Content</span><textarea value={amendForm.ocrText} onChange={(e) => setAmendForm({ ...amendForm, ocrText: e.target.value })} /></label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "amend"} style={{ borderRadius: "0px" }}>Record Amendment</button></footer>
-            </form>
-          </div>
+      <StagedFormModal
+        open={modal === "amend"}
+        onClose={() => setModal("")}
+        moduleTitle="Amend Document"
+        moduleSubtitle="Clinical Governance"
+        stages={[{ key: "amend", title: "Amendment", subtitle: "Addendum or correction" }]}
+        activeStage="amend"
+        banner={selectedDocument ? { label: "DOCUMENT", title: selectedDocument.title || "Selected document", chip: `v${selectedDocument.version || 1}`, chipTone: "mid" } : undefined}
+        heading="Amend Document (New Version)"
+        description="Record a mandatory amendment reason to create an auditable new version."
+        onSubmit={submitAmend}
+        submitLabel="Record Amendment"
+        saving={saving === "amend"}
+        hidePrevNext
+      >
+        <div className="documents-modal-form single" style={{ padding: 0 }}>
+          <label><span>Amendment Type</span><select value={amendForm.amendmentType} onChange={(e) => setAmendForm({ ...amendForm, amendmentType: e.target.value })}><option value="ADDENDUM">Addendum</option><option value="CORRECTION">Error Correction</option><option value="CLARIFICATION">Clinical Clarification</option></select></label>
+          <label className="wide"><span>Mandatory Amendment Reason</span><textarea value={amendForm.reason} onChange={(e) => setAmendForm({ ...amendForm, reason: e.target.value })} required placeholder="Reason why prior signed/active version requires amendment" /></label>
+          <label><span>Optional Updated File</span><input type="file" onChange={(e) => handleFileSelection(e, "amend")} /></label>
+          <label className="wide"><span>Updated Text / Addendum Content</span><textarea value={amendForm.ocrText} onChange={(e) => setAmendForm({ ...amendForm, ocrText: e.target.value })} /></label>
         </div>
-      ) : null}
+      </StagedFormModal>
 
       {/* VERSION COMPARISON MODAL */}
-      {modal === "compare" && compareData ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModal("")}>
-          <div className="documents-modal" style={{ maxWidth: "780px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
-            <header><div><span>Version History Diff</span><h2>{compareData.leftVersion?.title}</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <div style={{ padding: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12px" }}>
-              {[compareData.leftVersion, compareData.rightVersion].map((ver: any, idx: number) => (
-                <div key={idx} style={{ padding: "10px", border: "1px solid #cbd5e1", background: "#f8fafc" }}>
-                  <strong>Version {ver?.version}</strong> · {fmtDate(ver?.uploadedAt)}
-                  <div>Author: {ver?.author || "-"}</div>
-                  <div>File: {ver?.fileName || "-"}</div>
-                  <div>SHA-256: <small>{ver?.checksum?.slice(0, 16) || "none"}...</small></div>
-                  <pre style={{ marginTop: "8px", whiteSpace: "pre-wrap", background: "#fff", padding: "8px", border: "1px solid #e2e8f0" }}>{ver?.ocrText || "(no text content)"}</pre>
-                </div>
-              ))}
-              <div style={{ gridColumn: "1 / -1", fontSize: "12px", color: "#0f172a" }}>
-                <strong>Changed Fields:</strong> {compareData.changedFields?.length ? compareData.changedFields.join(", ") : "Identical metadata & checksum"}
+      <StagedFormModal
+        open={modal === "compare" && Boolean(compareData)}
+        onClose={() => setModal("")}
+        moduleTitle="Version Comparison"
+        moduleSubtitle="Version History Diff"
+        stages={[{ key: "compare", title: "Diff View", subtitle: "Side-by-side comparison" }]}
+        activeStage="compare"
+        heading={compareData?.leftVersion?.title || "Version History Diff"}
+        description="Inspect metadata, SHA-256 checksums, and extracted text across versions."
+        hideFooter
+        hidePrevNext
+        maxWidthClass="max-w-4xl"
+      >
+        {compareData ? (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12px" }}>
+            {[compareData.leftVersion, compareData.rightVersion].map((ver: any, idx: number) => (
+              <div key={idx} style={{ padding: "12px", border: "1px solid var(--border-color, #cbd5e1)", borderRadius: "10px", background: "var(--surface-muted, #f8fafc)" }}>
+                <strong>Version {ver?.version}</strong> · {fmtDate(ver?.uploadedAt)}
+                <div>Author: {ver?.author || "-"}</div>
+                <div>File: {ver?.fileName || "-"}</div>
+                <div>SHA-256: <small>{ver?.checksum?.slice(0, 16) || "none"}...</small></div>
+                <pre style={{ marginTop: "8px", whiteSpace: "pre-wrap", background: "var(--surface-card, #fff)", padding: "8px", border: "1px solid var(--border-color, #e2e8f0)", borderRadius: "6px" }}>{ver?.ocrText || "(no text content)"}</pre>
               </div>
+            ))}
+            <div style={{ gridColumn: "1 / -1", fontSize: "12px" }}>
+              <strong>Changed Fields:</strong> {compareData.changedFields?.length ? compareData.changedFields.join(", ") : "Identical metadata & checksum"}
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </StagedFormModal>
 
       {/* DOCUMENT TEMPLATES MODAL */}
-      {modal === "templates" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModal("")}>
-          <div className="documents-modal" style={{ maxWidth: "780px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
-            <header><div><span>Declarative Templates</span><h2>Clinical Document Templates</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <div style={{ padding: "16px" }}>
-              <form className="documents-modal-form" onSubmit={createDocumentTemplate}>
-                <label><span>Template Name</span><input value={templateForm.name} onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })} required placeholder="e.g. Standard Discharge Summary" /></label>
-                <label><span>Category</span><select value={templateForm.category} onChange={(e) => setTemplateForm({ ...templateForm, category: e.target.value })}>{DOCUMENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
-                <label><span>Department</span><input value={templateForm.department} onChange={(e) => setTemplateForm({ ...templateForm, department: e.target.value })} /></label>
-                <label className="wide"><span>Declarative Content Placeholders</span><textarea value={templateForm.bodyTemplate} onChange={(e) => setTemplateForm({ ...templateForm, bodyTemplate: e.target.value })} /></label>
-                <footer><button type="submit" disabled={saving === "tpl"} style={{ borderRadius: "0px" }}>Publish Template</button></footer>
-              </form>
-              <div style={{ marginTop: "14px", borderTop: "1px solid #e2e8f0", paddingTop: "12px" }}>
-                <div style={{ display: "flex", gap: "8px", marginBottom: "8px", alignItems: "center" }}>
-                  <strong style={{ fontSize: "12px" }}>Existing Templates ({templates.length})</strong>
-                  <input value={genPatientId} onChange={(e) => setGenPatientId(e.target.value)} placeholder="Target Patient ID for generation" style={{ padding: "4px 8px", border: "1px solid #cbd5e1", fontSize: "12px" }} />
-                </div>
-                {templates.map((tpl) => (
-                  <div key={tpl.templateId} style={{ padding: "8px", border: "1px solid #cbd5e1", marginBottom: "6px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
-                    <div>
-                      <strong>{tpl.name} (v{tpl.version})</strong> · {tpl.category} · [{tpl.status}]
-                    </div>
-                    {tpl.status !== "RETIRED" ? (
-                      <button type="button" onClick={() => void generateDraftFromTemplate(tpl.templateId)} style={{ padding: "4px 10px", background: "#059669", color: "#fff", border: "none", borderRadius: "0px", cursor: "pointer" }}>
-                        Generate Draft
-                      </button>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+      <StagedFormModal
+        open={modal === "templates"}
+        onClose={() => setModal("")}
+        moduleTitle="Document Templates"
+        moduleSubtitle="Declarative Templates"
+        stages={[{ key: "templates", title: "Templates", subtitle: "Publish & generate drafts" }]}
+        activeStage="templates"
+        heading="Clinical Document Templates"
+        description="Publish reusable templates or generate a draft document for a patient."
+        onSubmit={createDocumentTemplate}
+        submitLabel="Publish Template"
+        saving={saving === "tpl"}
+        hidePrevNext
+        maxWidthClass="max-w-4xl"
+      >
+        <div className="documents-modal-form" style={{ padding: 0 }}>
+          <label><span>Template Name</span><input value={templateForm.name} onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })} required placeholder="e.g. Standard Discharge Summary" /></label>
+          <label><span>Category</span><select value={templateForm.category} onChange={(e) => setTemplateForm({ ...templateForm, category: e.target.value })}>{DOCUMENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label><span>Department</span><input value={templateForm.department} onChange={(e) => setTemplateForm({ ...templateForm, department: e.target.value })} /></label>
+          <label className="wide"><span>Declarative Content Placeholders</span><textarea value={templateForm.bodyTemplate} onChange={(e) => setTemplateForm({ ...templateForm, bodyTemplate: e.target.value })} /></label>
         </div>
-      ) : null}
+        <div style={{ marginTop: "16px", borderTop: "1px solid var(--border-color, #e2e8f0)", paddingTop: "12px" }}>
+          <div style={{ display: "flex", gap: "8px", marginBottom: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <strong style={{ fontSize: "12px" }}>Existing Templates ({templates.length})</strong>
+            <input value={genPatientId} onChange={(e) => setGenPatientId(e.target.value)} placeholder="Target Patient ID for generation" style={{ padding: "5px 8px", border: "1px solid var(--border-color, #cbd5e1)", borderRadius: "6px", fontSize: "12px" }} />
+          </div>
+          {templates.map((tpl) => (
+            <div key={tpl.templateId} style={{ padding: "8px 10px", border: "1px solid var(--border-color, #cbd5e1)", borderRadius: "8px", marginBottom: "6px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
+              <div>
+                <strong>{tpl.name} (v{tpl.version})</strong> · {tpl.category} · [{tpl.status}]
+              </div>
+              {tpl.status !== "RETIRED" ? (
+                <button type="button" onClick={() => void generateDraftFromTemplate(tpl.templateId)} style={{ padding: "4px 10px", background: "#059669", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }}>
+                  Generate Draft
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </StagedFormModal>
 
       {/* COMPLIANCE & OPERATIONAL REPORT MODAL */}
-      {modal === "report" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModal("")}>
-          <div className="documents-modal" style={{ maxWidth: "640px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
-            <header><div><span>Audit & Governance</span><h2>Medical Records Repository Report</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <div style={{ padding: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "12px" }}>
-              <div style={{ padding: "10px", border: "1px solid #cbd5e1" }}>
-                <strong>Volume & Integrity</strong>
-                <div>Total Documents: {reportData?.totals?.documents ?? 0}</div>
-                <div>Storage Bytes: {reportData?.totals?.storageBytes ?? 0}</div>
-                <div>Audit Events: {reportData?.totals?.auditEvents ?? 0}</div>
-                <div>Missing Metadata: {reportData?.quality?.missingMetadata ?? 0}</div>
-              </div>
-              <div style={{ padding: "10px", border: "1px solid #cbd5e1" }}>
-                <strong>Compliance & Governance</strong>
-                <div>Signed Documents: {reportData?.compliance?.signedDocuments ?? 0}</div>
-                <div>Active Legal Holds: {reportData?.compliance?.legalHolds ?? 0}</div>
-                <div>Retention Reviews Due: {reportData?.compliance?.retentionReviews ?? 0}</div>
-                <div>Purged Records: {reportData?.compliance?.purgeEvents ?? 0}</div>
-              </div>
-            </div>
+      <StagedFormModal
+        open={modal === "report"}
+        onClose={() => setModal("")}
+        moduleTitle="Repository Report"
+        moduleSubtitle="Audit & Governance"
+        stages={[{ key: "report", title: "Compliance Summary", subtitle: "Volume & integrity" }]}
+        activeStage="report"
+        heading="Medical Records Repository Report"
+        description="Operational volume, metadata completeness, legal holds, and purge statistics."
+        hideFooter
+        hidePrevNext
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", fontSize: "13px" }}>
+          <div style={{ padding: "12px", border: "1px solid var(--border-color, #cbd5e1)", borderRadius: "10px", display: "grid", gap: "6px" }}>
+            <strong>Volume & Integrity</strong>
+            <div>Total Documents: {reportData?.totals?.documents ?? 0}</div>
+            <div>Storage Bytes: {reportData?.totals?.storageBytes ?? 0}</div>
+            <div>Audit Events: {reportData?.totals?.auditEvents ?? 0}</div>
+            <div>Missing Metadata: {reportData?.quality?.missingMetadata ?? 0}</div>
+          </div>
+          <div style={{ padding: "12px", border: "1px solid var(--border-color, #cbd5e1)", borderRadius: "10px", display: "grid", gap: "6px" }}>
+            <strong>Compliance & Governance</strong>
+            <div>Signed Documents: {reportData?.compliance?.signedDocuments ?? 0}</div>
+            <div>Active Legal Holds: {reportData?.compliance?.legalHolds ?? 0}</div>
+            <div>Retention Reviews Due: {reportData?.compliance?.retentionReviews ?? 0}</div>
+            <div>Purged Records: {reportData?.compliance?.purgeEvents ?? 0}</div>
           </div>
         </div>
-      ) : null}
+      </StagedFormModal>
 
-      {modal === "lifecycle" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-blue" style={{ borderRadius: "0px" }}>
-            <header><div><span>Controlled lifecycle</span><h2>Update document status</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <form className="documents-modal-form single" onSubmit={submitLifecycle}>
-              <label><span>New status</span><select value={lifecycleForm.status} onChange={(event) => setLifecycleForm((current) => ({ ...current, status: event.target.value }))}>{LIFECYCLE_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
-              <label className="wide"><span>Reason / approval note</span><textarea value={lifecycleForm.reason} onChange={(event) => setLifecycleForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Record why this status changed." required /></label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "lifecycle"}><CheckCircle2 size={16} /> Save status</button></footer>
-            </form>
-          </div>
+      {/* LIFECYCLE STATUS MODAL */}
+      <StagedFormModal
+        open={modal === "lifecycle"}
+        onClose={() => setModal("")}
+        moduleTitle="Update Status"
+        moduleSubtitle="Controlled Lifecycle"
+        stages={[
+          { key: "lifecycle", title: "Lifecycle Status", subtitle: "Transition state" },
+          { key: "hold", title: "Legal Hold", subtitle: "Retention protection", disabled: !selectedDocument },
+          { key: "share", title: "Share", subtitle: "Secure distribution", disabled: !selectedDocument },
+          { key: "purge", title: "Purge Approval", subtitle: "Permanent disposal", disabled: !selectedDocument },
+        ]}
+        activeStage="lifecycle"
+        onStageChange={(stage) => {
+          if (stage === "lifecycle" || stage === "hold" || stage === "share" || stage === "purge") setModal(stage);
+        }}
+        banner={selectedDocument ? { label: "DOCUMENT", title: selectedDocument.title || "Selected document", chip: pretty(selectedDocument.status || selectedDocument.lifecycleStatus || "ACTIVE"), chipTone: "mid" } : undefined}
+        heading="Update Document Status"
+        description="Transition this document through its governed lifecycle with an audit reason."
+        onSubmit={submitLifecycle}
+        submitLabel="Save Status"
+        saving={saving === "lifecycle"}
+        hidePrevNext
+      >
+        <div className="documents-modal-form single" style={{ padding: 0 }}>
+          <label><span>New status</span><select value={lifecycleForm.status} onChange={(event) => setLifecycleForm((current) => ({ ...current, status: event.target.value }))}>{LIFECYCLE_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+          <label className="wide"><span>Reason / approval note</span><textarea value={lifecycleForm.reason} onChange={(event) => setLifecycleForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Record why this status changed." required /></label>
         </div>
-      ) : null}
+      </StagedFormModal>
 
-      {modal === "hold" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-red" style={{ borderRadius: "0px" }}>
-            <header><div><span>Retention protection</span><h2>{selectedDocument?.legalHold ? "Release legal hold" : "Apply legal hold"}</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <form className="documents-modal-form single" onSubmit={submitHold}>
-              <p>{selectedDocument?.legalHold ? "Releasing the hold allows normal retention review rules to apply." : "Documents under legal hold cannot be purged, even after retention expires."}</p>
-              <label className="wide"><span>Reason</span><textarea value={holdReason} onChange={(event) => setHoldReason(event.target.value)} placeholder="Legal or investigation reference" required /></label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button className="danger" disabled={saving === "hold"}><LockKeyhole size={16} /> {selectedDocument?.legalHold ? "Release hold" : "Apply hold"}</button></footer>
-            </form>
-          </div>
+      {/* LEGAL HOLD MODAL */}
+      <StagedFormModal
+        open={modal === "hold"}
+        onClose={() => setModal("")}
+        moduleTitle={selectedDocument?.legalHold ? "Release Legal Hold" : "Apply Legal Hold"}
+        moduleSubtitle="Retention Protection"
+        stages={[
+          { key: "lifecycle", title: "Lifecycle Status", subtitle: "Transition state", disabled: !selectedDocument },
+          { key: "hold", title: "Legal Hold", subtitle: "Retention protection" },
+          { key: "share", title: "Share", subtitle: "Secure distribution", disabled: !selectedDocument },
+          { key: "purge", title: "Purge Approval", subtitle: "Permanent disposal", disabled: !selectedDocument },
+        ]}
+        activeStage="hold"
+        onStageChange={(stage) => {
+          if (stage === "lifecycle" || stage === "hold" || stage === "share" || stage === "purge") setModal(stage);
+        }}
+        banner={selectedDocument ? { label: "DOCUMENT", title: selectedDocument.title || "Selected document", chip: selectedDocument.legalHold ? "HOLD ACTIVE" : "NO HOLD", chipTone: selectedDocument.legalHold ? "bad" : "ok" } : undefined}
+        heading={selectedDocument?.legalHold ? "Release Legal Hold" : "Apply Legal Hold"}
+        description={selectedDocument?.legalHold ? "Releasing the hold allows normal retention review rules to apply." : "Documents under legal hold cannot be purged, even after retention expires."}
+        onSubmit={submitHold}
+        submitLabel={selectedDocument?.legalHold ? "Release Hold" : "Apply Hold"}
+        saving={saving === "hold"}
+        hidePrevNext
+      >
+        <div className="documents-modal-form single" style={{ padding: 0 }}>
+          <label className="wide"><span>Reason</span><textarea value={holdReason} onChange={(event) => setHoldReason(event.target.value)} placeholder="Legal or investigation reference" required /></label>
         </div>
-      ) : null}
+      </StagedFormModal>
 
-      {modal === "share" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-green" style={{ borderRadius: "0px" }}>
-            <header><div><span>Secure distribution</span><h2>Share document</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <form className="documents-modal-form single" onSubmit={submitShare}>
-              <label><span>Recipient</span><input value={shareForm.recipient} onChange={(event) => setShareForm((current) => ({ ...current, recipient: event.target.value }))} placeholder="User, department, facility, or email" required /></label>
-              <label><span>Recipient type</span><select value={shareForm.recipientType} onChange={(event) => setShareForm((current) => ({ ...current, recipientType: event.target.value }))}>{["USER", "DEPARTMENT", "FACILITY", "PATIENT_PORTAL", "EXTERNAL_RECIPIENT"].map((type) => <option key={type}>{type}</option>)}</select></label>
-              <label><span>Expiry</span><input type="datetime-local" value={shareForm.expiresAt} onChange={(event) => setShareForm((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
-              <label className="wide"><span>Purpose</span><textarea value={shareForm.purpose} onChange={(event) => setShareForm((current) => ({ ...current, purpose: event.target.value }))} required /></label>
-              <label className="checkbox-line"><input type="checkbox" checked={shareForm.oneTime} onChange={(event) => setShareForm((current) => ({ ...current, oneTime: event.target.checked }))} /> One-time access</label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "share"}><Link2 size={16} /> Create secure share</button></footer>
-            </form>
-          </div>
+      {/* SHARE DOCUMENT MODAL */}
+      <StagedFormModal
+        open={modal === "share"}
+        onClose={() => setModal("")}
+        moduleTitle="Share Document"
+        moduleSubtitle="Secure Distribution"
+        stages={[
+          { key: "lifecycle", title: "Lifecycle Status", subtitle: "Transition state", disabled: !selectedDocument },
+          { key: "hold", title: "Legal Hold", subtitle: "Retention protection", disabled: !selectedDocument },
+          { key: "share", title: "Share", subtitle: "Secure distribution" },
+          { key: "purge", title: "Purge Approval", subtitle: "Permanent disposal", disabled: !selectedDocument },
+        ]}
+        activeStage="share"
+        onStageChange={(stage) => {
+          if (stage === "lifecycle" || stage === "hold" || stage === "share" || stage === "purge") setModal(stage);
+        }}
+        banner={selectedDocument ? { label: "DOCUMENT", title: selectedDocument.title || "Selected document", chip: pretty(selectedDocument.accessLevel || "CLINICAL"), chipTone: "mid" } : undefined}
+        heading="Share Document"
+        description="Issue a time-bound or one-time secure distribution link with purpose logging."
+        onSubmit={submitShare}
+        submitLabel="Create Secure Share"
+        saving={saving === "share"}
+        hidePrevNext
+      >
+        <div className="documents-modal-form single" style={{ padding: 0 }}>
+          <label><span>Recipient</span><input value={shareForm.recipient} onChange={(event) => setShareForm((current) => ({ ...current, recipient: event.target.value }))} placeholder="User, department, facility, or email" required /></label>
+          <label><span>Recipient type</span><select value={shareForm.recipientType} onChange={(event) => setShareForm((current) => ({ ...current, recipientType: event.target.value }))}>{["USER", "DEPARTMENT", "FACILITY", "PATIENT_PORTAL", "EXTERNAL_RECIPIENT"].map((type) => <option key={type}>{type}</option>)}</select></label>
+          <label><span>Expiry</span><input type="datetime-local" value={shareForm.expiresAt} onChange={(event) => setShareForm((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
+          <label className="wide"><span>Purpose</span><textarea value={shareForm.purpose} onChange={(event) => setShareForm((current) => ({ ...current, purpose: event.target.value }))} required /></label>
+          <label className="checkbox-line"><input type="checkbox" checked={shareForm.oneTime} onChange={(event) => setShareForm((current) => ({ ...current, oneTime: event.target.checked }))} /> One-time access</label>
         </div>
-      ) : null}
+      </StagedFormModal>
 
-      {modal === "purge" ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="documents-modal small is-red" style={{ borderRadius: "0px" }}>
-            <header><div><span>Retention Approval</span><h2>Approve Permanent Purge</h2></div><button onClick={() => setModal("")}><X size={18} /></button></header>
-            <form className="documents-modal-form single" onSubmit={approvePurge}>
-              <p>{selectedDocument?.title || "Selected document"} will be permanently purged only if every version is outside mandatory retention.</p>
-              <label className="wide"><span>Reason</span><textarea value={purgeReason} onChange={(event) => setPurgeReason(event.target.value)} placeholder="Officer approval reason" required /></label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button className="danger" disabled={saving === "purge"}><Archive size={16} /> Approve Purge</button></footer>
-            </form>
-          </div>
+      {/* PURGE APPROVAL MODAL */}
+      <StagedFormModal
+        open={modal === "purge"}
+        onClose={() => setModal("")}
+        moduleTitle="Approve Permanent Purge"
+        moduleSubtitle="Retention Approval"
+        stages={[
+          { key: "lifecycle", title: "Lifecycle Status", subtitle: "Transition state", disabled: !selectedDocument },
+          { key: "hold", title: "Legal Hold", subtitle: "Retention protection", disabled: !selectedDocument },
+          { key: "share", title: "Share", subtitle: "Secure distribution", disabled: !selectedDocument },
+          { key: "purge", title: "Purge Approval", subtitle: "Permanent disposal" },
+        ]}
+        activeStage="purge"
+        onStageChange={(stage) => {
+          if (stage === "lifecycle" || stage === "hold" || stage === "share" || stage === "purge") setModal(stage);
+        }}
+        banner={selectedDocument ? { label: "DOCUMENT", title: selectedDocument.title || "Selected document", chip: "IRREVERSIBLE", chipTone: "bad" } : undefined}
+        heading="Approve Permanent Purge"
+        description={`${selectedDocument?.title || "Selected document"} will be permanently purged only if every version is outside mandatory retention.`}
+        onSubmit={approvePurge}
+        submitLabel="Approve Purge"
+        saving={saving === "purge"}
+        hidePrevNext
+      >
+        <div className="documents-modal-form single" style={{ padding: 0 }}>
+          <label className="wide"><span>Reason</span><textarea value={purgeReason} onChange={(event) => setPurgeReason(event.target.value)} placeholder="Officer approval reason" required /></label>
         </div>
-      ) : null}
+      </StagedFormModal>
     </main>
   );
 }

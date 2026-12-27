@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 import CallCenterFormModal, { type CallCenterDialogType } from "../components/call-center/CallCenterFormModal";
 
@@ -87,8 +88,13 @@ export default function CallCenterView() {
 
   useWorkspaceSectionSync<Tab>({
     moduleId: 71,
-    validTabs: ["overview", "workspace", "queues", "follow-ups", "patients", "analytics", "settings"],
+    validTabs: TABS.map((t) => t.id),
     onTab: (next) => { setTab(next); setQuery(""); },
+    onAction: (action) => {
+      if (["call", "followup", "campaign", "queue", "agent", "settings", "number", "device", "ring_group", "conference", "emergency"].includes(action)) {
+        setDialog(action as CallCenterDialogType);
+      }
+    },
     onOverview: () => { setTab("overview"); setQuery(""); },
   });
   const [dashboard, setDashboard] = useState<Row>({});
@@ -402,6 +408,33 @@ export default function CallCenterView() {
             <section className="call-center-metrics">
               {metrics.map(([name, value]) => <article key={name}><span>{name}</span><strong>{value === undefined || value === null || value === "" ? "—" : String(value)}</strong></article>)}
             </section>
+            <ChartRow>
+              <DonutChartCard
+                title="Today's Call Outcomes"
+                subtitle="Answered, missed, failed & active calls"
+                centerLabel="Calls"
+                data={[
+                  { label: "Answered", value: Number(dashboard.answeredCalls || 0), color: "#16a34a" },
+                  { label: "Missed", value: Number(dashboard.missedCalls || 0), color: "#f59e0b" },
+                  { label: "Failed", value: Number(dashboard.failedCalls || 0), color: "#dc2626" },
+                  { label: "Active", value: Number(dashboard.activeCalls || 0), color: "#2563eb" },
+                ]}
+                emptyText="No live call outcomes recorded today."
+              />
+              <BarChartCard
+                title="Traffic & Follow-Up Load"
+                subtitle="Inbound, outbound, waiting & follow-up backlog"
+                data={[
+                  { label: "Incoming", value: Number(dashboard.incomingCalls || 0), color: "#2563eb" },
+                  { label: "Outgoing", value: Number(dashboard.outgoingCalls || 0), color: "#0d9488" },
+                  { label: "Waiting", value: Number(dashboard.callsWaiting || 0), color: "#f59e0b" },
+                  { label: "Callbacks", value: Number(dashboard.pendingCallbacks || 0), color: "#7c3aed" },
+                  { label: "Follow-ups", value: Number(dashboard.scheduledFollowUps || 0), color: "#16a34a" },
+                  { label: "Overdue", value: Number(dashboard.overdueFollowUps || 0), color: "#dc2626" },
+                ]}
+                emptyText="No traffic volume yet."
+              />
+            </ChartRow>
             <section className="call-center-panel">
               <div className="call-center-panel-title"><div><span>LIVE OPERATIONS</span><h2>Queues and active calls</h2></div>
                 <button type="button" onClick={() => setTab("workspace")}>Open agent workspace</button></div>

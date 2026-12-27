@@ -16,6 +16,9 @@ import {
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisAlert, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, SparkColumnChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const money = (value: unknown) =>
   `KES ${Number(value || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
@@ -206,6 +209,52 @@ export default function RevenueView() {
     setModal("denial");
   };
 
+  const { inWorkspace } = useWorkspaceShell();
+
+  const createPaymentPlan = async () => {
+    const patientId = await hmisPrompt("Patient ID:", "", { title: "Create Payment Plan" });
+    if (!patientId?.trim()) return;
+    const amtStr = await hmisPrompt("Total Payment Plan Amount (KES):", "", { title: "Payment Plan Amount" });
+    const totalAmount = Number(amtStr);
+    if (!totalAmount || totalAmount <= 0) return;
+    const installmentsStr = await hmisPrompt("Number of Installments (e.g. 3, 6):", "3", { title: "Installment Schedule" });
+    const installmentsCount = Number(installmentsStr) || 3;
+    try {
+      await api.post("/revenue-cycle/payment-plans", { patientId: patientId.trim(), totalAmount, installmentsCount });
+      showNotice("Patient payment plan created successfully", "success");
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Failed to create payment plan"), "error");
+    }
+  };
+
+  const createPromiseToPay = async () => {
+    const patientId = await hmisPrompt("Patient ID:", "", { title: "Promise to Pay" });
+    if (!patientId?.trim()) return;
+    const amtStr = await hmisPrompt("Promised Amount (KES):", "", { title: "Promised Amount" });
+    const promisedAmount = Number(amtStr);
+    if (!promisedAmount || promisedAmount <= 0) return;
+    const dateStr = await hmisPrompt("Promised Date (YYYY-MM-DD):", new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), { title: "Promised Date" });
+    if (!dateStr?.trim()) return;
+    try {
+      await api.post("/revenue-cycle/promises-to-pay", { patientId: patientId.trim(), promisedAmount, promisedDate: dateStr.trim() });
+      showNotice("Promise-to-pay recorded successfully", "success");
+    } catch (err: any) {
+      showNotice(String(err?.response?.data?.message || err?.message || "Failed to record promise-to-pay"), "error");
+    }
+  };
+
+  useWorkspaceSectionSync({
+    moduleId: 44,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "followup") openFollowup(filteredPayers[0] || filteredItems[0]);
+      else if (action === "denial") openDenialAction(firstPass?.denialCauses?.[0]);
+      else if (action === "payment-plan") void createPaymentPlan();
+      else if (action === "promise") void createPromiseToPay();
+      else if (action === "export") exportRevenueReport();
+    },
+  });
+
   const saveAction = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
@@ -320,60 +369,32 @@ export default function RevenueView() {
           >
             CEI Metric
           </button>
-          <button
-            className="rcm-btn ghost"
-            type="button"
-            onClick={async () => {
-              const patientId = await hmisPrompt("Patient ID:", "", { title: "Create Payment Plan" });
-              if (!patientId?.trim()) return;
-              const amtStr = await hmisPrompt("Total Payment Plan Amount (KES):", "", { title: "Payment Plan Amount" });
-              const totalAmount = Number(amtStr);
-              if (!totalAmount || totalAmount <= 0) return;
-              const installmentsStr = await hmisPrompt("Number of Installments (e.g. 3, 6):", "3", { title: "Installment Schedule" });
-              const installmentsCount = Number(installmentsStr) || 3;
-              try {
-                await api.post("/revenue-cycle/payment-plans", { patientId: patientId.trim(), totalAmount, installmentsCount });
-                showNotice("Patient payment plan created successfully", "success");
-              } catch (err: any) {
-                showNotice(String(err?.response?.data?.message || err?.message || "Failed to create payment plan"), "error");
-              }
-            }}
-          >
-            Payment Plan
-          </button>
-          <button
-            className="rcm-btn ghost"
-            type="button"
-            onClick={async () => {
-              const patientId = await hmisPrompt("Patient ID:", "", { title: "Promise to Pay" });
-              if (!patientId?.trim()) return;
-              const amtStr = await hmisPrompt("Promised Amount (KES):", "", { title: "Promised Amount" });
-              const promisedAmount = Number(amtStr);
-              if (!promisedAmount || promisedAmount <= 0) return;
-              const dateStr = await hmisPrompt("Promised Date (YYYY-MM-DD):", new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), { title: "Promised Date" });
-              if (!dateStr?.trim()) return;
-              try {
-                await api.post("/revenue-cycle/promises-to-pay", { patientId: patientId.trim(), promisedAmount, promisedDate: dateStr.trim() });
-                showNotice("Promise-to-pay recorded successfully", "success");
-              } catch (err: any) {
-                showNotice(String(err?.response?.data?.message || err?.message || "Failed to record promise-to-pay"), "error");
-              }
-            }}
-          >
-            Promise to Pay
-          </button>
+          {!inWorkspace ? (
+            <>
+              <button className="rcm-btn ghost" type="button" onClick={() => void createPaymentPlan()}>
+                Payment Plan
+              </button>
+              <button className="rcm-btn ghost" type="button" onClick={() => void createPromiseToPay()}>
+                Promise to Pay
+              </button>
+            </>
+          ) : null}
           <button className="rcm-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}>
             <RefreshCw size={17} /> Refresh
           </button>
-          <button className="rcm-btn export" type="button" onClick={exportRevenueReport} disabled={loading}>
-            <Download size={17} /> Export Report
-          </button>
-          <button className="rcm-btn primary" type="button" onClick={() => openFollowup(filteredPayers[0] || filteredItems[0])}>
-            <Send size={17} /> AR Follow-Up
-          </button>
-          <button className="rcm-btn purple" type="button" onClick={() => openDenialAction(firstPass?.denialCauses?.[0])}>
-            <FileSearch size={17} /> Denial Analysis
-          </button>
+          {!inWorkspace ? (
+            <>
+              <button className="rcm-btn export" type="button" onClick={exportRevenueReport} disabled={loading}>
+                <Download size={17} /> Export Report
+              </button>
+              <button className="rcm-btn primary" type="button" onClick={() => openFollowup(filteredPayers[0] || filteredItems[0])}>
+                <Send size={17} /> AR Follow-Up
+              </button>
+              <button className="rcm-btn purple" type="button" onClick={() => openDenialAction(firstPass?.denialCauses?.[0])}>
+                <FileSearch size={17} /> Denial Analysis
+              </button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -388,6 +409,30 @@ export default function RevenueView() {
           </article>
         ))}
       </section>
+
+      <ChartRow>
+        <SparkColumnChartCard
+          title="AR Aging Buckets"
+          subtitle="Outstanding receivables grouped by age"
+          formatValue={(v) => money(v)}
+          data={[
+            { label: "0–30d", value: Number(arReport?.totals?.current ?? 0), color: "#16a34a" },
+            { label: "31–60d", value: Number(arReport?.totals?.days31To60 ?? 0), color: "#2563eb" },
+            { label: "61–90d", value: Number(arReport?.totals?.days61To90 ?? 0), color: "#f59e0b" },
+            { label: "90+d", value: Number(arReport?.totals?.over90 ?? 0), color: "#dc2626" },
+          ]}
+        />
+        <BarChartCard
+          title="Top Denial Root Causes"
+          subtitle="Frequency of claim rework and denials"
+          data={(firstPass?.denialCauses || []).map((c: any, idx: number) => ({
+            label: String(c.cause || "Unspecified"),
+            value: Number(c.count || 0),
+            color: ["#dc2626", "#ea580c", "#f59e0b", "#7c3aed", "#2563eb"][idx % 5],
+          }))}
+          emptyText="No denial root causes recorded yet."
+        />
+      </ChartRow>
 
       {sourceErrors.length ? (
         <section className="rcm-source-warning" role="status">
@@ -665,41 +710,52 @@ export default function RevenueView() {
         </div>
       ) : null}
 
-      {modal ? (
-        <div className="rcm-modal-backdrop">
-          <form className="rcm-modal" onSubmit={saveAction}>
-            <div className={`rcm-modal-header ${modal}`}>
-              <div>
-                <span>{modal === "followup" ? "Days-in-AR" : "First-Pass Rate"}</span>
-                <h2>{modal === "followup" ? "Record AR Follow-Up" : "Record Denial Correction"}</h2>
-              </div>
-              <button type="button" className="rcm-modal-close" onClick={() => setModal("")} aria-label="Close form">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="rcm-modal-body">
-              <label>
-                Owner
-                <input value={actionForm.owner} onChange={(event) => setActionForm((form) => ({ ...form, owner: event.target.value }))} required placeholder="Insurance officer or billing lead" />
-              </label>
-              <label>
-                Due date
-                <input type="date" value={actionForm.dueDate} onChange={(event) => setActionForm((form) => ({ ...form, dueDate: event.target.value }))} required />
-              </label>
-              <label className="wide">
-                Action notes
-                <textarea value={actionForm.notes} onChange={(event) => setActionForm((form) => ({ ...form, notes: event.target.value }))} required placeholder={modal === "followup" ? "Call payer, escalate over-90 balance, attach remittance trail..." : "Correct coding, attach missing documents, confirm pre-authorisation controls..."} />
-              </label>
-            </div>
-            <div className="rcm-modal-footer">
-              <button type="button" className="rcm-btn ghost" onClick={() => setModal("")}>Cancel</button>
-              <button type="submit" className={modal === "followup" ? "rcm-btn primary" : "rcm-btn purple"} disabled={saving}>
-                {saving ? "Saving..." : "Save Action"}
-              </button>
-            </div>
-          </form>
+      <StagedFormModal
+        open={Boolean(modal)}
+        onClose={() => setModal("")}
+        moduleTitle="Revenue Cycle"
+        moduleSubtitle="AR recovery, denials & payer follow-up"
+        stages={[
+          { key: "followup", title: "AR Follow-Up", subtitle: "Days-in-AR tracking" },
+          { key: "denial", title: "Denial Correction", subtitle: "First-pass recovery" },
+        ]}
+        activeStage={(modal || "followup") as "followup" | "denial"}
+        onStageChange={(stage) => {
+          if (stage === "followup") openFollowup();
+          else openDenialAction();
+        }}
+        heading={modal === "followup" ? "Record AR Follow-Up" : "Record Denial Correction"}
+        description={
+          modal === "followup"
+            ? "Assign ownership, due date, and payer escalation notes."
+            : "Document root-cause fix, coding update, or missing attachment."
+        }
+        banner={{
+          label: modal === "followup" ? "DAYS-IN-AR" : "FIRST-PASS RATE",
+          title: selected?.reference || selected?.payerName || selected?.cause || "Revenue Item",
+          line: selected?.outstandingAmount ? `Outstanding: ${money(selected.outstandingAmount)}` : "Log auditable recovery action",
+          chip: modal === "followup" ? "FOLLOW-UP" : "DENIAL",
+          chipTone: modal === "followup" ? "mid" : "warn",
+        }}
+        onSubmit={saveAction}
+        saving={saving}
+        submitLabel="Save Action"
+      >
+        <div className="module-form-grid">
+          <label className="module-form-field">
+            <span className="form-label">Owner <span className="module-form-required">*</span></span>
+            <input className="module-form-input" value={actionForm.owner} onChange={(event) => setActionForm((form) => ({ ...form, owner: event.target.value }))} required placeholder="Insurance officer or billing lead" />
+          </label>
+          <label className="module-form-field">
+            <span className="form-label">Due date <span className="module-form-required">*</span></span>
+            <input className="module-form-input" type="date" value={actionForm.dueDate} onChange={(event) => setActionForm((form) => ({ ...form, dueDate: event.target.value }))} required />
+          </label>
+          <label className="module-form-field is-wide">
+            <span className="form-label">Action notes <span className="module-form-required">*</span></span>
+            <textarea className="module-form-input" rows={4} value={actionForm.notes} onChange={(event) => setActionForm((form) => ({ ...form, notes: event.target.value }))} required placeholder={modal === "followup" ? "Call payer, escalate over-90 balance, attach remittance trail..." : "Correct coding, attach missing documents, confirm pre-authorisation controls..."} />
+          </label>
         </div>
-      ) : null}
+      </StagedFormModal>
 
       {loading ? <div className="rcm-loading">Loading revenue cycle reports...</div> : null}
     </main>

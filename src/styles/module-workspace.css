@@ -7165,6 +7165,506 @@ textarea.ml-form-input {
   color: #5eead4;
 }
 
+.hmis-patient-detail-shell .hmis-journey-badge-done {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-current {
+  background: #0d9488 !important;
+  color: #ffffff !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-pending {
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+}
+
+/* 5. Tabs Bar */
+.hmis-patient-detail-shell .hmis-workspace-tabs-bar {
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+  padding: 0 22px !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  box-shadow: none !important;
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab {
+  margin: 0 !important;
+  padding: 10px 11px !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #475569 !important;
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab:hover {
+  color: #0f172a !important;
+  background: #f8fafc !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab.is-active {
+  color: #0f766e !important;
+  background: #f0fdfa !important;
+  border-bottom-color: #0d9488 !important;
+  font-weight: 700 !important;
+  border-radius: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab.is-active svg {
+  color: #0d9488 !important;
+}
+
+/* 6. Overview Content & Modern Section Cards */
+.hmis-patient-detail-shell .hmis-workspace-content-body {
+  padding: 18px 22px 24px !important;
+  background: #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-overview-header {
+  margin-bottom: 14px !important;
+  padding-bottom: 10px !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-overview-header h3 {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: #0f172a !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-grid-2col {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+
+@media (max-width: 900px) {
+  .hmis-patient-detail-shell .hmis-workspace-grid-2col {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.hmis-patient-detail-shell .hmis-workspace-card {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-card-title,
+.hmis-patient-detail-shell .hmis-card-clinical .hmis-title-clinical {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-height: 40px !important;
+  padding: 9px 14px !important;
+  border-radius: 0 !important;
+  background: #f8fafc !important;
+  background-image: none !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-count-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 22px !important;
+  height: 20px !important;
+  padding: 0 7px !important;
+  border-radius: 999px !important;
+  background: #e2e8f0 !important;
+  color: #334155 !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-inline-action {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  background: #0d9488 !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-inline-action:hover {
+  background: #0f766e !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-pill-active {
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #86efac !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-field-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  font-size: 12.5px !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-field-row:last-child {
+  border-bottom: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-label {
+  color: #64748b !important;
+  font-weight: 500 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-val {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  text-align: right !important;
+}
+
+/* Clean 3-column hairline Attribute Grid (replaces nested boxy cards) */
+.hmis-patient-detail-shell .hmis-attr-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 900px) {
+  .hmis-patient-detail-shell .hmis-attr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+.hmis-patient-detail-shell .hmis-attr-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  padding: 12px 16px !important;
+  border-right: 1px solid #f1f5f9 !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-item:nth-child(3n) {
+  border-right: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-label {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-value {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #0f172a !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* Lists inside overview cards */
+.hmis-patient-detail-shell .hmis-ws-list {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item:last-child {
+  border-bottom: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item.is-clickable {
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item.is-clickable:hover {
+  background: #f8fafc !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item strong {
+  display: block !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item small {
+  display: block !important;
+  font-size: 11px !important;
+  color: #64748b !important;
+  margin-top: 2px !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-empty {
+  padding: 20px 14px !important;
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  color: #64748b !important;
+  font-style: italic !important;
+}
+
+/* 7. Final Actions & Bottom Bar */
+.hmis-patient-detail-shell .hmis-workspace-action-bar {
+  padding: 12px 22px !important;
+  background: #f0fdfa !important;
+  border-top: 1px solid #ccfbf1 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-action-left {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-action-label {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  color: #0f766e !important;
+  margin-right: 4px !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue,
+.hmis-patient-detail-shell .hmis-btn-action-outline,
+.hmis-patient-detail-shell .hmis-btn-action-danger {
+  height: 33px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue {
+  background: #0d9488 !important;
+  border: 1px solid #0d9488 !important;
+  color: #ffffff !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue:hover {
+  background: #0f766e !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-outline {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-outline:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-danger {
+  margin-left: auto !important;
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #b91c1c !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-danger:hover {
+  background: #fee2e2 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-bottom-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 11px 22px !important;
+  background: #ffffff !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-authority {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-btn {
+  height: 33px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-copy,
+.hmis-patient-detail-shell .hmis-btn-print {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-done {
+  background: #0d9488 !important;
+  border: 1px solid #0d9488 !important;
+  color: #ffffff !important;
+}
+
+/* 8. Dark Mode Support */
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell {
+  background: #0b1626 !important;
+  border-color: #1e324a !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-identity-strip,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tabs-bar,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-card,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-card,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-bottom-bar {
+  background: #102033 !important;
+  border-color: #20354e !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-shared-context-bar,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-content-body {
+  background: #0b1626 !important;
+  border-color: #1e324a !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-encounter-selector-bar {
+  background: #0d2238 !important;
+  border-bottom-color: #1f3c5c !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-card-title,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-card-clinical .hmis-title-clinical,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-id-chip,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-alerts-box,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-encounter-dropdown,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attending-pill {
+  background: #152940 !important;
+  border-color: #26405c !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-title-name,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-overview-header h3,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-val,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attr-value,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-kv-line strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-counts-row strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attending-pill strong {
+  color: #f1f5f9 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-field-row,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attr-item {
+  border-color: #1c3048 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-action-bar {
+  background: rgba(13, 148, 136, 0.12) !important;
+  border-top-color: rgba(20, 184, 166, 0.25) !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-action-outline,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-copy,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-print {
+  background: #152940 !important;
+  border-color: #2b4766 !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-action-danger {
+  background: rgba(239, 68, 68, 0.15) !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+  color: #fca5a5 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab {
+  color: #94a3b8 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab:hover {
+  background: #152940 !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab.is-active {
+  background: rgba(20, 184, 166, 0.14) !important;
+  color: #5eead4 !important;
+  border-bottom-color: #14b8a6 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-card-count-pill {
+  background: #233c59 !important;
+  color: #cbd5e1 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item.is-clickable:hover {
+  background: #162c45 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-journey-badge-pending {
+  background: #1c3048 !important;
+  color: #94a3b8 !important;
+}
+
+
 
 /* Final EMR header precedence overrides. */
 .emr-index-view .pv-header {
@@ -11552,6 +12052,506 @@ textarea.ml-form-input {
   color: #5eead4;
 }
 
+.hmis-patient-detail-shell .hmis-journey-badge-done {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-current {
+  background: #0d9488 !important;
+  color: #ffffff !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-pending {
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+}
+
+/* 5. Tabs Bar */
+.hmis-patient-detail-shell .hmis-workspace-tabs-bar {
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+  padding: 0 22px !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  box-shadow: none !important;
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab {
+  margin: 0 !important;
+  padding: 10px 11px !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #475569 !important;
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab:hover {
+  color: #0f172a !important;
+  background: #f8fafc !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab.is-active {
+  color: #0f766e !important;
+  background: #f0fdfa !important;
+  border-bottom-color: #0d9488 !important;
+  font-weight: 700 !important;
+  border-radius: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab.is-active svg {
+  color: #0d9488 !important;
+}
+
+/* 6. Overview Content & Modern Section Cards */
+.hmis-patient-detail-shell .hmis-workspace-content-body {
+  padding: 18px 22px 24px !important;
+  background: #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-overview-header {
+  margin-bottom: 14px !important;
+  padding-bottom: 10px !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-overview-header h3 {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: #0f172a !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-grid-2col {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+
+@media (max-width: 900px) {
+  .hmis-patient-detail-shell .hmis-workspace-grid-2col {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.hmis-patient-detail-shell .hmis-workspace-card {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-card-title,
+.hmis-patient-detail-shell .hmis-card-clinical .hmis-title-clinical {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-height: 40px !important;
+  padding: 9px 14px !important;
+  border-radius: 0 !important;
+  background: #f8fafc !important;
+  background-image: none !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-count-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 22px !important;
+  height: 20px !important;
+  padding: 0 7px !important;
+  border-radius: 999px !important;
+  background: #e2e8f0 !important;
+  color: #334155 !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-inline-action {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  background: #0d9488 !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-inline-action:hover {
+  background: #0f766e !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-pill-active {
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #86efac !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-field-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  font-size: 12.5px !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-field-row:last-child {
+  border-bottom: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-label {
+  color: #64748b !important;
+  font-weight: 500 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-val {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  text-align: right !important;
+}
+
+/* Clean 3-column hairline Attribute Grid (replaces nested boxy cards) */
+.hmis-patient-detail-shell .hmis-attr-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 900px) {
+  .hmis-patient-detail-shell .hmis-attr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+.hmis-patient-detail-shell .hmis-attr-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  padding: 12px 16px !important;
+  border-right: 1px solid #f1f5f9 !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-item:nth-child(3n) {
+  border-right: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-label {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-value {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #0f172a !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* Lists inside overview cards */
+.hmis-patient-detail-shell .hmis-ws-list {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item:last-child {
+  border-bottom: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item.is-clickable {
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item.is-clickable:hover {
+  background: #f8fafc !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item strong {
+  display: block !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item small {
+  display: block !important;
+  font-size: 11px !important;
+  color: #64748b !important;
+  margin-top: 2px !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-empty {
+  padding: 20px 14px !important;
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  color: #64748b !important;
+  font-style: italic !important;
+}
+
+/* 7. Final Actions & Bottom Bar */
+.hmis-patient-detail-shell .hmis-workspace-action-bar {
+  padding: 12px 22px !important;
+  background: #f0fdfa !important;
+  border-top: 1px solid #ccfbf1 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-action-left {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-action-label {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  color: #0f766e !important;
+  margin-right: 4px !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue,
+.hmis-patient-detail-shell .hmis-btn-action-outline,
+.hmis-patient-detail-shell .hmis-btn-action-danger {
+  height: 33px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue {
+  background: #0d9488 !important;
+  border: 1px solid #0d9488 !important;
+  color: #ffffff !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue:hover {
+  background: #0f766e !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-outline {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-outline:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-danger {
+  margin-left: auto !important;
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #b91c1c !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-danger:hover {
+  background: #fee2e2 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-bottom-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 11px 22px !important;
+  background: #ffffff !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-authority {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-btn {
+  height: 33px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-copy,
+.hmis-patient-detail-shell .hmis-btn-print {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-done {
+  background: #0d9488 !important;
+  border: 1px solid #0d9488 !important;
+  color: #ffffff !important;
+}
+
+/* 8. Dark Mode Support */
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell {
+  background: #0b1626 !important;
+  border-color: #1e324a !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-identity-strip,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tabs-bar,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-card,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-card,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-bottom-bar {
+  background: #102033 !important;
+  border-color: #20354e !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-shared-context-bar,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-content-body {
+  background: #0b1626 !important;
+  border-color: #1e324a !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-encounter-selector-bar {
+  background: #0d2238 !important;
+  border-bottom-color: #1f3c5c !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-card-title,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-card-clinical .hmis-title-clinical,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-id-chip,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-alerts-box,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-encounter-dropdown,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attending-pill {
+  background: #152940 !important;
+  border-color: #26405c !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-title-name,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-overview-header h3,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-val,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attr-value,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-kv-line strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-counts-row strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attending-pill strong {
+  color: #f1f5f9 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-field-row,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attr-item {
+  border-color: #1c3048 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-action-bar {
+  background: rgba(13, 148, 136, 0.12) !important;
+  border-top-color: rgba(20, 184, 166, 0.25) !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-action-outline,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-copy,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-print {
+  background: #152940 !important;
+  border-color: #2b4766 !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-action-danger {
+  background: rgba(239, 68, 68, 0.15) !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+  color: #fca5a5 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab {
+  color: #94a3b8 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab:hover {
+  background: #152940 !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab.is-active {
+  background: rgba(20, 184, 166, 0.14) !important;
+  color: #5eead4 !important;
+  border-bottom-color: #14b8a6 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-card-count-pill {
+  background: #233c59 !important;
+  color: #cbd5e1 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item.is-clickable:hover {
+  background: #162c45 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-journey-badge-pending {
+  background: #1c3048 !important;
+  color: #94a3b8 !important;
+}
+
+
 
 /* ─── UNIFIED ENTERPRISE RECORD DETAIL INSPECTOR & MODAL (.hmis-rd-*) ─── */
 .hmis-rd-backdrop {
@@ -12049,4 +13049,1020 @@ textarea.ml-form-input {
   border-color: rgba(94, 234, 212, 0.35);
   color: #5eead4;
 }
+
+/* ==========================================================================
+   Shared Patient Detail Workspace — Refined Enterprise HMIS Redesign
+   Overrides legacy App.css rules cleanly for Light & Dark themes.
+   ========================================================================== */
+
+.hmis-patient-detail-shell {
+  background: #f1f5f9 !important;
+  border: 1px solid #d5e0eb !important;
+  border-radius: 14px !important;
+  box-shadow: 0 24px 70px rgba(7, 17, 29, 0.32) !important;
+  overflow: hidden !important;
+}
+
+/* 1. Top Bar */
+.hmis-patient-detail-shell .hmis-patient-header-topbar {
+  min-height: 46px !important;
+  padding: 8px 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  background: linear-gradient(95deg, #0b1929 0%, #112a42 58%, #0d5c57 100%) !important;
+  color: #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-header-topbar-left {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-brand-title {
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  letter-spacing: 0.01em !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.hmis-patient-detail-shell .hmis-topbar-sep {
+  width: 1px !important;
+  height: 14px !important;
+  background: rgba(255, 255, 255, 0.2) !important;
+  display: inline-block !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-facility-label {
+  font-size: 11.5px !important;
+  color: #cbd5e1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-encounter-badge,
+.hmis-patient-detail-shell .hmis-header-location-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 3px 9px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  background: rgba(255, 255, 255, 0.09) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #cbd5e1 !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-encounter-badge {
+  cursor: pointer !important;
+  transition: background 150ms ease !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-encounter-badge:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-encounter-badge strong,
+.hmis-patient-detail-shell .hmis-header-location-badge strong {
+  color: #5eead4 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-weight: 600 !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-header-topbar-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-checkin-btn,
+.hmis-patient-detail-shell .hmis-header-action-btn {
+  height: 30px !important;
+  padding: 0 11px !important;
+  border-radius: 7px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+  transition: background 150ms ease, border-color 150ms ease !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-checkin-btn {
+  background: #0d9488 !important;
+  background-image: none !important;
+  border: 1px solid #14b8a6 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-checkin-btn:hover {
+  background: #0f766e !important;
+  transform: none !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-action-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-action-btn:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-close-btn {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 7px !important;
+  display: grid !important;
+  place-items: center !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #f8fafc !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-header-close-btn:hover {
+  background: rgba(239, 68, 68, 0.85) !important;
+  border-color: rgba(248, 113, 113, 0.9) !important;
+}
+
+/* 2. Identity Hero Strip */
+.hmis-patient-detail-shell .hmis-patient-identity-strip {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  padding: 16px 22px !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-avatar {
+  width: 54px !important;
+  height: 54px !important;
+  border-radius: 12px !important;
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%) !important;
+  color: #ffffff !important;
+  font-size: 19px !important;
+  font-weight: 800 !important;
+  display: grid !important;
+  place-items: center !important;
+  flex-shrink: 0 !important;
+  box-shadow: 0 6px 14px rgba(13, 148, 136, 0.22) !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-identity-core {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-name-row {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin-bottom: 8px !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-title-name {
+  font-size: 21px !important;
+  font-weight: 800 !important;
+  color: #0f172a !important;
+  letter-spacing: -0.02em !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+}
+
+.hmis-patient-detail-shell .hmis-badge-tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-identifiers-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px 8px !important;
+  align-items: center !important;
+}
+
+.hmis-patient-detail-shell .hmis-id-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  font-size: 11.5px !important;
+  color: #1e293b !important;
+}
+
+.hmis-patient-detail-shell .hmis-id-k {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-blood-val {
+  color: #dc2626 !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-alerts-box {
+  width: 280px !important;
+  flex-shrink: 0 !important;
+  border-radius: 10px !important;
+  padding: 10px 12px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #f8fafc !important;
+  align-self: stretch !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 6px !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-alerts-box.has-alerts {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+
+.hmis-patient-detail-shell .hmis-alerts-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-patient-alerts-box.has-alerts .hmis-alerts-title {
+  color: #b91c1c !important;
+}
+
+.hmis-patient-detail-shell .hmis-alert-chip.hmis-alert-neutral {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  color: #64748b !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-clear-dot {
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 999px !important;
+  background: #10b981 !important;
+  display: inline-block !important;
+}
+
+/* 3. Single-Row Encounter Selector Bar */
+.hmis-patient-detail-shell .hmis-encounter-selector-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 22px !important;
+  background: #f0f9ff !important;
+  border-bottom: 1px solid #dbeafe !important;
+  flex-wrap: wrap !important;
+}
+
+.hmis-patient-detail-shell .hmis-encounter-selector-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-encounter-label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #0369a1 !important;
+  white-space: nowrap !important;
+}
+
+.hmis-patient-detail-shell .hmis-encounter-select-wrap {
+  flex: 1 1 320px !important;
+  max-width: 480px !important;
+  min-width: 220px !important;
+}
+
+.hmis-patient-detail-shell .hmis-encounter-dropdown {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid #bae6fd !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+.hmis-patient-detail-shell .hmis-encounter-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+}
+
+.hmis-patient-detail-shell .hmis-encounter-active {
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #86efac !important;
+}
+
+.hmis-patient-detail-shell .hmis-pulse-dot {
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 999px !important;
+  background: #16a34a !important;
+  display: inline-block !important;
+}
+
+.hmis-patient-detail-shell .hmis-encounter-historical {
+  background: #fef3c7 !important;
+  color: #b45309 !important;
+  border: 1px solid #fcd34d !important;
+}
+
+.hmis-patient-detail-shell .hmis-attending-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 5px 10px !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  font-size: 11.5px !important;
+  color: #475569 !important;
+  white-space: nowrap !important;
+}
+
+.hmis-patient-detail-shell .hmis-attending-pill strong {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+/* 4. Equal-Height 4-Column Context Strip */
+.hmis-patient-detail-shell .hmis-shared-context-bar {
+  padding: 14px 22px !important;
+  background: #f1f5f9 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-shared-context-strip {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+}
+
+@media (max-width: 1100px) {
+  .hmis-patient-detail-shell .hmis-shared-context-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+.hmis-patient-detail-shell .hmis-context-card {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  height: 100% !important;
+  min-height: 82px !important;
+  padding: 12px 13px !important;
+  border-radius: 10px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-card-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px !important;
+  display: grid !important;
+  place-items: center !important;
+  flex-shrink: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-icon-heart { background: #fee2e2 !important; color: #dc2626 !important; }
+.hmis-patient-detail-shell .hmis-icon-blue { background: #dbeafe !important; color: #2563eb !important; }
+.hmis-patient-detail-shell .hmis-icon-cyan { background: #e0f2fe !important; color: #0284c7 !important; }
+.hmis-patient-detail-shell .hmis-icon-journey { background: #ccfbf1 !important; color: #0d9488 !important; }
+
+.hmis-patient-detail-shell .hmis-context-card-title {
+  display: block !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: #64748b !important;
+  margin-bottom: 5px !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-kv-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  font-size: 12px !important;
+  color: #334155 !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-kv-line {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 5px !important;
+  line-height: 1.35 !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-kv-line span {
+  color: #64748b !important;
+  font-size: 11px !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-kv-line strong {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-muted {
+  color: #64748b !important;
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-counts-row {
+  display: flex !important;
+  gap: 10px !important;
+  margin-top: 2px !important;
+  font-size: 11px !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-context-counts-row strong {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-stepper-row {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+  margin-top: 3px !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-done,
+.hmis-patient-detail-shell .hmis-journey-badge-current,
+.hmis-patient-detail-shell .hmis-journey-badge-pending {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 2px 7px !important;
+  border-radius: 5px !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-done {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-current {
+  background: #0d9488 !important;
+  color: #ffffff !important;
+}
+
+.hmis-patient-detail-shell .hmis-journey-badge-pending {
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+}
+
+/* 5. Tabs Bar */
+.hmis-patient-detail-shell .hmis-workspace-tabs-bar {
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 2px !important;
+  padding: 0 22px !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  box-shadow: none !important;
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab {
+  margin: 0 !important;
+  padding: 10px 11px !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #475569 !important;
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab:hover {
+  color: #0f172a !important;
+  background: #f8fafc !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab.is-active {
+  color: #0f766e !important;
+  background: #f0fdfa !important;
+  border-bottom-color: #0d9488 !important;
+  font-weight: 700 !important;
+  border-radius: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-tab.is-active svg {
+  color: #0d9488 !important;
+}
+
+/* 6. Overview Content & Modern Section Cards */
+.hmis-patient-detail-shell .hmis-workspace-content-body {
+  padding: 18px 22px 24px !important;
+  background: #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-overview-header {
+  margin-bottom: 14px !important;
+  padding-bottom: 10px !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-overview-header h3 {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: #0f172a !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-grid-2col {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+
+@media (max-width: 900px) {
+  .hmis-patient-detail-shell .hmis-workspace-grid-2col {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.hmis-patient-detail-shell .hmis-workspace-card {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-card-title,
+.hmis-patient-detail-shell .hmis-card-clinical .hmis-title-clinical {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-height: 40px !important;
+  padding: 9px 14px !important;
+  border-radius: 0 !important;
+  background: #f8fafc !important;
+  background-image: none !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-count-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 22px !important;
+  height: 20px !important;
+  padding: 0 7px !important;
+  border-radius: 999px !important;
+  background: #e2e8f0 !important;
+  color: #334155 !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-inline-action {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  background: #0d9488 !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-inline-action:hover {
+  background: #0f766e !important;
+}
+
+.hmis-patient-detail-shell .hmis-card-pill-active {
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #86efac !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-field-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  font-size: 12.5px !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-field-row:last-child {
+  border-bottom: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-label {
+  color: #64748b !important;
+  font-weight: 500 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-val {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  text-align: right !important;
+}
+
+/* Clean 3-column hairline Attribute Grid (replaces nested boxy cards) */
+.hmis-patient-detail-shell .hmis-attr-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 900px) {
+  .hmis-patient-detail-shell .hmis-attr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+.hmis-patient-detail-shell .hmis-attr-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  padding: 12px 16px !important;
+  border-right: 1px solid #f1f5f9 !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-item:nth-child(3n) {
+  border-right: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-label {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-attr-value {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #0f172a !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* Lists inside overview cards */
+.hmis-patient-detail-shell .hmis-ws-list {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item:last-child {
+  border-bottom: 0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item.is-clickable {
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item.is-clickable:hover {
+  background: #f8fafc !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item strong {
+  display: block !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-list-item small {
+  display: block !important;
+  font-size: 11px !important;
+  color: #64748b !important;
+  margin-top: 2px !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-empty {
+  padding: 20px 14px !important;
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  color: #64748b !important;
+  font-style: italic !important;
+}
+
+/* 7. Final Actions & Bottom Bar */
+.hmis-patient-detail-shell .hmis-workspace-action-bar {
+  padding: 12px 22px !important;
+  background: #f0fdfa !important;
+  border-top: 1px solid #ccfbf1 !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-action-left {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+.hmis-patient-detail-shell .hmis-ws-action-label {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  color: #0f766e !important;
+  margin-right: 4px !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue,
+.hmis-patient-detail-shell .hmis-btn-action-outline,
+.hmis-patient-detail-shell .hmis-btn-action-danger {
+  height: 33px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue {
+  background: #0d9488 !important;
+  border: 1px solid #0d9488 !important;
+  color: #ffffff !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-blue:hover {
+  background: #0f766e !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-outline {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-outline:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-danger {
+  margin-left: auto !important;
+  background: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #b91c1c !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-action-danger:hover {
+  background: #fee2e2 !important;
+}
+
+.hmis-patient-detail-shell .hmis-workspace-bottom-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 11px 22px !important;
+  background: #ffffff !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-authority {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  color: #64748b !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.hmis-patient-detail-shell .hmis-bottom-btn {
+  height: 33px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-copy,
+.hmis-patient-detail-shell .hmis-btn-print {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.hmis-patient-detail-shell .hmis-btn-done {
+  background: #0d9488 !important;
+  border: 1px solid #0d9488 !important;
+  color: #ffffff !important;
+}
+
+/* 8. Dark Mode Support */
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell {
+  background: #0b1626 !important;
+  border-color: #1e324a !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-identity-strip,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tabs-bar,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-card,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-card,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-bottom-bar {
+  background: #102033 !important;
+  border-color: #20354e !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-shared-context-bar,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-content-body {
+  background: #0b1626 !important;
+  border-color: #1e324a !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-encounter-selector-bar {
+  background: #0d2238 !important;
+  border-bottom-color: #1f3c5c !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-card-title,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-card-clinical .hmis-title-clinical,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-id-chip,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-alerts-box,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-encounter-dropdown,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attending-pill {
+  background: #152940 !important;
+  border-color: #26405c !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-patient-title-name,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-overview-header h3,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-val,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attr-value,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-kv-line strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-context-counts-row strong,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attending-pill strong {
+  color: #f1f5f9 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-field-row,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-attr-item {
+  border-color: #1c3048 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-action-bar {
+  background: rgba(13, 148, 136, 0.12) !important;
+  border-top-color: rgba(20, 184, 166, 0.25) !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-action-outline,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-copy,
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-print {
+  background: #152940 !important;
+  border-color: #2b4766 !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-btn-action-danger {
+  background: rgba(239, 68, 68, 0.15) !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+  color: #fca5a5 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab {
+  color: #94a3b8 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab:hover {
+  background: #152940 !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-workspace-tab.is-active {
+  background: rgba(20, 184, 166, 0.14) !important;
+  color: #5eead4 !important;
+  border-bottom-color: #14b8a6 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-card-count-pill {
+  background: #233c59 !important;
+  color: #cbd5e1 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-ws-list-item.is-clickable:hover {
+  background: #162c45 !important;
+}
+
+:is(html[data-theme="dark"], html.dark, .app-mode-dark) .hmis-patient-detail-shell .hmis-journey-badge-pending {
+  background: #1c3048 !important;
+  color: #94a3b8 !important;
+}
+
 

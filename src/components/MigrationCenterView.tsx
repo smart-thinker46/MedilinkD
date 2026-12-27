@@ -20,6 +20,9 @@ import {
   Upload,
 } from "lucide-react";
 import { api, API_BASE_URL } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "./workspace/ModuleCharts";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { ModuleReferenceForms } from "./ModuleReferenceForms";
 
 type MigrationRun = {
@@ -214,6 +217,15 @@ export function MigrationCenterView() {
   const [drugText, setDrugText] = useState("Panadol 500mg tabs");
   const [activePhaseIndex, setActivePhaseIndex] = useState(0);
 
+  useWorkspaceSectionSync({
+    moduleId: 64,
+    onOverview: () => setActivePhaseIndex(0),
+    onAction: (action) => {
+      const idx = phases.findIndex((p) => p.key === action);
+      if (idx >= 0) setActivePhaseIndex(idx);
+    },
+  });
+
   const activeRun = useMemo(
     () => runs.find((run) => run.id === activeRunId) || runs[0] || null,
     [activeRunId, runs],
@@ -283,6 +295,7 @@ export function MigrationCenterView() {
   useEffect(() => {
     void loadRuns();
   }, [loadRuns]);
+  useLiveRefresh(() => void loadRuns(), { intervalMs: 30000 });
 
   useEffect(() => {
     if (activeRun?.id) void loadRunDetails(activeRun.id);
@@ -527,6 +540,37 @@ export function MigrationCenterView() {
         <div className="migration-kpi cyan"><span>Records Migrated</span><strong>{activeRun?.processedRecords || 0}</strong><ArrowRight size={20} /></div>
         <div className="migration-kpi orange"><span>Pending Records</span><strong>{Math.max(0, (activeRun?.totalRecords || 0) - (activeRun?.processedRecords || 0))}</strong><PauseCircle size={20} /></div>
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Migration Run Status"
+          subtitle="Completed, running, failed & staged runs"
+          centerLabel="Runs"
+          data={Object.entries(
+            runs.reduce((acc: Record<string, number>, r) => {
+              const st = String(r.status || "UPLOADED").replace(/_/g, " ");
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /COMPLET/.test(label) ? "#16a34a" : /FAIL|ERROR/.test(label) ? "#dc2626" : ["#2563eb", "#f59e0b", "#7c3aed"][idx % 3],
+          }))}
+          emptyText="No migration runs started yet."
+        />
+        <BarChartCard
+          title="Active Run Pipeline"
+          subtitle="Record counts from staging to completion"
+          data={[
+            { label: "Total", value: Number(activeRun?.totalRecords || 0), color: "#2563eb" },
+            { label: "Staged", value: Number(activeRun?.stagedRecords || 0), color: "#0d9488" },
+            { label: "Processed", value: Number(activeRun?.processedRecords || 0), color: "#16a34a" },
+            { label: "Failed", value: Number(activeRun?.failedRecords || 0), color: "#dc2626" },
+          ]}
+          emptyText="Select or upload a migration run."
+        />
+      </ChartRow>
 
       <section className="migration-phases">
         <div className="migration-phase-header">

@@ -625,7 +625,7 @@ export async function apiFetch(
       headers: retryHeaders,
       credentials: "include",
     });
-    if (retry.ok) {
+    if (retry.ok && needsCsrf) {
       notifyLiveDataChanged({ method, url: path, source: "desktop" });
     }
     return retry;

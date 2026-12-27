@@ -17,8 +17,11 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 const today = new Date().toISOString().slice(0, 10);
 const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
@@ -49,8 +52,30 @@ export default function WorkforcePlanningView() {
   useWorkspaceSectionSync<"planning" | "rosters" | "swaps" | "policy">({
     moduleId: 40,
     validTabs: ["planning", "rosters", "swaps", "policy"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("rosters"),
+    onTab: (next) => {
+      setModal("");
+      setActiveTab(next);
+    },
+    onOverview: () => {
+      setModal("");
+      setActiveTab("rosters");
+    },
+    onAction: (action) => {
+      const valid = [
+        "template",
+        "roster",
+        "swap",
+        "oncall",
+        "establishment",
+        "ratio",
+        "succession",
+        "forecast",
+        "overtime",
+        "skill",
+      ] as const;
+      const matched = valid.find((k) => k === action);
+      if (matched) setModal(matched);
+    },
   });
   const [dashboard, setDashboard] = useState<any>(null);
   const [establishments, setEstablishments] = useState<any[]>([]);
@@ -166,6 +191,7 @@ export default function WorkforcePlanningView() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const matchesSearch = (row: any) => {
     const q = search.trim().toLowerCase();
@@ -518,6 +544,44 @@ export default function WorkforcePlanningView() {
         ))}
       </section>
 
+      <ChartRow>
+        <DonutChartCard
+          title="Shift Type Distribution"
+          subtitle="Coverage mix across scheduled shifts"
+          centerLabel="Shifts"
+          data={Object.entries(
+            shifts.reduce<Record<string, number>>((acc, s) => {
+              const t = String(s.shiftType || "DAY").toUpperCase();
+              acc[t] = (acc[t] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value], idx) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color: ["#059669", "#2563eb", "#7c3aed", "#f59e0b", "#0d9488"][idx % 5],
+          }))}
+          emptyText="No shift slots generated yet."
+        />
+        <BarChartCard
+          title="Authorised Posts by Department"
+          subtitle="Approved establishment ceiling across departments"
+          data={Object.entries(
+            establishments.reduce<Record<string, number>>((acc, e) => {
+              const dept = String(e.departmentName || e.department?.name || "General");
+              acc[dept] = (acc[dept] || 0) + Number(e.authorisedPosts || 0);
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#2563eb", "#059669", "#7c3aed", "#0d9488", "#f59e0b"][idx % 5],
+            }))}
+          emptyText="No staffing establishments configured yet."
+        />
+      </ChartRow>
+
       <section className="wf-filter-panel">
         <label className="wf-search"><Search size={18} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search department, staff, shift, roster..." /></label>
         <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
@@ -787,20 +851,20 @@ export default function WorkforcePlanningView() {
 
       {notice ? <div className={`wf-toast ${notice.tone}`} role="status"><div className="wf-toast-icon">{notice.tone === "error" ? <AlertTriangle size={18} /> : notice.tone === "warning" ? <Info size={18} /> : <CheckCircle2 size={18} />}</div><div className="wf-toast-content"><strong>{notice.tone === "error" ? "Action blocked" : "Workforce Update"}</strong><span>{notice.text}</span></div><button type="button" onClick={() => setNotice(null)}><X size={15} /></button></div> : null}
 
-      {modal === "template" ? <WfModal title="Create Shift Template" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitTemplate}><Text label="Template name" value={templateForm.name} onChange={(v) => setTemplateForm((f) => ({ ...f, name: v }))} required /><Select label="Department" value={templateForm.departmentId} onChange={(v) => setTemplateForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Select label="Shift Type" value={templateForm.shiftType} onChange={(v) => setTemplateForm((f) => ({ ...f, shiftType: v }))} options={["DAY", "NIGHT", "MORNING", "AFTERNOON", "ON_CALL"]} /><Text label="Role Title" value={templateForm.roleTitle} onChange={(v) => setTemplateForm((f) => ({ ...f, roleTitle: v }))} /><Text label="Start Time (HH:mm)" value={templateForm.startTime} onChange={(v) => setTemplateForm((f) => ({ ...f, startTime: v }))} required /><Text label="End Time (HH:mm)" value={templateForm.endTime} onChange={(v) => setTemplateForm((f) => ({ ...f, endTime: v }))} required /><Text label="Break Minutes" type="number" value={templateForm.breakMinutes} onChange={(v) => setTemplateForm((f) => ({ ...f, breakMinutes: v }))} /><Text label="Required Staff" type="number" value={templateForm.requiredStaff} onChange={(v) => setTemplateForm((f) => ({ ...f, requiredStaff: v }))} required /><Text label="Days of Week (0=Sun..6=Sat)" value={templateForm.daysOfWeek} onChange={(v) => setTemplateForm((f) => ({ ...f, daysOfWeek: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Save Shift Template" /></form></WfModal> : null}
+      {modal === "template" ? <WfModal stage="template" onStageChange={setModal} title="Create Shift Template" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitTemplate}><Text label="Template name" value={templateForm.name} onChange={(v) => setTemplateForm((f) => ({ ...f, name: v }))} required /><Select label="Department" value={templateForm.departmentId} onChange={(v) => setTemplateForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Select label="Shift Type" value={templateForm.shiftType} onChange={(v) => setTemplateForm((f) => ({ ...f, shiftType: v }))} options={["DAY", "NIGHT", "MORNING", "AFTERNOON", "ON_CALL"]} /><Text label="Role Title" value={templateForm.roleTitle} onChange={(v) => setTemplateForm((f) => ({ ...f, roleTitle: v }))} /><Text label="Start Time (HH:mm)" value={templateForm.startTime} onChange={(v) => setTemplateForm((f) => ({ ...f, startTime: v }))} required /><Text label="End Time (HH:mm)" value={templateForm.endTime} onChange={(v) => setTemplateForm((f) => ({ ...f, endTime: v }))} required /><Text label="Break Minutes" type="number" value={templateForm.breakMinutes} onChange={(v) => setTemplateForm((f) => ({ ...f, breakMinutes: v }))} /><Text label="Required Staff" type="number" value={templateForm.requiredStaff} onChange={(v) => setTemplateForm((f) => ({ ...f, requiredStaff: v }))} required /><Text label="Days of Week (0=Sun..6=Sat)" value={templateForm.daysOfWeek} onChange={(v) => setTemplateForm((f) => ({ ...f, daysOfWeek: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Save Shift Template" /></form></WfModal> : null}
 
-      {modal === "roster" ? <WfModal title="Create Department Roster" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitRoster}><Text label="Roster Title" value={rosterForm.title} onChange={(v) => setRosterForm((f) => ({ ...f, title: v }))} required /><Select label="Department" value={rosterForm.departmentId} onChange={(v) => setRosterForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Text label="Period Start" type="date" value={rosterForm.periodStart} onChange={(v) => setRosterForm((f) => ({ ...f, periodStart: v }))} required /><Text label="Period End" type="date" value={rosterForm.periodEnd} onChange={(v) => setRosterForm((f) => ({ ...f, periodEnd: v }))} required /><label className="wf-check"><input type="checkbox" checked={rosterForm.autoGenerateSlots} onChange={(e) => setRosterForm((f) => ({ ...f, autoGenerateSlots: e.target.checked }))} /> Auto-generate slots from active shift templates</label><Area label="Notes" value={rosterForm.notes} onChange={(v) => setRosterForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Create Draft Roster" /></form></WfModal> : null}
+      {modal === "roster" ? <WfModal stage="roster" onStageChange={setModal} title="Create Department Roster" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitRoster}><Text label="Roster Title" value={rosterForm.title} onChange={(v) => setRosterForm((f) => ({ ...f, title: v }))} required /><Select label="Department" value={rosterForm.departmentId} onChange={(v) => setRosterForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Text label="Period Start" type="date" value={rosterForm.periodStart} onChange={(v) => setRosterForm((f) => ({ ...f, periodStart: v }))} required /><Text label="Period End" type="date" value={rosterForm.periodEnd} onChange={(v) => setRosterForm((f) => ({ ...f, periodEnd: v }))} required /><label className="wf-check"><input type="checkbox" checked={rosterForm.autoGenerateSlots} onChange={(e) => setRosterForm((f) => ({ ...f, autoGenerateSlots: e.target.checked }))} /> Auto-generate slots from active shift templates</label><Area label="Notes" value={rosterForm.notes} onChange={(v) => setRosterForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Create Draft Roster" /></form></WfModal> : null}
 
-      {modal === "swap" ? <WfModal title="Request Shift Swap / Replacement" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitSwap}><Select label="Assigned Shift Slot" value={swapForm.sourceShiftId} onChange={(v) => setSwapForm((f) => ({ ...f, sourceShiftId: v }))} options={["", ...shifts.filter((s) => s.staffId).map((s) => s.id)]} labels={Object.fromEntries(shifts.filter((s) => s.staffId).map((s) => [s.id, `${new Date(s.shiftDate).toLocaleDateString()} ${s.shiftType} · ${s.staff?.firstName || ""} ${s.staff?.lastName || ""}`]))} /><Select label="Replacement / Target Staff" value={swapForm.targetStaffId} onChange={(v) => setSwapForm((f) => ({ ...f, targetStaffId: v }))} options={["", ...staff.filter((s) => s.employmentStatus === "ACTIVE").map((s) => s.id)]} labels={Object.fromEntries(staff.map((s) => [s.id, `${s.firstName} ${s.lastName}`]))} /><Select label="Request Type" value={swapForm.swapType} onChange={(v) => setSwapForm((f) => ({ ...f, swapType: v }))} options={["REPLACEMENT", "SWAP", "COVER"]} /><Area label="Reason" value={swapForm.reason} onChange={(v) => setSwapForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Swap Request" /></form></WfModal> : null}
+      {modal === "swap" ? <WfModal stage="swap" onStageChange={setModal} title="Request Shift Swap / Replacement" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitSwap}><Select label="Assigned Shift Slot" value={swapForm.sourceShiftId} onChange={(v) => setSwapForm((f) => ({ ...f, sourceShiftId: v }))} options={["", ...shifts.filter((s) => s.staffId).map((s) => s.id)]} labels={Object.fromEntries(shifts.filter((s) => s.staffId).map((s) => [s.id, `${new Date(s.shiftDate).toLocaleDateString()} ${s.shiftType} · ${s.staff?.firstName || ""} ${s.staff?.lastName || ""}`]))} /><Select label="Replacement / Target Staff" value={swapForm.targetStaffId} onChange={(v) => setSwapForm((f) => ({ ...f, targetStaffId: v }))} options={["", ...staff.filter((s) => s.employmentStatus === "ACTIVE").map((s) => s.id)]} labels={Object.fromEntries(staff.map((s) => [s.id, `${s.firstName} ${s.lastName}`]))} /><Select label="Request Type" value={swapForm.swapType} onChange={(v) => setSwapForm((f) => ({ ...f, swapType: v }))} options={["REPLACEMENT", "SWAP", "COVER"]} /><Area label="Reason" value={swapForm.reason} onChange={(v) => setSwapForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Swap Request" /></form></WfModal> : null}
 
-      {modal === "oncall" ? <WfModal title="Schedule On-Call Coverage" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitOnCall}><StaffSelect staff={staff} value={onCallForm.staffId} onChange={(v) => setOnCallForm((f) => ({ ...f, staffId: v }))} /><Select label="Department" value={onCallForm.departmentId} onChange={(v) => setOnCallForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Select label="Escalation Tier" value={onCallForm.escalationTier} onChange={(v) => setOnCallForm((f) => ({ ...f, escalationTier: v }))} options={["PRIMARY", "BACKUP", "CONSULTANT"]} /><Text label="Start Date/Time" type="datetime-local" value={onCallForm.startTime} onChange={(v) => setOnCallForm((f) => ({ ...f, startTime: v }))} required /><Text label="End Date/Time" type="datetime-local" value={onCallForm.endTime} onChange={(v) => setOnCallForm((f) => ({ ...f, endTime: v }))} required /><Text label="Contact Phone" value={onCallForm.contactPhone} onChange={(v) => setOnCallForm((f) => ({ ...f, contactPhone: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save On-Call" /></form></WfModal> : null}
+      {modal === "oncall" ? <WfModal stage="oncall" onStageChange={setModal} title="Schedule On-Call Coverage" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitOnCall}><StaffSelect staff={staff} value={onCallForm.staffId} onChange={(v) => setOnCallForm((f) => ({ ...f, staffId: v }))} /><Select label="Department" value={onCallForm.departmentId} onChange={(v) => setOnCallForm((f) => ({ ...f, departmentId: v }))} options={["", ...departments.map((d) => d.id)]} labels={Object.fromEntries(departments.map((d) => [d.id, d.name]))} /><Select label="Escalation Tier" value={onCallForm.escalationTier} onChange={(v) => setOnCallForm((f) => ({ ...f, escalationTier: v }))} options={["PRIMARY", "BACKUP", "CONSULTANT"]} /><Text label="Start Date/Time" type="datetime-local" value={onCallForm.startTime} onChange={(v) => setOnCallForm((f) => ({ ...f, startTime: v }))} required /><Text label="End Date/Time" type="datetime-local" value={onCallForm.endTime} onChange={(v) => setOnCallForm((f) => ({ ...f, endTime: v }))} required /><Text label="Contact Phone" value={onCallForm.contactPhone} onChange={(v) => setOnCallForm((f) => ({ ...f, contactPhone: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save On-Call" /></form></WfModal> : null}
 
-      {modal === "establishment" ? <WfModal title="Staffing Establishment" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitEstablishment}><Text label="Department name" value={establishmentForm.departmentName} onChange={(v) => setEstablishmentForm((f) => ({ ...f, departmentName: v }))} required /><Text label="Job title" value={establishmentForm.jobTitle} onChange={(v) => setEstablishmentForm((f) => ({ ...f, jobTitle: v }))} required /><Text label="Authorised posts" type="number" value={establishmentForm.authorisedPosts} onChange={(v) => setEstablishmentForm((f) => ({ ...f, authorisedPosts: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Save Establishment" /></form></WfModal> : null}
-      {modal === "ratio" ? <WfModal title="Staffing Ratio Analysis" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitRatio}><Select label="Staff group" value={ratioForm.staffGroup} onChange={(v) => setRatioForm((f) => ({ ...f, staffGroup: v }))} options={["NURSE", "DOCTOR", "LAB", "PHARMACY", "RADIOLOGY", "SUPPORT"]} /><Text label="Patient volume" type="number" value={ratioForm.patientVolume} onChange={(v) => setRatioForm((f) => ({ ...f, patientVolume: v }))} required /><Text label="Standard ratio" type="number" value={ratioForm.standardRatio} onChange={(v) => setRatioForm((f) => ({ ...f, standardRatio: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Run Analysis" /></form></WfModal> : null}
-      {modal === "succession" ? <WfModal title="Succession Plan" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitSuccession}><Text label="Key role" value={successionForm.keyRole} onChange={(v) => setSuccessionForm((f) => ({ ...f, keyRole: v }))} required /><StaffSelect staff={staff} value={successionForm.successorStaffId} onChange={(v) => setSuccessionForm((f) => ({ ...f, successorStaffId: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Plan" /></form></WfModal> : null}
-      {modal === "forecast" ? <WfModal title="Demand Forecast" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitForecast}><Text label="From date" type="date" value={forecastForm.fromDate} onChange={(v) => setForecastForm((f) => ({ ...f, fromDate: v }))} required /><Text label="To date" type="date" value={forecastForm.toDate} onChange={(v) => setForecastForm((f) => ({ ...f, toDate: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Run Forecast" /></form></WfModal> : null}
-      {modal === "overtime" ? <WfModal title="Record Overtime" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitOvertime}><StaffSelect staff={staff} value={overtimeForm.staffId} onChange={(v) => setOvertimeForm((f) => ({ ...f, staffId: v }))} /><Text label="Minutes" type="number" value={overtimeForm.minutes} onChange={(v) => setOvertimeForm((f) => ({ ...f, minutes: v }))} required /><Area label="Reason" value={overtimeForm.reason} onChange={(v) => setOvertimeForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Overtime" /></form></WfModal> : null}
-      {modal === "skill" ? <WfModal title="Record Staff Skill" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitSkill}><StaffSelect staff={staff} value={skillForm.staffId} onChange={(v) => setSkillForm((f) => ({ ...f, staffId: v }))} /><Text label="Skill name" value={skillForm.skillName} onChange={(v) => setSkillForm((f) => ({ ...f, skillName: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Save Skill" /></form></WfModal> : null}
+      {modal === "establishment" ? <WfModal stage="establishment" onStageChange={setModal} title="Staffing Establishment" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitEstablishment}><Text label="Department name" value={establishmentForm.departmentName} onChange={(v) => setEstablishmentForm((f) => ({ ...f, departmentName: v }))} required /><Text label="Job title" value={establishmentForm.jobTitle} onChange={(v) => setEstablishmentForm((f) => ({ ...f, jobTitle: v }))} required /><Text label="Authorised posts" type="number" value={establishmentForm.authorisedPosts} onChange={(v) => setEstablishmentForm((f) => ({ ...f, authorisedPosts: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Save Establishment" /></form></WfModal> : null}
+      {modal === "ratio" ? <WfModal stage="ratio" onStageChange={setModal} title="Staffing Ratio Analysis" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitRatio}><Select label="Staff group" value={ratioForm.staffGroup} onChange={(v) => setRatioForm((f) => ({ ...f, staffGroup: v }))} options={["NURSE", "DOCTOR", "LAB", "PHARMACY", "RADIOLOGY", "SUPPORT"]} /><Text label="Patient volume" type="number" value={ratioForm.patientVolume} onChange={(v) => setRatioForm((f) => ({ ...f, patientVolume: v }))} required /><Text label="Standard ratio" type="number" value={ratioForm.standardRatio} onChange={(v) => setRatioForm((f) => ({ ...f, standardRatio: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Run Analysis" /></form></WfModal> : null}
+      {modal === "succession" ? <WfModal stage="succession" onStageChange={setModal} title="Succession Plan" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitSuccession}><Text label="Key role" value={successionForm.keyRole} onChange={(v) => setSuccessionForm((f) => ({ ...f, keyRole: v }))} required /><StaffSelect staff={staff} value={successionForm.successorStaffId} onChange={(v) => setSuccessionForm((f) => ({ ...f, successorStaffId: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Plan" /></form></WfModal> : null}
+      {modal === "forecast" ? <WfModal stage="forecast" onStageChange={setModal} title="Demand Forecast" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitForecast}><Text label="From date" type="date" value={forecastForm.fromDate} onChange={(v) => setForecastForm((f) => ({ ...f, fromDate: v }))} required /><Text label="To date" type="date" value={forecastForm.toDate} onChange={(v) => setForecastForm((f) => ({ ...f, toDate: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Run Forecast" /></form></WfModal> : null}
+      {modal === "overtime" ? <WfModal stage="overtime" onStageChange={setModal} title="Record Overtime" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitOvertime}><StaffSelect staff={staff} value={overtimeForm.staffId} onChange={(v) => setOvertimeForm((f) => ({ ...f, staffId: v }))} /><Text label="Minutes" type="number" value={overtimeForm.minutes} onChange={(v) => setOvertimeForm((f) => ({ ...f, minutes: v }))} required /><Area label="Reason" value={overtimeForm.reason} onChange={(v) => setOvertimeForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Overtime" /></form></WfModal> : null}
+      {modal === "skill" ? <WfModal stage="skill" onStageChange={setModal} title="Record Staff Skill" onClose={() => setModal("")}><form className="module-form-grid" onSubmit={submitSkill}><StaffSelect staff={staff} value={skillForm.staffId} onChange={(v) => setSkillForm((f) => ({ ...f, staffId: v }))} /><Text label="Skill name" value={skillForm.skillName} onChange={(v) => setSkillForm((f) => ({ ...f, skillName: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Save Skill" /></form></WfModal> : null}
     </main>
   );
 }
@@ -813,20 +877,55 @@ function WfTable({ children }: { children: ReactNode }) {
   return <div className="wf-table-wrap"><table className="wf-table">{children}</table></div>;
 }
 
-function WfModal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+const WORKFORCE_STAGES = [
+  { key: "template", title: "Shift Template", subtitle: "Standard pattern" },
+  { key: "roster", title: "Dept Roster", subtitle: "Schedule draft" },
+  { key: "swap", title: "Shift Swap", subtitle: "Cover / replace" },
+  { key: "oncall", title: "On-Call Rota", subtitle: "Escalation tier" },
+  { key: "establishment", title: "Establishment", subtitle: "Authorised posts" },
+  { key: "ratio", title: "Staffing Ratio", subtitle: "Workload check" },
+  { key: "forecast", title: "Demand Forecast", subtitle: "Patient load" },
+  { key: "succession", title: "Succession Plan", subtitle: "Key role backup" },
+  { key: "overtime", title: "Overtime Log", subtitle: "Extra hours" },
+  { key: "skill", title: "Staff Skill", subtitle: "Competency tag" },
+] as const;
+
+type WorkforceModalKey = (typeof WORKFORCE_STAGES)[number]["key"];
+
+function WfModal({
+  stage,
+  onStageChange,
+  title,
+  onClose,
+  children,
+}: {
+  stage: WorkforceModalKey;
+  onStageChange: (next: WorkforceModalKey) => void;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="module-form-overlay" onClick={onClose}>
-      <div className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="module-form-header">
-          <div className="module-form-heading">
-            <div className="module-form-icon"><BriefcaseBusiness size={20} /></div>
-            <div><div className="module-form-kicker">Workforce Planning</div><h2 className="module-form-title">{title}</h2></div>
-          </div>
-          <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close form">x</button>
-        </div>
-        <div className="module-form-body">{children}</div>
-      </div>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Workforce Planning"
+      moduleSubtitle="Rosters, staffing ratios & succession"
+      stages={WORKFORCE_STAGES}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "WORKFORCE PLANNING",
+        title,
+        line: "Aligned with facility establishment & safe staffing ratios.",
+        chip: "PLANNING",
+        chipTone: "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }
 

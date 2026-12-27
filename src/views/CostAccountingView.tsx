@@ -16,6 +16,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, SparkColumnChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const money = (value: unknown) =>
   `KES ${Number(value || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
@@ -364,6 +367,18 @@ export default function CostAccountingView() {
     window.dispatchEvent(new CustomEvent("hmis:cost-table-collapse"));
   };
 
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync({
+    moduleId: 45,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      const valid = ["center", "category", "entry", "overhead", "service", "department", "pricing"] as const;
+      const matched = valid.find((k) => k === action);
+      if (matched) setModal(matched);
+    },
+  });
+
   return (
     <main className="cost-page">
       {sourceErrors.length ? <div className="cost-source-warning" role="status"><strong>Some costing sources need attention</strong><span>{sourceErrors.join(", ")}. Available costing data remains visible; refresh after checking permissions or connectivity.</span></div> : null}
@@ -374,10 +389,14 @@ export default function CostAccountingView() {
         </div>
         <div className="cost-actions">
           <button className="cost-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="cost-btn green" type="button" onClick={() => setModal("service")}><Calculator size={17} /> ABC Service Cost</button>
-          <button className="cost-btn blue" type="button" onClick={() => setModal("overhead")}><GitBranch size={17} /> Allocate Overhead</button>
-          <button className="cost-btn purple" type="button" onClick={() => setModal("department")}><Layers size={17} /> Department Report</button>
-          <button className="cost-btn teal" type="button" onClick={() => setModal("category")}><GitBranch size={17} /> Cost Category</button>
+          {!inWorkspace ? (
+            <>
+              <button className="cost-btn green" type="button" onClick={() => setModal("service")}><Calculator size={17} /> ABC Service Cost</button>
+              <button className="cost-btn blue" type="button" onClick={() => setModal("overhead")}><GitBranch size={17} /> Allocate Overhead</button>
+              <button className="cost-btn purple" type="button" onClick={() => setModal("department")}><Layers size={17} /> Department Report</button>
+              <button className="cost-btn teal" type="button" onClick={() => setModal("category")}><GitBranch size={17} /> Cost Category</button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -389,6 +408,34 @@ export default function CostAccountingView() {
           </article>
         ))}
       </section>
+
+      <ChartRow>
+        <SparkColumnChartCard
+          title="Revenue vs Cost Structure"
+          subtitle="Aggregate billed revenue, direct cost, overhead & margin"
+          formatValue={(v) => money(v)}
+          data={[
+            { label: "Revenue", value: Math.max(0, Number(kpis?.totalRevenue ?? filteredServiceCosts.reduce((s, r) => s + Number(r.billedAmount || 0), 0))), color: "#16a34a" },
+            { label: "Direct", value: Math.max(0, Number(kpis?.totalDirectCost ?? filteredServiceCosts.reduce((s, r) => s + Number(r.directCost || 0), 0))), color: "#2563eb" },
+            { label: "Overhead", value: Math.max(0, Number(kpis?.totalOverhead ?? filteredServiceCosts.reduce((s, r) => s + Number(r.allocatedOverhead || 0), 0))), color: "#f59e0b" },
+            { label: "Margin", value: Math.max(0, Number(kpis?.grossMarginAmount ?? filteredServiceCosts.reduce((s, r) => s + Number(r.marginAmount || 0), 0))), color: "#0d9488" },
+          ]}
+        />
+        <BarChartCard
+          title="Top Services by Total Cost"
+          subtitle="Highest resource-consuming services (ABC model)"
+          formatValue={(v) => money(v)}
+          data={[...filteredServiceCosts]
+            .sort((a, b) => Number(b.totalCost || 0) - Number(a.totalCost || 0))
+            .slice(0, 6)
+            .map((r, idx) => ({
+              label: String(r.serviceName || r.serviceCode || "Service"),
+              value: Number(r.totalCost || 0),
+              detail: pct(r.marginPercent),
+              color: Number(r.marginAmount || 0) < 0 ? "#dc2626" : ["#059669", "#2563eb", "#7c3aed", "#0d9488", "#f59e0b"][idx % 5],
+            }))}
+        />
+      </ChartRow>
 
       <section className="cost-filter-panel">
         <label className="cost-search"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search department, service, cost centre..." /></label>
@@ -497,19 +544,19 @@ export default function CostAccountingView() {
       {notice ? <div className={`cost-toast ${notice.tone}`}><strong>{notice.tone === "error" ? "Error" : notice.tone === "warning" ? "Attention" : "Saved"}</strong><span>{notice.text}</span><button type="button" onClick={() => setNotice(null)}>x</button></div> : null}
       {loading ? <div className="cost-loading">Loading cost accounting...</div> : null}
 
-      {modal === "center" ? <CostModal title="Cost Centre" tone="green" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitCenter}><Text label="Code" value={centerForm.code} onChange={(v) => setCenterForm((f) => ({ ...f, code: v }))} required /><Text label="Name" value={centerForm.name} onChange={(v) => setCenterForm((f) => ({ ...f, name: v }))} required /><Text label="Department" value={centerForm.departmentName} onChange={(v) => setCenterForm((f) => ({ ...f, departmentName: v }))} /><Select label="Type" value={centerForm.type} onChange={(v) => setCenterForm((f) => ({ ...f, type: v }))} options={["CLINICAL", "SUPPORT", "ADMIN", "OVERHEAD"]} /><Area label="Description" value={centerForm.description} onChange={(v) => setCenterForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Cost Centre" /></form></CostModal> : null}
+      {modal === "center" ? <CostModal stage="center" onStageChange={setModal} title="Cost Centre" tone="green" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitCenter}><Text label="Code" value={centerForm.code} onChange={(v) => setCenterForm((f) => ({ ...f, code: v }))} required /><Text label="Name" value={centerForm.name} onChange={(v) => setCenterForm((f) => ({ ...f, name: v }))} required /><Text label="Department" value={centerForm.departmentName} onChange={(v) => setCenterForm((f) => ({ ...f, departmentName: v }))} /><Select label="Type" value={centerForm.type} onChange={(v) => setCenterForm((f) => ({ ...f, type: v }))} options={["CLINICAL", "SUPPORT", "ADMIN", "OVERHEAD"]} /><Area label="Description" value={centerForm.description} onChange={(v) => setCenterForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Cost Centre" /></form></CostModal> : null}
 
-      {modal === "category" ? <CostModal title="Cost Category" tone="teal" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitCategory}><Text label="Category code" value={categoryForm.code} onChange={(v) => setCategoryForm((f) => ({ ...f, code: v }))} required /><Text label="Category name" value={categoryForm.name} onChange={(v) => setCategoryForm((f) => ({ ...f, name: v }))} required /><Select label="Classification" value={categoryForm.classification} onChange={(v) => setCategoryForm((f) => ({ ...f, classification: v }))} options={["DIRECT", "INDIRECT", "CAPITAL", "NON_ALLOCABLE"]} /><Area label="Description" value={categoryForm.description} onChange={(v) => setCategoryForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Cost Category" /></form></CostModal> : null}
+      {modal === "category" ? <CostModal stage="category" onStageChange={setModal} title="Cost Category" tone="teal" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitCategory}><Text label="Category code" value={categoryForm.code} onChange={(v) => setCategoryForm((f) => ({ ...f, code: v }))} required /><Text label="Category name" value={categoryForm.name} onChange={(v) => setCategoryForm((f) => ({ ...f, name: v }))} required /><Select label="Classification" value={categoryForm.classification} onChange={(v) => setCategoryForm((f) => ({ ...f, classification: v }))} options={["DIRECT", "INDIRECT", "CAPITAL", "NON_ALLOCABLE"]} /><Area label="Description" value={categoryForm.description} onChange={(v) => setCategoryForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Cost Category" /></form></CostModal> : null}
 
-      {modal === "entry" ? <CostModal title="Direct Cost Entry" tone="orange" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitEntry}><Text label="Period date" type="date" value={entryForm.periodDate} onChange={(v) => setEntryForm((f) => ({ ...f, periodDate: v }))} required /><Text label="Cost centre code" value={entryForm.costCenterCode} onChange={(v) => setEntryForm((f) => ({ ...f, costCenterCode: v }))} /><Text label="Department" value={entryForm.departmentName} onChange={(v) => setEntryForm((f) => ({ ...f, departmentName: v }))} /><Text label="Service code" value={entryForm.serviceCode} onChange={(v) => setEntryForm((f) => ({ ...f, serviceCode: v }))} /><Text label="Service name" value={entryForm.serviceName} onChange={(v) => setEntryForm((f) => ({ ...f, serviceName: v }))} /><Select label="Cost category" value={entryForm.costCategoryId} onChange={(v) => setEntryForm((f) => ({ ...f, costCategoryId: v }))} options={["", ...costCategories.map((category) => String(category.code || category.id || ""))].filter(Boolean)} /><Select label="Classification" value={entryForm.classification} onChange={(v) => setEntryForm((f) => ({ ...f, classification: v }))} options={["DIRECT", "INDIRECT", "CAPITAL"]} /><Text label="Quantity" type="number" value={entryForm.quantity} onChange={(v) => setEntryForm((f) => ({ ...f, quantity: v }))} /><Text label="Unit cost" type="number" value={entryForm.unitCost} onChange={(v) => setEntryForm((f) => ({ ...f, unitCost: v }))} /><Text label="Amount" type="number" value={entryForm.amount} onChange={(v) => setEntryForm((f) => ({ ...f, amount: v }))} /><Select label="Source" value={entryForm.sourceModule} onChange={(v) => setEntryForm((f) => ({ ...f, sourceModule: v }))} options={["INVENTORY", "PAYROLL", "PROCUREMENT", "BILLING", "MANUAL"]} /><Area label="Notes" value={entryForm.notes} onChange={(v) => setEntryForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Cost Entry" /></form></CostModal> : null}
+      {modal === "entry" ? <CostModal stage="entry" onStageChange={setModal} title="Direct Cost Entry" tone="orange" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitEntry}><Text label="Period date" type="date" value={entryForm.periodDate} onChange={(v) => setEntryForm((f) => ({ ...f, periodDate: v }))} required /><Text label="Cost centre code" value={entryForm.costCenterCode} onChange={(v) => setEntryForm((f) => ({ ...f, costCenterCode: v }))} /><Text label="Department" value={entryForm.departmentName} onChange={(v) => setEntryForm((f) => ({ ...f, departmentName: v }))} /><Text label="Service code" value={entryForm.serviceCode} onChange={(v) => setEntryForm((f) => ({ ...f, serviceCode: v }))} /><Text label="Service name" value={entryForm.serviceName} onChange={(v) => setEntryForm((f) => ({ ...f, serviceName: v }))} /><Select label="Cost category" value={entryForm.costCategoryId} onChange={(v) => setEntryForm((f) => ({ ...f, costCategoryId: v }))} options={["", ...costCategories.map((category) => String(category.code || category.id || ""))].filter(Boolean)} /><Select label="Classification" value={entryForm.classification} onChange={(v) => setEntryForm((f) => ({ ...f, classification: v }))} options={["DIRECT", "INDIRECT", "CAPITAL"]} /><Text label="Quantity" type="number" value={entryForm.quantity} onChange={(v) => setEntryForm((f) => ({ ...f, quantity: v }))} /><Text label="Unit cost" type="number" value={entryForm.unitCost} onChange={(v) => setEntryForm((f) => ({ ...f, unitCost: v }))} /><Text label="Amount" type="number" value={entryForm.amount} onChange={(v) => setEntryForm((f) => ({ ...f, amount: v }))} /><Select label="Source" value={entryForm.sourceModule} onChange={(v) => setEntryForm((f) => ({ ...f, sourceModule: v }))} options={["INVENTORY", "PAYROLL", "PROCUREMENT", "BILLING", "MANUAL"]} /><Area label="Notes" value={entryForm.notes} onChange={(v) => setEntryForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Cost Entry" /></form></CostModal> : null}
 
-      {modal === "overhead" ? <CostModal title="Overhead Allocation" tone="blue" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitOverhead}><Text label="Period date" type="date" value={overheadForm.periodDate} onChange={(v) => setOverheadForm((f) => ({ ...f, periodDate: v }))} required /><Text label="Source cost centre" value={overheadForm.sourceCostCenterCode} onChange={(v) => setOverheadForm((f) => ({ ...f, sourceCostCenterCode: v }))} /><Text label="Target cost centre" value={overheadForm.targetCostCenterCode} onChange={(v) => setOverheadForm((f) => ({ ...f, targetCostCenterCode: v }))} /><Text label="Department" value={overheadForm.departmentName} onChange={(v) => setOverheadForm((f) => ({ ...f, departmentName: v }))} /><Select label="Driver type" value={overheadForm.driverType} onChange={(v) => setOverheadForm((f) => ({ ...f, driverType: v }))} options={["SQUARE_FOOTAGE", "HEADCOUNT", "REVENUE", "BLENDED", "MANUAL"]} /><Text label="Driver value" type="number" value={overheadForm.driverValue} onChange={(v) => setOverheadForm((f) => ({ ...f, driverValue: v }))} /><Text label="Allocation amount" type="number" value={overheadForm.allocationAmount} onChange={(v) => setOverheadForm((f) => ({ ...f, allocationAmount: v }))} required /><Area label="Notes" value={overheadForm.notes} onChange={(v) => setOverheadForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Post Allocation" /></form></CostModal> : null}
+      {modal === "overhead" ? <CostModal stage="overhead" onStageChange={setModal} title="Overhead Allocation" tone="blue" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitOverhead}><Text label="Period date" type="date" value={overheadForm.periodDate} onChange={(v) => setOverheadForm((f) => ({ ...f, periodDate: v }))} required /><Text label="Source cost centre" value={overheadForm.sourceCostCenterCode} onChange={(v) => setOverheadForm((f) => ({ ...f, sourceCostCenterCode: v }))} /><Text label="Target cost centre" value={overheadForm.targetCostCenterCode} onChange={(v) => setOverheadForm((f) => ({ ...f, targetCostCenterCode: v }))} /><Text label="Department" value={overheadForm.departmentName} onChange={(v) => setOverheadForm((f) => ({ ...f, departmentName: v }))} /><Select label="Driver type" value={overheadForm.driverType} onChange={(v) => setOverheadForm((f) => ({ ...f, driverType: v }))} options={["SQUARE_FOOTAGE", "HEADCOUNT", "REVENUE", "BLENDED", "MANUAL"]} /><Text label="Driver value" type="number" value={overheadForm.driverValue} onChange={(v) => setOverheadForm((f) => ({ ...f, driverValue: v }))} /><Text label="Allocation amount" type="number" value={overheadForm.allocationAmount} onChange={(v) => setOverheadForm((f) => ({ ...f, allocationAmount: v }))} required /><Area label="Notes" value={overheadForm.notes} onChange={(v) => setOverheadForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Post Allocation" /></form></CostModal> : null}
 
-      {modal === "service" ? <CostModal title="Activity-Based Service Cost" tone="green" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitService}><Text label="Period date" type="date" value={serviceForm.periodDate} onChange={(v) => setServiceForm((f) => ({ ...f, periodDate: v }))} required /><Text label="Department" value={serviceForm.departmentName} onChange={(v) => setServiceForm((f) => ({ ...f, departmentName: v }))} /><Text label="Service code" value={serviceForm.serviceCode} onChange={(v) => setServiceForm((f) => ({ ...f, serviceCode: v }))} required /><Text label="Service name" value={serviceForm.serviceName} onChange={(v) => setServiceForm((f) => ({ ...f, serviceName: v }))} required /><Text label="Volume" type="number" value={serviceForm.volumeCount} onChange={(v) => setServiceForm((f) => ({ ...f, volumeCount: v }))} /><Text label="Revenue / billed amount" type="number" value={serviceForm.billedAmount} onChange={(v) => setServiceForm((f) => ({ ...f, billedAmount: v }))} /><Text label="Direct labour + material cost" type="number" value={serviceForm.directCost} onChange={(v) => setServiceForm((f) => ({ ...f, directCost: v }))} /><Text label="Allocated overhead" type="number" value={serviceForm.allocatedOverhead} onChange={(v) => setServiceForm((f) => ({ ...f, allocatedOverhead: v }))} /><Area label="ABC notes" value={serviceForm.notes} onChange={(v) => setServiceForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save ABC Cost" /></form></CostModal> : null}
+      {modal === "service" ? <CostModal stage="service" onStageChange={setModal} title="Activity-Based Service Cost" tone="green" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitService}><Text label="Period date" type="date" value={serviceForm.periodDate} onChange={(v) => setServiceForm((f) => ({ ...f, periodDate: v }))} required /><Text label="Department" value={serviceForm.departmentName} onChange={(v) => setServiceForm((f) => ({ ...f, departmentName: v }))} /><Text label="Service code" value={serviceForm.serviceCode} onChange={(v) => setServiceForm((f) => ({ ...f, serviceCode: v }))} required /><Text label="Service name" value={serviceForm.serviceName} onChange={(v) => setServiceForm((f) => ({ ...f, serviceName: v }))} required /><Text label="Volume" type="number" value={serviceForm.volumeCount} onChange={(v) => setServiceForm((f) => ({ ...f, volumeCount: v }))} /><Text label="Revenue / billed amount" type="number" value={serviceForm.billedAmount} onChange={(v) => setServiceForm((f) => ({ ...f, billedAmount: v }))} /><Text label="Direct labour + material cost" type="number" value={serviceForm.directCost} onChange={(v) => setServiceForm((f) => ({ ...f, directCost: v }))} /><Text label="Allocated overhead" type="number" value={serviceForm.allocatedOverhead} onChange={(v) => setServiceForm((f) => ({ ...f, allocatedOverhead: v }))} /><Area label="ABC notes" value={serviceForm.notes} onChange={(v) => setServiceForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save ABC Cost" /></form></CostModal> : null}
 
-      {modal === "department" ? <CostModal title="Department Cost Centre Report" tone="purple" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitDepartment}><Text label="Period start" type="date" value={departmentForm.periodStart} onChange={(v) => setDepartmentForm((f) => ({ ...f, periodStart: v }))} required /><Text label="Period end" type="date" value={departmentForm.periodEnd} onChange={(v) => setDepartmentForm((f) => ({ ...f, periodEnd: v }))} required /><Text label="Department" value={departmentForm.departmentName} onChange={(v) => setDepartmentForm((f) => ({ ...f, departmentName: v }))} required /><Text label="Revenue" type="number" value={departmentForm.revenueAmount} onChange={(v) => setDepartmentForm((f) => ({ ...f, revenueAmount: v }))} /><Text label="Direct costs" type="number" value={departmentForm.directCost} onChange={(v) => setDepartmentForm((f) => ({ ...f, directCost: v }))} /><Text label="Allocated overhead" type="number" value={departmentForm.allocatedOverhead} onChange={(v) => setDepartmentForm((f) => ({ ...f, allocatedOverhead: v }))} /><Text label="Cases" type="number" value={departmentForm.casesCount} onChange={(v) => setDepartmentForm((f) => ({ ...f, casesCount: v }))} /><Area label="Management notes" value={departmentForm.notes} onChange={(v) => setDepartmentForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Report" /></form></CostModal> : null}
+      {modal === "department" ? <CostModal stage="department" onStageChange={setModal} title="Department Cost Centre Report" tone="purple" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitDepartment}><Text label="Period start" type="date" value={departmentForm.periodStart} onChange={(v) => setDepartmentForm((f) => ({ ...f, periodStart: v }))} required /><Text label="Period end" type="date" value={departmentForm.periodEnd} onChange={(v) => setDepartmentForm((f) => ({ ...f, periodEnd: v }))} required /><Text label="Department" value={departmentForm.departmentName} onChange={(v) => setDepartmentForm((f) => ({ ...f, departmentName: v }))} required /><Text label="Revenue" type="number" value={departmentForm.revenueAmount} onChange={(v) => setDepartmentForm((f) => ({ ...f, revenueAmount: v }))} /><Text label="Direct costs" type="number" value={departmentForm.directCost} onChange={(v) => setDepartmentForm((f) => ({ ...f, directCost: v }))} /><Text label="Allocated overhead" type="number" value={departmentForm.allocatedOverhead} onChange={(v) => setDepartmentForm((f) => ({ ...f, allocatedOverhead: v }))} /><Text label="Cases" type="number" value={departmentForm.casesCount} onChange={(v) => setDepartmentForm((f) => ({ ...f, casesCount: v }))} /><Area label="Management notes" value={departmentForm.notes} onChange={(v) => setDepartmentForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Report" /></form></CostModal> : null}
 
-      {modal === "pricing" ? <CostModal title="Pricing Recommendation" tone="purple" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitPricing}><Text label="Department" value={pricingForm.departmentName} onChange={(v) => setPricingForm((f) => ({ ...f, departmentName: v }))} /><Text label="Service code" value={pricingForm.serviceCode} onChange={(v) => setPricingForm((f) => ({ ...f, serviceCode: v }))} required /><Text label="Service name" value={pricingForm.serviceName} onChange={(v) => setPricingForm((f) => ({ ...f, serviceName: v }))} required /><Text label="Current price" type="number" value={pricingForm.currentPrice} onChange={(v) => setPricingForm((f) => ({ ...f, currentPrice: v }))} /><Text label="Recommended price" type="number" value={pricingForm.recommendedPrice} onChange={(v) => setPricingForm((f) => ({ ...f, recommendedPrice: v }))} /><Text label="Margin impact %" type="number" value={pricingForm.expectedMarginImpactPercent} onChange={(v) => setPricingForm((f) => ({ ...f, expectedMarginImpactPercent: v }))} /><Text label="Confidence score" type="number" value={pricingForm.confidenceScore} onChange={(v) => setPricingForm((f) => ({ ...f, confidenceScore: v }))} /><Area label="Reason" value={pricingForm.reason} onChange={(v) => setPricingForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Recommendation" /></form></CostModal> : null}
+      {modal === "pricing" ? <CostModal stage="pricing" onStageChange={setModal} title="Pricing Recommendation" tone="purple" onClose={() => setModal("")}><form className="cost-form" onSubmit={submitPricing}><Text label="Department" value={pricingForm.departmentName} onChange={(v) => setPricingForm((f) => ({ ...f, departmentName: v }))} /><Text label="Service code" value={pricingForm.serviceCode} onChange={(v) => setPricingForm((f) => ({ ...f, serviceCode: v }))} required /><Text label="Service name" value={pricingForm.serviceName} onChange={(v) => setPricingForm((f) => ({ ...f, serviceName: v }))} required /><Text label="Current price" type="number" value={pricingForm.currentPrice} onChange={(v) => setPricingForm((f) => ({ ...f, currentPrice: v }))} /><Text label="Recommended price" type="number" value={pricingForm.recommendedPrice} onChange={(v) => setPricingForm((f) => ({ ...f, recommendedPrice: v }))} /><Text label="Margin impact %" type="number" value={pricingForm.expectedMarginImpactPercent} onChange={(v) => setPricingForm((f) => ({ ...f, expectedMarginImpactPercent: v }))} /><Text label="Confidence score" type="number" value={pricingForm.confidenceScore} onChange={(v) => setPricingForm((f) => ({ ...f, confidenceScore: v }))} /><Area label="Reason" value={pricingForm.reason} onChange={(v) => setPricingForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Recommendation" /></form></CostModal> : null}
     </main>
   );
 }
@@ -558,9 +605,55 @@ function CostTable({ children }: { children: ReactNode }) {
   );
 }
 
-function CostModal({ title, tone, onClose, children }: { title: string; tone: string; onClose: () => void; children: ReactNode }) {
-  const icon = tone === "green" ? <Calculator size={19} /> : tone === "blue" ? <GitBranch size={19} /> : tone === "purple" ? <Layers size={19} /> : tone === "teal" ? <GitBranch size={19} /> : <DollarSign size={19} />;
-  return <div className="cost-modal-backdrop"><section className={`cost-modal is-${tone}`}><header><div className="cost-modal-heading"><div className="cost-modal-icon">{icon}</div><div><span>Cost Accounting</span><h2>{title}</h2></div></div><div className="unified-rail-details tone-purple" aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div></div><button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button></header>{children}</section></div>;
+const COST_STAGES = [
+  { key: "service", title: "ABC Service Cost", subtitle: "Service margin" },
+  { key: "center", title: "Cost Centre", subtitle: "Centre setup" },
+  { key: "category", title: "Cost Category", subtitle: "Classification" },
+  { key: "entry", title: "Direct Cost", subtitle: "Material / labour" },
+  { key: "overhead", title: "Overhead Alloc.", subtitle: "Driver basis" },
+  { key: "department", title: "Dept Report", subtitle: "Profitability" },
+  { key: "pricing", title: "Pricing Review", subtitle: "Tariff recommendation" },
+] as const;
+
+type CostModalKey = (typeof COST_STAGES)[number]["key"];
+
+function CostModal({
+  stage,
+  onStageChange,
+  title,
+  tone,
+  onClose,
+  children,
+}: {
+  stage: CostModalKey;
+  onStageChange: (next: CostModalKey) => void;
+  title: string;
+  tone: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Cost Accounting"
+      moduleSubtitle="ABC costing, cost centres & tariff pricing"
+      stages={COST_STAGES}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "COST ACCOUNTING",
+        title,
+        line: "Feeds departmental profitability & tariff review.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "green" || tone === "teal" ? "ok" : tone === "orange" ? "warn" : "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
+  );
 }
 
 function Text({ label, value, onChange, type = "text", required = false }: { label: string; value: string; onChange: (value: string) => void; type?: string; required?: boolean }) {

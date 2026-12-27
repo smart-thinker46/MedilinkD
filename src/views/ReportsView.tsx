@@ -3,6 +3,10 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BarChart3, CheckCircle2, Download, FileSpreadsheet, FileText, Play, RefreshCw, Save, Search, Send, Settings2, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
@@ -36,7 +40,26 @@ export default function ReportsPage() {
   const [selectedRecord, setSelectedRecord] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [templateFilter, setTemplateFilter] = useState("ALL");
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"moh" | "builder" | "">("");
+
+  useWorkspaceSectionSync({
+    moduleId: 19,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "moh") {
+        setMohForm(emptyMoh);
+        setModal("moh");
+      } else if (action === "builder") {
+        setBuilderForm(emptyBuilder);
+        setModal("builder");
+      } else if (action === "export-xlsx") {
+        void exportReport("financial", "xlsx");
+      } else if (action === "export-pdf") {
+        void exportReport("financial", "pdf");
+      }
+    },
+  });
   const [mohForm, setMohForm] = useState(emptyMoh);
   const [builderForm, setBuilderForm] = useState(emptyBuilder);
   const [loading, setLoading] = useState(true);
@@ -67,6 +90,7 @@ export default function ReportsPage() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const stats = [
     { label: "Today Visits", value: dashboard?.executive?.todayVisits || 0, color: "#2563eb", icon: <BarChart3 size={20} /> },
@@ -210,12 +234,54 @@ export default function ReportsPage() {
         </div>
         <div className="reports-actions">
           <button className="reports-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="reports-btn red" type="button" onClick={() => { setMohForm(emptyMoh); setModal("moh"); }}><FileText size={17} /> MOH Report</button>
-          <button className="reports-btn blue" type="button" onClick={() => { setBuilderForm(emptyBuilder); setModal("builder"); }}><Settings2 size={17} /> Custom Builder</button>
+          {!inWorkspace ? (
+            <>
+              <button className="reports-btn red" type="button" onClick={() => { setMohForm(emptyMoh); setModal("moh"); }}><FileText size={17} /> MOH Report</button>
+              <button className="reports-btn blue" type="button" onClick={() => { setBuilderForm(emptyBuilder); setModal("builder"); }}><Settings2 size={17} /> Custom Builder</button>
+            </>
+          ) : null}
         </div>
       </header>
 
       <section className="reports-stats">{stats.map((stat) => <article className="reports-stat" style={{ borderLeftColor: stat.color }} key={stat.label}><div><span>{stat.label}</span><strong>{stat.value}</strong></div><i style={{ color: stat.color }}>{stat.icon}</i></article>)}</section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="MoH Submission Status"
+          subtitle="Statutory returns across draft, approved & KHIS submitted"
+          centerLabel="Returns"
+          data={Object.entries(
+            submissions.reduce<Record<string, number>>((acc, s: any) => {
+              const st = String(s.status || "DRAFT").toUpperCase();
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value]) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color: label === "SUBMITTED" || label === "APPROVED" ? "#16a34a" : label === "REJECTED" || label === "FAILED" ? "#dc2626" : "#f59e0b",
+          }))}
+          emptyText="No statutory MoH returns generated yet."
+        />
+        <BarChartCard
+          title="Custom Templates by Category"
+          subtitle="Saved reusable reports grouped by domain"
+          data={Object.entries(
+            (templates as any[]).reduce((acc: Record<string, number>, t: any) => {
+              const cat = String(t.category || "CUSTOM").toUpperCase();
+              acc[cat] = (acc[cat] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          )
+            .sort((a, b) => Number(b[1]) - Number(a[1]))
+            .map(([label, value], idx) => ({
+              label: label.replace(/_/g, " "),
+              value: Number(value),
+              color: ["#2563eb", "#059669", "#7c3aed", "#0d9488", "#f59e0b"][idx % 5],
+            }))}
+          emptyText="No custom report templates saved yet."
+        />
+      </ChartRow>
 
       <section className="reports-filter">
         <label><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search templates, reports, submissions, runs..." /></label>
@@ -269,9 +335,9 @@ export default function ReportsPage() {
         </aside>
       </section>
 
-      {modal === "moh" ? <ReportsModal title="MOH Statutory Report" tone="red" onClose={() => setModal("")}><form className="reports-form" onSubmit={generateMoh}><Select label="MOH form" value={mohForm.formType} onChange={(v) => setMohForm((f) => ({ ...f, formType: v }))} options={["MOH_705A", "MOH_705B", "HMIS_105"]} /><Input label="From date" type="date" value={mohForm.fromDate} onChange={(v) => setMohForm((f) => ({ ...f, fromDate: v }))} /><Input label="To date" type="date" value={mohForm.toDate} onChange={(v) => setMohForm((f) => ({ ...f, toDate: v }))} /><Input label="Reviewed by" value={mohForm.reviewedBy} onChange={(v) => setMohForm((f) => ({ ...f, reviewedBy: v }))} /><label className="reports-check"><input type="checkbox" checked={mohForm.submitElectronically} onChange={(event) => setMohForm((f) => ({ ...f, submitElectronically: event.target.checked }))} /> Submit electronically to KHIS/DHIS2 after generation</label><Footer saving={saving} onCancel={() => setModal("")} label={mohForm.submitElectronically ? "Generate and Submit" : "Generate Draft"} /></form></ReportsModal> : null}
+      {modal === "moh" ? <ReportsModal stage="moh" onStageChange={setModal} title="MOH Statutory Report" tone="red" onClose={() => setModal("")}><form className="reports-form" onSubmit={generateMoh}><Select label="MOH form" value={mohForm.formType} onChange={(v) => setMohForm((f) => ({ ...f, formType: v }))} options={["MOH_705A", "MOH_705B", "HMIS_105"]} /><Input label="From date" type="date" value={mohForm.fromDate} onChange={(v) => setMohForm((f) => ({ ...f, fromDate: v }))} /><Input label="To date" type="date" value={mohForm.toDate} onChange={(v) => setMohForm((f) => ({ ...f, toDate: v }))} /><Input label="Reviewed by" value={mohForm.reviewedBy} onChange={(v) => setMohForm((f) => ({ ...f, reviewedBy: v }))} /><label className="reports-check"><input type="checkbox" checked={mohForm.submitElectronically} onChange={(event) => setMohForm((f) => ({ ...f, submitElectronically: event.target.checked }))} /> Submit electronically to KHIS/DHIS2 after generation</label><Footer saving={saving} onCancel={() => setModal("")} label={mohForm.submitElectronically ? "Generate and Submit" : "Generate Draft"} /></form></ReportsModal> : null}
 
-      {modal === "builder" ? <ReportsModal title="Custom Report Builder" tone="blue" onClose={() => setModal("")}><form className="reports-form" onSubmit={(event) => void runCustom(event)}><Input label="Report name" value={builderForm.name} onChange={(v) => setBuilderForm((f) => ({ ...f, name: v }))} required /><Select label="Category" value={builderForm.category} onChange={(v) => setBuilderForm((f) => ({ ...f, category: v }))} options={["MANAGEMENT", "FINANCE", "CLINICAL", "OPERATIONS", "CUSTOM"]} /><Input label="From date" type="date" value={builderForm.fromDate} onChange={(v) => setBuilderForm((f) => ({ ...f, fromDate: v }))} /><Input label="To date" type="date" value={builderForm.toDate} onChange={(v) => setBuilderForm((f) => ({ ...f, toDate: v }))} /><CheckGroup label="Data source modules" options={dataSourceOptions} values={builderForm.dataSources} onChange={(values) => setBuilderForm((f) => ({ ...f, dataSources: values }))} /><CheckGroup label="Report fields" options={fieldOptions} values={builderForm.fields} onChange={(values) => setBuilderForm((f) => ({ ...f, fields: values }))} /><Select label="Group by" value={builderForm.groupBy} onChange={(v) => setBuilderForm((f) => ({ ...f, groupBy: v }))} options={["department", "doctor", "status", "recordType", "diagnosis"]} /><Select label="Aggregation" value={builderForm.aggregation} onChange={(v) => setBuilderForm((f) => ({ ...f, aggregation: v }))} options={["count", "sum", "average"]} /><Select label="Run output" value={builderForm.outputFormat} onChange={(v) => setBuilderForm((f) => ({ ...f, outputFormat: v }))} options={["PDF", "EXCEL", "CHART", "CSV", "JSON"]} /><CheckGroup label="Saved output formats" options={["PDF", "EXCEL", "CHART"]} values={builderForm.outputFormats} onChange={(values) => setBuilderForm((f) => ({ ...f, outputFormats: values }))} /><Select label="Schedule" value={builderForm.scheduleFrequency} onChange={(v) => setBuilderForm((f) => ({ ...f, scheduleFrequency: v }))} options={["MANUAL", "DAILY", "WEEKLY", "MONTHLY"]} /><Input label="Email recipients" value={builderForm.recipients} onChange={(v) => setBuilderForm((f) => ({ ...f, recipients: v }))} /><Area label="Description" value={builderForm.description} onChange={(v) => setBuilderForm((f) => ({ ...f, description: v }))} /><footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="button" onClick={() => void saveTemplate()} disabled={saving}><Save size={15} /> Save Template</button><button type="submit" disabled={saving}>{saving ? "Working..." : "Run Report"}</button></footer></form></ReportsModal> : null}
+      {modal === "builder" ? <ReportsModal stage="builder" onStageChange={setModal} title="Custom Report Builder" tone="blue" onClose={() => setModal("")}><form className="reports-form" onSubmit={(event) => void runCustom(event)}><Input label="Report name" value={builderForm.name} onChange={(v) => setBuilderForm((f) => ({ ...f, name: v }))} required /><Select label="Category" value={builderForm.category} onChange={(v) => setBuilderForm((f) => ({ ...f, category: v }))} options={["MANAGEMENT", "FINANCE", "CLINICAL", "OPERATIONS", "CUSTOM"]} /><Input label="From date" type="date" value={builderForm.fromDate} onChange={(v) => setBuilderForm((f) => ({ ...f, fromDate: v }))} /><Input label="To date" type="date" value={builderForm.toDate} onChange={(v) => setBuilderForm((f) => ({ ...f, toDate: v }))} /><CheckGroup label="Data source modules" options={dataSourceOptions} values={builderForm.dataSources} onChange={(values) => setBuilderForm((f) => ({ ...f, dataSources: values }))} /><CheckGroup label="Report fields" options={fieldOptions} values={builderForm.fields} onChange={(values) => setBuilderForm((f) => ({ ...f, fields: values }))} /><Select label="Group by" value={builderForm.groupBy} onChange={(v) => setBuilderForm((f) => ({ ...f, groupBy: v }))} options={["department", "doctor", "status", "recordType", "diagnosis"]} /><Select label="Aggregation" value={builderForm.aggregation} onChange={(v) => setBuilderForm((f) => ({ ...f, aggregation: v }))} options={["count", "sum", "average"]} /><Select label="Run output" value={builderForm.outputFormat} onChange={(v) => setBuilderForm((f) => ({ ...f, outputFormat: v }))} options={["PDF", "EXCEL", "CHART", "CSV", "JSON"]} /><CheckGroup label="Saved output formats" options={["PDF", "EXCEL", "CHART"]} values={builderForm.outputFormats} onChange={(values) => setBuilderForm((f) => ({ ...f, outputFormats: values }))} /><Select label="Schedule" value={builderForm.scheduleFrequency} onChange={(v) => setBuilderForm((f) => ({ ...f, scheduleFrequency: v }))} options={["MANUAL", "DAILY", "WEEKLY", "MONTHLY"]} /><Input label="Email recipients" value={builderForm.recipients} onChange={(v) => setBuilderForm((f) => ({ ...f, recipients: v }))} /><Area label="Description" value={builderForm.description} onChange={(v) => setBuilderForm((f) => ({ ...f, description: v }))} /><footer><button type="button" onClick={() => setModal("")}>Cancel</button><button type="button" onClick={() => void saveTemplate()} disabled={saving}><Save size={15} /> Save Template</button><button type="submit" disabled={saving}>{saving ? "Working..." : "Run Report"}</button></footer></form></ReportsModal> : null}
 
       {notice ? <div className={`reports-toast ${notice.tone}`} role="status"><i>{notice.tone === "error" || notice.tone === "warning" ? <AlertTriangle size={19} /> : <CheckCircle2 size={19} />}</i><div><strong>{notice.tone === "error" ? "Error" : notice.tone === "warning" ? "Attention" : "Done"}</strong><span>{notice.text}</span></div><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss notification"><X size={16} /></button></div> : null}
       {loading ? <div className="reports-loading">Loading reporting workspace...</div> : null}
@@ -318,8 +384,46 @@ function ReportsTable({ children }: { children: ReactNode }) {
   return <div className="reports-table-wrap"><table className="reports-table">{children}</table></div>;
 }
 
-function ReportsModal({ title, tone, onClose, children }: { title: string; tone: string; onClose: () => void; children: ReactNode }) {
-  return <div className="reports-modal-backdrop"><section className={`reports-modal is-${tone}`}><header><div><span>Reporting</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button></header>{children}</section></div>;
+function ReportsModal({
+  stage,
+  onStageChange,
+  title,
+  tone,
+  onClose,
+  children,
+}: {
+  stage: "moh" | "builder";
+  onStageChange: (next: "moh" | "builder") => void;
+  title: string;
+  tone: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Reporting & Analytics"
+      moduleSubtitle="MoH/KHIS statutory returns & custom builders"
+      stages={[
+        { key: "moh", title: "MoH Statutory", subtitle: "705A / 705B / HMIS 105" },
+        { key: "builder", title: "Custom Builder", subtitle: "Ad-hoc & scheduled" },
+      ]}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "REPORTING & ANALYTICS",
+        title,
+        line: "Validates data freshness and logs every run.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "red" ? "warn" : "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
+  );
 }
 
 function ResultPreview({ title, rows, status, fallback }: { title: string; rows: any[]; status?: string; fallback?: any }) {

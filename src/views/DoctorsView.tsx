@@ -3,6 +3,10 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Award, BadgeCheck, BriefcaseMedical, CalendarClock, CheckCircle2, CircleX, GraduationCap, RefreshCw, Search, ShieldCheck, Stethoscope, UserPlus, Users, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const dateTimeLocal = (offsetHours = 0) => new Date(Date.now() + offsetHours * 60 * 60 * 1000).toISOString().slice(0, 16);
@@ -37,7 +41,27 @@ export default function DoctorsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selected, setSelected] = useState<any>(null);
   const [activeStat, setActiveStat] = useState("");
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"profile" | "privilege" | "check" | "oncall" | "cme" | "visitor" | "credential" | "">("");
+
+  useWorkspaceSectionSync({
+    moduleId: 17,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "profile") {
+        openProfile();
+        return;
+      }
+      if (action === "check") {
+        setCheckResult(null);
+        setModal("check");
+        return;
+      }
+      const valid = ["privilege", "oncall", "cme", "visitor", "credential"] as const;
+      const matched = valid.find((k) => k === action);
+      if (matched) setModal(matched);
+    },
+  });
   const [profileForm, setProfileForm] = useState(emptyProfile);
   const [privilegeForm, setPrivilegeForm] = useState(emptyPrivilege);
   const [checkForm, setCheckForm] = useState(emptyCheck);
@@ -90,6 +114,7 @@ export default function DoctorsPage() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   useEffect(() => {
     const timer = window.setInterval(() => void loadData(), 60000);
@@ -249,21 +274,66 @@ export default function DoctorsPage() {
         <div><h1>Doctor Management</h1><p>Credential verification, clinical privileges, on-call schedules, CME tracking, and visiting specialist governance.</p></div>
         <div className="doctor-actions">
           <button className="doctor-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="doctor-btn green" type="button" onClick={() => openProfile()}><UserPlus size={17} /> Doctor Profile</button>
-          <button className="doctor-btn teal" type="button" onClick={() => setModal("privilege")}><ShieldCheck size={17} /> Privilege</button>
-          <button className="doctor-btn amber" type="button" onClick={() => setModal("oncall")}><CalendarClock size={17} /> On Call</button>
-          <button className="doctor-btn purple" type="button" onClick={() => setModal("cme")}><GraduationCap size={17} /> CME</button>
-          <button className="doctor-btn blue" type="button" onClick={() => setModal("credential")}><Award size={17} /> Credential</button>
+          {!inWorkspace ? (
+            <>
+              <button className="doctor-btn green" type="button" onClick={() => openProfile()}><UserPlus size={17} /> Doctor Profile</button>
+              <button className="doctor-btn teal" type="button" onClick={() => setModal("privilege")}><ShieldCheck size={17} /> Privilege</button>
+              <button className="doctor-btn amber" type="button" onClick={() => setModal("oncall")}><CalendarClock size={17} /> On Call</button>
+              <button className="doctor-btn purple" type="button" onClick={() => setModal("cme")}><GraduationCap size={17} /> CME</button>
+              <button className="doctor-btn blue" type="button" onClick={() => setModal("credential")}><Award size={17} /> Credential</button>
+            </>
+          ) : null}
         </div>
       </header>
 
       <section className="doctor-stats" aria-label="Doctor Management statistics">{stats.map((stat) => <article className={`doctor-stat is-clickable ${activeStat === stat.label ? "is-active" : ""}`} style={{ borderLeftColor: stat.color }} key={stat.label} role="button" tabIndex={0} aria-pressed={activeStat === stat.label} onClick={() => selectStat(stat.label, stat.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectStat(stat.label, stat.value); } }}><div><span>{stat.label}</span><strong>{stat.value}</strong></div><i style={{ color: stat.color }}>{stat.icon}</i></article>)}</section>
 
+      <ChartRow>
+        <DonutChartCard
+          title="KMPDB CME Compliance"
+          subtitle="Doctors meeting 40-point renewal cycle target"
+          centerLabel="Doctors"
+          data={[
+            {
+              label: "Compliant (≥40 pts)",
+              value: profiles.filter((p) => cme.filter((item) => item.doctorProfileId === p.id).reduce((sum, item) => sum + Number(item.points || 0), 0) >= 40).length,
+              color: "#16a34a",
+            },
+            {
+              label: "Below Target (<40 pts)",
+              value: profiles.filter((p) => cme.filter((item) => item.doctorProfileId === p.id).reduce((sum, item) => sum + Number(item.points || 0), 0) < 40).length,
+              color: "#f59e0b",
+            },
+          ]}
+        />
+        <BarChartCard
+          title="Doctors by Specialty"
+          subtitle="Distribution of credentialed medical specialists"
+          data={Object.entries(
+            profiles.reduce<Record<string, number>>((acc, p) => {
+              const sp = String(p.specialization || "General Practice");
+              acc[sp] = (acc[sp] || 0) + 1;
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#059669", "#2563eb", "#7c3aed", "#0d9488", "#f59e0b", "#ea580c"][idx % 6],
+            }))}
+        />
+      </ChartRow>
+
       <section className="doctor-filter-panel">
         <label className="doctor-search"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search doctor, specialty, license, privilege..." /></label>
         <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option><option value="VISITING">Visiting</option></select>
-        <button className="doctor-btn blue" type="button" onClick={() => { setCheckResult(null); setModal("check"); }}><BadgeCheck size={17} /> Check Privilege</button>
-        <button className="doctor-btn purple" type="button" onClick={() => setModal("visitor")}><BriefcaseMedical size={17} /> Visiting Specialist</button>
+        {!inWorkspace ? (
+          <>
+            <button className="doctor-btn blue" type="button" onClick={() => { setCheckResult(null); setModal("check"); }}><BadgeCheck size={17} /> Check Privilege</button>
+            <button className="doctor-btn purple" type="button" onClick={() => setModal("visitor")}><BriefcaseMedical size={17} /> Visiting Specialist</button>
+          </>
+        ) : null}
       </section>
 
       <section className="doctor-grid">
@@ -304,13 +374,13 @@ export default function DoctorsPage() {
       {notice ? <div className={`doctor-toast ${notice.tone}`} role="status" aria-live="polite"><div className="doctor-toast-icon">{notice.tone === "error" ? <CircleX size={21} /> : notice.tone === "warning" ? <AlertCircle size={21} /> : <CheckCircle2 size={21} />}</div><div className="doctor-toast-copy"><strong>{notice.tone === "error" ? "Action failed" : notice.tone === "warning" ? "Attention required" : "Saved successfully"}</strong><span>{notice.text}</span></div><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss notification"><X size={16} /></button></div> : null}
       {loading ? <div className="doctor-loading">Loading doctor management...</div> : null}
 
-      {modal === "profile" ? <DoctorModal title="Doctor Credential Profile" tone="green" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitProfile}><StaffSelect label="Doctor staff profile" staff={doctorStaff.length ? doctorStaff : staff} value={profileForm.staffId} onChange={(value) => setProfileForm((f) => ({ ...f, staffId: value }))} /><Text label="Specialization" value={profileForm.specialization} onChange={(v) => setProfileForm((f) => ({ ...f, specialization: v }))} /><Text label="License number" value={profileForm.licenseNumber} onChange={(v) => setProfileForm((f) => ({ ...f, licenseNumber: v }))} /><Text label="License valid until" type="date" value={profileForm.licenseValidUntil} onChange={(v) => setProfileForm((f) => ({ ...f, licenseValidUntil: v }))} /><Text label="Privilege scope summary" value={profileForm.privilegeScope} onChange={(v) => setProfileForm((f) => ({ ...f, privilegeScope: v }))} /><Text label="Workload score" type="number" value={profileForm.workloadScore} onChange={(v) => setProfileForm((f) => ({ ...f, workloadScore: v }))} /><Select label="Status" value={profileForm.status} onChange={(v) => setProfileForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "SUSPENDED", "VISITING"]} /><Check label="Credential verified by committee" checked={profileForm.credentialVerified} onChange={(v) => setProfileForm((f) => ({ ...f, credentialVerified: v }))} /><Check label="Head doctor / department lead" checked={profileForm.isHeadDoctor} onChange={(v) => setProfileForm((f) => ({ ...f, isHeadDoctor: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Doctor Profile" /></form></DoctorModal> : null}
-      {modal === "privilege" ? <DoctorModal title="Clinical Privilege Approval" tone="teal" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitPrivilege}><ProfileSelect profiles={profiles} value={privilegeForm.doctorProfileId} onChange={(v) => setPrivilegeForm((f) => ({ ...f, doctorProfileId: v }))} /><Text label="Privilege name" value={privilegeForm.privilegeName} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeName: v }))} required /><Text label="Privilege code" value={privilegeForm.privilegeCode} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeCode: v }))} /><Area label="Evidence and approved scope" value={privilegeForm.scope} onChange={(v) => setPrivilegeForm((f) => ({ ...f, scope: v }))} /><Text label="Valid until" type="date" value={privilegeForm.validUntil} onChange={(v) => setPrivilegeForm((f) => ({ ...f, validUntil: v }))} /><Select label="Status" value={privilegeForm.status} onChange={(v) => setPrivilegeForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "PENDING", "SUSPENDED", "EXPIRED"]} /><Check label="Can operate / perform procedure" checked={privilegeForm.canOperate} onChange={(v) => setPrivilegeForm((f) => ({ ...f, canOperate: v }))} /><Check label="Can prescribe restricted medicines" checked={privilegeForm.canPrescribeRestricted} onChange={(v) => setPrivilegeForm((f) => ({ ...f, canPrescribeRestricted: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Privilege" /></form></DoctorModal> : null}
-      {modal === "check" ? <DoctorModal title="Scope-of-Practice Privilege Check" tone="blue" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitCheck}><StaffSelect label="Doctor staff profile" staff={doctorStaff.length ? doctorStaff : staff} value={checkForm.staffId} onChange={(value) => setCheckForm((f) => ({ ...f, staffId: value }))} /><Text label="Procedure or privilege to check" value={checkForm.procedure} onChange={(v) => setCheckForm((f) => ({ ...f, procedure: v }))} required />{checkResult ? <div className={`doctor-check-result ${checkResult.allowed ? "ok" : "danger"}`}><strong>{checkResult.allowed ? "Allowed" : "Blocked"}</strong><span>{checkResult.reason}</span></div> : null}<Footer saving={saving} onCancel={() => setModal("")} label="Run Check" /></form></DoctorModal> : null}
-      {modal === "oncall" ? <DoctorModal title="On-Call Schedule Entry" tone="amber" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitOnCall}><ProfileSelect profiles={profiles} value={onCallForm.doctorProfileId} onChange={(v) => { const p = profiles.find((row) => row.id === v); setOnCallForm((f) => ({ ...f, doctorProfileId: v, specialty: p?.specialization || f.specialty, contactPhone: p?.staff?.phone || f.contactPhone })); }} /><Text label="Specialty" value={onCallForm.specialty} onChange={(v) => setOnCallForm((f) => ({ ...f, specialty: v }))} /><Text label="Clinical area" value={onCallForm.clinicalArea} onChange={(v) => setOnCallForm((f) => ({ ...f, clinicalArea: v }))} /><Text label="Start time" type="datetime-local" value={onCallForm.startTime} onChange={(v) => setOnCallForm((f) => ({ ...f, startTime: v }))} /><Text label="End time" type="datetime-local" value={onCallForm.endTime} onChange={(v) => setOnCallForm((f) => ({ ...f, endTime: v }))} /><Text label="Contact phone" value={onCallForm.contactPhone} onChange={(v) => setOnCallForm((f) => ({ ...f, contactPhone: v }))} /><Text label="Allowance rate per hour" type="number" value={onCallForm.allowanceRate} onChange={(v) => setOnCallForm((f) => ({ ...f, allowanceRate: v }))} /><Select label="Status" value={onCallForm.status} onChange={(v) => setOnCallForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "CANCELLED", "COMPLETED"]} /><Footer saving={saving} onCancel={() => setModal("")} label="Save On-Call" /></form></DoctorModal> : null}
-      {modal === "cme" ? <DoctorModal title="CME Activity Record" tone="purple" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitCme}><ProfileSelect profiles={profiles} value={cmeForm.doctorProfileId} onChange={(v) => setCmeForm((f) => ({ ...f, doctorProfileId: v }))} /><Text label="Activity title" value={cmeForm.activityTitle} onChange={(v) => setCmeForm((f) => ({ ...f, activityTitle: v }))} required /><Select label="Activity type" value={cmeForm.activityType} onChange={(v) => setCmeForm((f) => ({ ...f, activityType: v }))} options={["COURSE", "CONFERENCE", "JOURNAL", "GRAND_ROUND", "PRESENTATION"]} /><Text label="Provider" value={cmeForm.provider} onChange={(v) => setCmeForm((f) => ({ ...f, provider: v }))} /><Text label="Activity date" type="date" value={cmeForm.activityDate} onChange={(v) => setCmeForm((f) => ({ ...f, activityDate: v }))} /><Text label="CME points" type="number" value={cmeForm.points} onChange={(v) => setCmeForm((f) => ({ ...f, points: v }))} /><Text label="Renewal cycle" value={cmeForm.renewalCycle} onChange={(v) => setCmeForm((f) => ({ ...f, renewalCycle: v }))} /><Text label="Evidence URL" value={cmeForm.evidenceUrl} onChange={(v) => setCmeForm((f) => ({ ...f, evidenceUrl: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save CME" /></form></DoctorModal> : null}
-      {modal === "visitor" ? <DoctorModal title="Visiting Specialist Agreement" tone="purple" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitVisitor}><Text label="Specialist name" value={visitorForm.specialistName} onChange={(v) => setVisitorForm((f) => ({ ...f, specialistName: v }))} required /><Text label="Specialty" value={visitorForm.specialty} onChange={(v) => setVisitorForm((f) => ({ ...f, specialty: v }))} /><Text label="Visiting schedule" value={visitorForm.visitingSchedule} onChange={(v) => setVisitorForm((f) => ({ ...f, visitingSchedule: v }))} /><Text label="Clinic days offered to appointments" value={visitorForm.clinicDays} onChange={(v) => setVisitorForm((f) => ({ ...f, clinicDays: v }))} /><Text label="Specialist fee" type="number" value={visitorForm.specialistFee} onChange={(v) => setVisitorForm((f) => ({ ...f, specialistFee: v }))} /><Text label="Indemnity valid until" type="date" value={visitorForm.indemnityValidUntil} onChange={(v) => setVisitorForm((f) => ({ ...f, indemnityValidUntil: v }))} /><Text label="Agreement reference" value={visitorForm.agreementReference} onChange={(v) => setVisitorForm((f) => ({ ...f, agreementReference: v }))} /><Select label="Status" value={visitorForm.status} onChange={(v) => setVisitorForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "SUSPENDED", "EXPIRED"]} /><Check label="Available to appointment booking" checked={visitorForm.appointmentBookingEnabled} onChange={(v) => setVisitorForm((f) => ({ ...f, appointmentBookingEnabled: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Visiting Specialist" /></form></DoctorModal> : null}
-      {modal === "credential" ? <DoctorModal title="Credential Verification Record" tone="blue" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitCredential}><ProfileSelect profiles={profiles} value={credentialForm.doctorProfileId} onChange={(v) => setCredentialForm((f) => ({ ...f, doctorProfileId: v }))} /><Select label="Credential type" value={credentialForm.credentialType} onChange={(v) => setCredentialForm((f) => ({ ...f, credentialType: v }))} options={["PROFESSIONAL_REGISTRATION", "MEDICAL_DEGREE", "SPECIALIST_CERTIFICATE", "CASE_LOG", "SUPERVISOR_ASSESSMENT"]} /><Text label="Issuing institution" value={credentialForm.issuingInstitution} onChange={(v) => setCredentialForm((f) => ({ ...f, issuingInstitution: v }))} required /><Text label="Registration authority" value={credentialForm.registrationAuthority} onChange={(v) => setCredentialForm((f) => ({ ...f, registrationAuthority: v }))} /><Text label="Registration number" value={credentialForm.registrationNumber} onChange={(v) => setCredentialForm((f) => ({ ...f, registrationNumber: v }))} /><Text label="Certificate number" value={credentialForm.certificateNumber} onChange={(v) => setCredentialForm((f) => ({ ...f, certificateNumber: v }))} /><Text label="Issue date" type="date" value={credentialForm.issueDate} onChange={(v) => setCredentialForm((f) => ({ ...f, issueDate: v }))} /><Text label="Expiry date" type="date" value={credentialForm.expiryDate} onChange={(v) => setCredentialForm((f) => ({ ...f, expiryDate: v }))} /><Text label="Supporting document URL" value={credentialForm.supportingDocumentUrl} onChange={(v) => setCredentialForm((f) => ({ ...f, supportingDocumentUrl: v }))} /><Area label="Verification notes" value={credentialForm.verificationNotes} onChange={(v) => setCredentialForm((f) => ({ ...f, verificationNotes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Credential" /></form></DoctorModal> : null}
+      {modal === "profile" ? <DoctorModal stage="profile" onStageChange={setModal} title="Doctor Credential Profile" tone="green" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitProfile}><StaffSelect label="Doctor staff profile" staff={doctorStaff.length ? doctorStaff : staff} value={profileForm.staffId} onChange={(value) => setProfileForm((f) => ({ ...f, staffId: value }))} /><Text label="Specialization" value={profileForm.specialization} onChange={(v) => setProfileForm((f) => ({ ...f, specialization: v }))} /><Text label="License number" value={profileForm.licenseNumber} onChange={(v) => setProfileForm((f) => ({ ...f, licenseNumber: v }))} /><Text label="License valid until" type="date" value={profileForm.licenseValidUntil} onChange={(v) => setProfileForm((f) => ({ ...f, licenseValidUntil: v }))} /><Text label="Privilege scope summary" value={profileForm.privilegeScope} onChange={(v) => setProfileForm((f) => ({ ...f, privilegeScope: v }))} /><Text label="Workload score" type="number" value={profileForm.workloadScore} onChange={(v) => setProfileForm((f) => ({ ...f, workloadScore: v }))} /><Select label="Status" value={profileForm.status} onChange={(v) => setProfileForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "SUSPENDED", "VISITING"]} /><Check label="Credential verified by committee" checked={profileForm.credentialVerified} onChange={(v) => setProfileForm((f) => ({ ...f, credentialVerified: v }))} /><Check label="Head doctor / department lead" checked={profileForm.isHeadDoctor} onChange={(v) => setProfileForm((f) => ({ ...f, isHeadDoctor: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Doctor Profile" /></form></DoctorModal> : null}
+      {modal === "privilege" ? <DoctorModal stage="privilege" onStageChange={setModal} title="Clinical Privilege Approval" tone="teal" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitPrivilege}><ProfileSelect profiles={profiles} value={privilegeForm.doctorProfileId} onChange={(v) => setPrivilegeForm((f) => ({ ...f, doctorProfileId: v }))} /><Text label="Privilege name" value={privilegeForm.privilegeName} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeName: v }))} required /><Text label="Privilege code" value={privilegeForm.privilegeCode} onChange={(v) => setPrivilegeForm((f) => ({ ...f, privilegeCode: v }))} /><Area label="Evidence and approved scope" value={privilegeForm.scope} onChange={(v) => setPrivilegeForm((f) => ({ ...f, scope: v }))} /><Text label="Valid until" type="date" value={privilegeForm.validUntil} onChange={(v) => setPrivilegeForm((f) => ({ ...f, validUntil: v }))} /><Select label="Status" value={privilegeForm.status} onChange={(v) => setPrivilegeForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "PENDING", "SUSPENDED", "EXPIRED"]} /><Check label="Can operate / perform procedure" checked={privilegeForm.canOperate} onChange={(v) => setPrivilegeForm((f) => ({ ...f, canOperate: v }))} /><Check label="Can prescribe restricted medicines" checked={privilegeForm.canPrescribeRestricted} onChange={(v) => setPrivilegeForm((f) => ({ ...f, canPrescribeRestricted: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Privilege" /></form></DoctorModal> : null}
+      {modal === "check" ? <DoctorModal stage="check" onStageChange={setModal} title="Scope-of-Practice Privilege Check" tone="blue" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitCheck}><StaffSelect label="Doctor staff profile" staff={doctorStaff.length ? doctorStaff : staff} value={checkForm.staffId} onChange={(value) => setCheckForm((f) => ({ ...f, staffId: value }))} /><Text label="Procedure or privilege to check" value={checkForm.procedure} onChange={(v) => setCheckForm((f) => ({ ...f, procedure: v }))} required />{checkResult ? <div className={`doctor-check-result ${checkResult.allowed ? "ok" : "danger"}`}><strong>{checkResult.allowed ? "Allowed" : "Blocked"}</strong><span>{checkResult.reason}</span></div> : null}<Footer saving={saving} onCancel={() => setModal("")} label="Run Check" /></form></DoctorModal> : null}
+      {modal === "oncall" ? <DoctorModal stage="oncall" onStageChange={setModal} title="On-Call Schedule Entry" tone="amber" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitOnCall}><ProfileSelect profiles={profiles} value={onCallForm.doctorProfileId} onChange={(v) => { const p = profiles.find((row) => row.id === v); setOnCallForm((f) => ({ ...f, doctorProfileId: v, specialty: p?.specialization || f.specialty, contactPhone: p?.staff?.phone || f.contactPhone })); }} /><Text label="Specialty" value={onCallForm.specialty} onChange={(v) => setOnCallForm((f) => ({ ...f, specialty: v }))} /><Text label="Clinical area" value={onCallForm.clinicalArea} onChange={(v) => setOnCallForm((f) => ({ ...f, clinicalArea: v }))} /><Text label="Start time" type="datetime-local" value={onCallForm.startTime} onChange={(v) => setOnCallForm((f) => ({ ...f, startTime: v }))} /><Text label="End time" type="datetime-local" value={onCallForm.endTime} onChange={(v) => setOnCallForm((f) => ({ ...f, endTime: v }))} /><Text label="Contact phone" value={onCallForm.contactPhone} onChange={(v) => setOnCallForm((f) => ({ ...f, contactPhone: v }))} /><Text label="Allowance rate per hour" type="number" value={onCallForm.allowanceRate} onChange={(v) => setOnCallForm((f) => ({ ...f, allowanceRate: v }))} /><Select label="Status" value={onCallForm.status} onChange={(v) => setOnCallForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "CANCELLED", "COMPLETED"]} /><Footer saving={saving} onCancel={() => setModal("")} label="Save On-Call" /></form></DoctorModal> : null}
+      {modal === "cme" ? <DoctorModal stage="cme" onStageChange={setModal} title="CME Activity Record" tone="purple" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitCme}><ProfileSelect profiles={profiles} value={cmeForm.doctorProfileId} onChange={(v) => setCmeForm((f) => ({ ...f, doctorProfileId: v }))} /><Text label="Activity title" value={cmeForm.activityTitle} onChange={(v) => setCmeForm((f) => ({ ...f, activityTitle: v }))} required /><Select label="Activity type" value={cmeForm.activityType} onChange={(v) => setCmeForm((f) => ({ ...f, activityType: v }))} options={["COURSE", "CONFERENCE", "JOURNAL", "GRAND_ROUND", "PRESENTATION"]} /><Text label="Provider" value={cmeForm.provider} onChange={(v) => setCmeForm((f) => ({ ...f, provider: v }))} /><Text label="Activity date" type="date" value={cmeForm.activityDate} onChange={(v) => setCmeForm((f) => ({ ...f, activityDate: v }))} /><Text label="CME points" type="number" value={cmeForm.points} onChange={(v) => setCmeForm((f) => ({ ...f, points: v }))} /><Text label="Renewal cycle" value={cmeForm.renewalCycle} onChange={(v) => setCmeForm((f) => ({ ...f, renewalCycle: v }))} /><Text label="Evidence URL" value={cmeForm.evidenceUrl} onChange={(v) => setCmeForm((f) => ({ ...f, evidenceUrl: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save CME" /></form></DoctorModal> : null}
+      {modal === "visitor" ? <DoctorModal stage="visitor" onStageChange={setModal} title="Visiting Specialist Agreement" tone="purple" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitVisitor}><Text label="Specialist name" value={visitorForm.specialistName} onChange={(v) => setVisitorForm((f) => ({ ...f, specialistName: v }))} required /><Text label="Specialty" value={visitorForm.specialty} onChange={(v) => setVisitorForm((f) => ({ ...f, specialty: v }))} /><Text label="Visiting schedule" value={visitorForm.visitingSchedule} onChange={(v) => setVisitorForm((f) => ({ ...f, visitingSchedule: v }))} /><Text label="Clinic days offered to appointments" value={visitorForm.clinicDays} onChange={(v) => setVisitorForm((f) => ({ ...f, clinicDays: v }))} /><Text label="Specialist fee" type="number" value={visitorForm.specialistFee} onChange={(v) => setVisitorForm((f) => ({ ...f, specialistFee: v }))} /><Text label="Indemnity valid until" type="date" value={visitorForm.indemnityValidUntil} onChange={(v) => setVisitorForm((f) => ({ ...f, indemnityValidUntil: v }))} /><Text label="Agreement reference" value={visitorForm.agreementReference} onChange={(v) => setVisitorForm((f) => ({ ...f, agreementReference: v }))} /><Select label="Status" value={visitorForm.status} onChange={(v) => setVisitorForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "SUSPENDED", "EXPIRED"]} /><Check label="Available to appointment booking" checked={visitorForm.appointmentBookingEnabled} onChange={(v) => setVisitorForm((f) => ({ ...f, appointmentBookingEnabled: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Visiting Specialist" /></form></DoctorModal> : null}
+      {modal === "credential" ? <DoctorModal stage="credential" onStageChange={setModal} title="Credential Verification Record" tone="blue" onClose={() => setModal("")}><form className="doctor-form" onSubmit={submitCredential}><ProfileSelect profiles={profiles} value={credentialForm.doctorProfileId} onChange={(v) => setCredentialForm((f) => ({ ...f, doctorProfileId: v }))} /><Select label="Credential type" value={credentialForm.credentialType} onChange={(v) => setCredentialForm((f) => ({ ...f, credentialType: v }))} options={["PROFESSIONAL_REGISTRATION", "MEDICAL_DEGREE", "SPECIALIST_CERTIFICATE", "CASE_LOG", "SUPERVISOR_ASSESSMENT"]} /><Text label="Issuing institution" value={credentialForm.issuingInstitution} onChange={(v) => setCredentialForm((f) => ({ ...f, issuingInstitution: v }))} required /><Text label="Registration authority" value={credentialForm.registrationAuthority} onChange={(v) => setCredentialForm((f) => ({ ...f, registrationAuthority: v }))} /><Text label="Registration number" value={credentialForm.registrationNumber} onChange={(v) => setCredentialForm((f) => ({ ...f, registrationNumber: v }))} /><Text label="Certificate number" value={credentialForm.certificateNumber} onChange={(v) => setCredentialForm((f) => ({ ...f, certificateNumber: v }))} /><Text label="Issue date" type="date" value={credentialForm.issueDate} onChange={(v) => setCredentialForm((f) => ({ ...f, issueDate: v }))} /><Text label="Expiry date" type="date" value={credentialForm.expiryDate} onChange={(v) => setCredentialForm((f) => ({ ...f, expiryDate: v }))} /><Text label="Supporting document URL" value={credentialForm.supportingDocumentUrl} onChange={(v) => setCredentialForm((f) => ({ ...f, supportingDocumentUrl: v }))} /><Area label="Verification notes" value={credentialForm.verificationNotes} onChange={(v) => setCredentialForm((f) => ({ ...f, verificationNotes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Credential" /></form></DoctorModal> : null}
     </main>
   );
 }
@@ -369,8 +439,55 @@ function DoctorTable({ children, compact = false }: { children: ReactNode; compa
   return <div className="doctor-table-wrap"><table className={`doctor-table ${compact ? "compact" : ""}`}>{children}</table></div>;
 }
 
-function DoctorModal({ title, tone, onClose, children }: { title: string; tone: string; onClose: () => void; children: ReactNode }) {
-  return <div className="doctor-modal-backdrop"><section className={`doctor-modal is-${tone}`}><header><div><span>Doctor Management</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button></header>{children}</section></div>;
+const DOCTOR_STAGES = [
+  { key: "profile", title: "Doctor Profile", subtitle: "Specialization & license" },
+  { key: "credential", title: "Credentials", subtitle: "Board verification" },
+  { key: "privilege", title: "Clinical Privilege", subtitle: "Approve scope" },
+  { key: "check", title: "Privilege Check", subtitle: "Point-of-care verify" },
+  { key: "oncall", title: "On-Call Rota", subtitle: "Coverage window" },
+  { key: "cme", title: "CME Activity", subtitle: "KMPDB points" },
+  { key: "visitor", title: "Visiting Specialist", subtitle: "Agreement" },
+] as const;
+
+type DoctorModalKey = (typeof DOCTOR_STAGES)[number]["key"];
+
+function DoctorModal({
+  stage,
+  onStageChange,
+  title,
+  tone,
+  onClose,
+  children,
+}: {
+  stage: DoctorModalKey;
+  onStageChange: (next: DoctorModalKey) => void;
+  title: string;
+  tone: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Doctor Management"
+      moduleSubtitle="Credentialing, privileges, on-call & CME"
+      stages={DOCTOR_STAGES}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "DOCTOR MANAGEMENT",
+        title,
+        line: "Supports KMPDB compliance & clinical governance.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "amber" ? "warn" : tone === "green" || tone === "teal" ? "ok" : "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
+  );
 }
 
 function StaffSelect({ label, staff, value, onChange }: { label: string; staff: any[]; value: string; onChange: (value: string) => void }) {

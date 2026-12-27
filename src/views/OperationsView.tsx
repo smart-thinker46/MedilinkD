@@ -3,7 +3,6 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Building2,
-  X,
   CheckCircle2,
   CreditCard,
   FileCheck2,
@@ -18,6 +17,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type OperationsDashboard = {
   activeSubscriptions?: number;
@@ -40,6 +42,7 @@ const errorMessage = (error: unknown, fallback: string) => {
 };
 
 export default function OperationsView() {
+  const { inWorkspace } = useWorkspaceShell();
   const [dashboard, setDashboard] = useState<OperationsDashboard>({});
   const [legalStatus, setLegalStatus] = useState<Record<string, unknown> | null>(null);
   const [activePanel, setActivePanel] = useState<"support" | "offline" | "legal" | "vendor" | null>(null);
@@ -120,6 +123,17 @@ export default function OperationsView() {
   }, []);
 
   useLiveRefresh(load, { intervalMs: 90000 });
+
+  useWorkspaceSectionSync({
+    moduleId: 63,
+    onOverview: () => { setActivePanel(null); setSelectedRecord(null); },
+    onAction: (action) => {
+      setSelectedRecord(null);
+      if (action === "vendor" || action === "support" || action === "offline" || action === "legal") {
+        setActivePanel(action);
+      }
+    },
+  });
 
   const createSupportTicket = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -256,22 +270,26 @@ export default function OperationsView() {
             <RefreshCw size={16} />
             Refresh
           </button>
-          <button type="button" onClick={() => setActivePanel("support")}>
-            <HelpCircle size={16} />
-            Vendor Support
-          </button>
-          <button type="button" onClick={() => setActivePanel("offline")}>
-            <WifiOff size={16} />
-            Downtime Batch
-          </button>
-          <button type="button" onClick={() => setActivePanel("legal")}>
-            <ShieldCheck size={16} />
-            Legal Readiness
-          </button>
-          <button type="button" onClick={() => setActivePanel("vendor")}>
-            <Plus size={16} />
-            Register Vendor
-          </button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" onClick={() => setActivePanel("support")}>
+                <HelpCircle size={16} />
+                Vendor Support
+              </button>
+              <button type="button" onClick={() => setActivePanel("offline")}>
+                <WifiOff size={16} />
+                Downtime Batch
+              </button>
+              <button type="button" onClick={() => setActivePanel("legal")}>
+                <ShieldCheck size={16} />
+                Legal Readiness
+              </button>
+              <button type="button" onClick={() => setActivePanel("vendor")}>
+                <Plus size={16} />
+                Register Vendor
+              </button>
+            </>
+          ) : null}
         </div>
       </section>
 
@@ -292,6 +310,36 @@ export default function OperationsView() {
           );
         })}
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Support Ticket Priority"
+          subtitle="Vendor support requests grouped by priority"
+          centerLabel="Tickets"
+          data={["P1", "P2", "P3", "P4"].map((prio, idx) => ({
+            label: prio,
+            value: supportTickets.filter((t) => String(t.priority || "P3").toUpperCase() === prio).length,
+            color: ["#dc2626", "#f59e0b", "#2563eb", "#0d9488"][idx],
+          }))}
+          emptyText="No vendor support tickets logged."
+        />
+        <BarChartCard
+          title="Vendor Status Mix"
+          subtitle="Authoritative vendor onboarding & active counts"
+          data={Object.entries(
+            vendors.reduce((acc: Record<string, number>, v: any) => {
+              const st = String(v.status || "VENDOR_PROPOSED").replace(/_/g, " ");
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /ACTIVE|APPROVED/.test(label) ? "#16a34a" : /BLOCK|SUSPEND|TERMINAT/.test(label) ? "#dc2626" : ["#2563eb", "#f59e0b", "#7c3aed"][idx % 3],
+          }))}
+          emptyText="No vendors registered yet."
+        />
+      </ChartRow>
 
       <section className="operations-workspace">
         <section className="pv-table-wrap operations-table-wrap">
@@ -346,124 +394,88 @@ export default function OperationsView() {
         <div className="operations-table-scroll"><table className="pv-table operations-table"><thead><tr><th>Ticket</th><th>Subject</th><th>Priority</th><th>Status</th><th>Created</th></tr></thead><tbody>{supportTickets.length ? supportTickets.map((ticket) => <tr key={ticket.id} className="operations-clickable-row" onClick={() => openRecord("ticket", ticket)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") openRecord("ticket", ticket); }}><td><strong>{ticket.ticketNo || ticket.id}</strong></td><td>{ticket.subject || "—"}</td><td>{ticket.priority || "P3"}</td><td><span className="operations-status-pill">{ticket.status || "OPEN"}</span></td><td>{ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : "—"}</td></tr>) : <tr><td colSpan={5}>No vendor support requests found.</td></tr>}</tbody></table></div>
       </section>
 
-      {selectedRecord && (
-        <div className="module-modal-backdrop" onClick={() => setSelectedRecord(null)}>
-          <form className="module-modal operations-modal operations-record-modal" onClick={(event) => event.stopPropagation()} onSubmit={saveRecord}>
-            <div className="operations-form-header support"><Building2 size={20} /><div><h2>{selectedRecord.kind === "vendor" ? "Vendor Details" : "Support Ticket Details"}</h2><p>Review and update this operational record.</p></div><button type="button" className="modal-close-btn" onClick={() => setSelectedRecord(null)} aria-label="Close record"><X size={16} /></button></div>
-            <div className="operations-form-grid">
-              {selectedRecord.kind === "vendor" ? <><label><span>Legal / trading name</span><input value={recordForm.legalName} onChange={(event) => setRecordForm((current: any) => ({ ...current, legalName: event.target.value }))} required /></label><label><span>Classification</span><input value={recordForm.category} onChange={(event) => setRecordForm((current: any) => ({ ...current, category: event.target.value }))} /></label><label><span>Status</span><select value={recordForm.status} onChange={(event) => setRecordForm((current: any) => ({ ...current, status: event.target.value }))}><option>VENDOR_PROPOSED</option><option>DOCUMENTS_PENDING</option><option>DUE_DILIGENCE</option><option>APPROVED</option><option>ACTIVE</option><option>SUSPENDED</option><option>BLOCKED</option><option>EXPIRED</option><option>TERMINATED</option></select></label></> : <><label><span>Subject</span><input value={recordForm.subject} onChange={(event) => setRecordForm((current: any) => ({ ...current, subject: event.target.value }))} required /></label><label><span>Priority</span><select value={recordForm.priority} onChange={(event) => setRecordForm((current: any) => ({ ...current, priority: event.target.value }))}><option>P1</option><option>P2</option><option>P3</option><option>P4</option></select></label><label><span>Status</span><select value={recordForm.status} onChange={(event) => setRecordForm((current: any) => ({ ...current, status: event.target.value }))}><option>OPEN</option><option>IN_PROGRESS</option><option>PENDING</option><option>ESCALATED</option><option>RESOLVED</option><option>CLOSED</option><option>CANCELLED</option></select></label><label><span>Assigned to</span><input value={recordForm.assignedTo} onChange={(event) => setRecordForm((current: any) => ({ ...current, assignedTo: event.target.value }))} /></label><label className="full"><span>Description</span><textarea value={recordForm.description} onChange={(event) => setRecordForm((current: any) => ({ ...current, description: event.target.value }))} rows={4} /></label></>}
-            </div>
-            <div className="operations-form-footer"><button type="button" className="operations-cancel-btn" onClick={() => setSelectedRecord(null)}>Cancel</button><button type="submit" disabled={busy}><CheckCircle2 size={16} /> Save changes</button></div>
-          </form>
+      <StagedFormModal
+        open={Boolean(selectedRecord)}
+        onClose={() => setSelectedRecord(null)}
+        moduleTitle={selectedRecord?.kind === "vendor" ? "Vendor Details" : "Support Ticket Details"}
+        moduleSubtitle="Review and update this operational record"
+        stages={[{ key: selectedRecord?.kind || "vendor", title: selectedRecord?.kind === "vendor" ? "Vendor Record" : "Support Ticket", subtitle: "Status & details" }]}
+        activeStage={selectedRecord?.kind || "vendor"}
+        heading={selectedRecord?.kind === "vendor" ? "Vendor Details" : "Support Ticket Details"}
+        description="Updates are persisted directly to the authoritative operations register."
+        onSubmit={saveRecord}
+        submitLabel="Save Changes"
+        saving={busy}
+        hidePrevNext
+      >
+        <div className="operations-form-grid">
+          {selectedRecord?.kind === "vendor" ? <><label><span>Legal / trading name</span><input value={recordForm.legalName} onChange={(event) => setRecordForm((current: any) => ({ ...current, legalName: event.target.value }))} required /></label><label><span>Classification</span><input value={recordForm.category} onChange={(event) => setRecordForm((current: any) => ({ ...current, category: event.target.value }))} /></label><label><span>Status</span><select value={recordForm.status} onChange={(event) => setRecordForm((current: any) => ({ ...current, status: event.target.value }))}><option>VENDOR_PROPOSED</option><option>DOCUMENTS_PENDING</option><option>DUE_DILIGENCE</option><option>APPROVED</option><option>ACTIVE</option><option>SUSPENDED</option><option>BLOCKED</option><option>EXPIRED</option><option>TERMINATED</option></select></label></> : <><label><span>Subject</span><input value={recordForm.subject} onChange={(event) => setRecordForm((current: any) => ({ ...current, subject: event.target.value }))} required /></label><label><span>Priority</span><select value={recordForm.priority} onChange={(event) => setRecordForm((current: any) => ({ ...current, priority: event.target.value }))}><option>P1</option><option>P2</option><option>P3</option><option>P4</option></select></label><label><span>Status</span><select value={recordForm.status} onChange={(event) => setRecordForm((current: any) => ({ ...current, status: event.target.value }))}><option>OPEN</option><option>IN_PROGRESS</option><option>PENDING</option><option>ESCALATED</option><option>RESOLVED</option><option>CLOSED</option><option>CANCELLED</option></select></label><label><span>Assigned to</span><input value={recordForm.assignedTo} onChange={(event) => setRecordForm((current: any) => ({ ...current, assignedTo: event.target.value }))} /></label><label className="full"><span>Description</span><textarea value={recordForm.description} onChange={(event) => setRecordForm((current: any) => ({ ...current, description: event.target.value }))} rows={4} /></label></>}
         </div>
-      )}
+      </StagedFormModal>
 
-      {activePanel && (
-        <div className="module-modal-backdrop" onClick={() => setActivePanel(null)}>
-          <div
-            className="module-modal operations-modal"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            {activePanel === "support" && (
-              <form onSubmit={createSupportTicket}>
-                <div className="operations-form-header support">
-                  <HelpCircle size={20} />
-                  <div>
-                    <h2>Vendor Support Ticket</h2>
-                    <p>Open a tracked ticket for software, integration, licensing, migration, or training support.</p>
-                  </div>
-                  <button type="button" className="modal-close-btn" onClick={() => setActivePanel(null)} aria-label="Close form">
-                    <X size={16} />
-                  </button>
-                </div>
-                <div className="operations-form-grid">
-                  <label>
-                    <span>Subject *</span>
-                    <input value={subject} onChange={(event) => setSubject(event.target.value)} required />
-                  </label>
-                  <label className="full">
-                    <span>Description *</span>
-                    <textarea value={description} onChange={(event) => setDescription(event.target.value)} required />
-                  </label>
-                </div>
-                <div className="operations-form-footer">
-                  <button type="button" className="operations-cancel-btn" onClick={() => setActivePanel(null)}>
-                    Cancel
-                  </button>
-                  <button type="submit" disabled={busy}>
-                    <TicketCheck size={16} />
-                    Create Ticket
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {activePanel === "offline" && (
-              <>
-                <div className="operations-form-header offline">
-                  <WifiOff size={20} />
-                  <div>
-                    <h2>Offline Reconciliation</h2>
-                    <p>Start a controlled downtime batch where clinical records sync back without last-write-wins.</p>
-                  </div>
-                  <button type="button" className="modal-close-btn" onClick={() => setActivePanel(null)} aria-label="Close form">
-                    <X size={16} />
-                  </button>
-                </div>
-                <div className="operations-offline-copy">
-                  <CheckCircle2 size={18} />
-                  <span>
-                    Clinical sync keeps every record with timestamps and flags conflicts for clinical review.
-                  </span>
-                </div>
-                <div className="operations-form-footer">
-                  <button type="button" className="operations-cancel-btn" onClick={() => setActivePanel(null)}>
-                    Cancel
-                  </button>
-                  <button type="button" onClick={createOfflineBatch} disabled={busy}>
-                    <WifiOff size={16} />
-                    Start Downtime Batch
-                  </button>
-                </div>
-              </>
-            )}
-
-            {activePanel === "legal" && (
-              <>
-                <div className="operations-form-header legal">
-                  <ShieldCheck size={20} />
-                  <div>
-                    <h2>Legal Readiness</h2>
-                    <p>Track DPA, terms, compliance evidence, and safe service-suspension governance.</p>
-                  </div>
-                  <button type="button" className="modal-close-btn" onClick={() => setActivePanel(null)} aria-label="Close form">
-                    <X size={16} />
-                  </button>
-                </div>
-                <div className="operations-legal-state">
-                  <strong>{legalStatus?.ready ? "Ready" : "Pending"}</strong>
-                  <span>Legal framework status</span>
-                </div>
-                <div className="operations-form-footer">
-                  <button type="button" onClick={() => setActivePanel(null)}>
-                    Close Legal Readiness
-                  </button>
-                </div>
-              </>
-            )}
-
-            {activePanel === "vendor" && (
-              <form onSubmit={createVendor}>
-                <div className="operations-form-header support"><Building2 size={20} /><div><h2>Register Vendor</h2><p>Create a controlled vendor record before contracts, compliance, and service requests are attached.</p></div><button type="button" className="modal-close-btn" onClick={() => setActivePanel(null)} aria-label="Close form"><X size={16} /></button></div>
-                <div className="operations-form-grid"><label><span>Legal / trading name *</span><input value={vendorName} onChange={(event) => setVendorName(event.target.value)} required placeholder="Vendor legal name" /></label><label><span>Classification</span><select value={vendorCategory} onChange={(event) => setVendorCategory(event.target.value)}><option>GENERAL</option><option>BIOMEDICAL</option><option>ICT</option><option>FACILITY_MAINTENANCE</option><option>LABORATORY</option><option>SECURITY</option><option>WASTE_MANAGEMENT</option></select></label></div>
-                <div className="operations-form-footer"><button type="button" className="operations-cancel-btn" onClick={() => setActivePanel(null)}>Cancel</button><button type="submit" disabled={busy}><Building2 size={16} /> Propose Vendor</button></div>
-              </form>
-            )}
+      <StagedFormModal
+        open={Boolean(activePanel)}
+        onClose={() => setActivePanel(null)}
+        moduleTitle="Operations & Vendor Support"
+        moduleSubtitle="Continuity, vendor SLAs & compliance"
+        stages={[
+          { key: "support", title: "Vendor Support", subtitle: "Open SLA ticket" },
+          { key: "vendor", title: "Register Vendor", subtitle: "Controlled onboarding" },
+          { key: "offline", title: "Downtime Batch", subtitle: "Offline reconciliation" },
+          { key: "legal", title: "Legal Readiness", subtitle: "Compliance status" },
+        ]}
+        activeStage={activePanel || "support"}
+        onStageChange={(stage) => setActivePanel(stage as "support" | "offline" | "legal" | "vendor")}
+        heading={activePanel === "support" ? "Vendor Support Ticket" : activePanel === "vendor" ? "Register Vendor" : activePanel === "offline" ? "Offline Reconciliation" : "Legal Readiness"}
+        description={activePanel === "support" ? "Open a tracked ticket for software, integration, licensing, migration, or training support." : activePanel === "vendor" ? "Create a controlled vendor record before contracts, compliance, and service requests are attached." : activePanel === "offline" ? "Start a controlled downtime batch where clinical records sync back without last-write-wins." : "Track DPA, terms, compliance evidence, and safe service-suspension governance."}
+        onSubmit={activePanel === "support" ? createSupportTicket : activePanel === "vendor" ? createVendor : undefined}
+        submitLabel={activePanel === "support" ? "Create Ticket" : "Propose Vendor"}
+        saving={busy}
+        hideFooter={activePanel === "offline" || activePanel === "legal"}
+        hidePrevNext
+      >
+        {activePanel === "support" && (
+          <div className="operations-form-grid">
+            <label>
+              <span>Subject *</span>
+              <input value={subject} onChange={(event) => setSubject(event.target.value)} required />
+            </label>
+            <label className="full">
+              <span>Description *</span>
+              <textarea value={description} onChange={(event) => setDescription(event.target.value)} required />
+            </label>
           </div>
-        </div>
-      )}
+        )}
+        {activePanel === "vendor" && (
+          <div className="operations-form-grid">
+            <label><span>Legal / trading name *</span><input value={vendorName} onChange={(event) => setVendorName(event.target.value)} required placeholder="Vendor legal name" /></label>
+            <label><span>Classification</span><select value={vendorCategory} onChange={(event) => setVendorCategory(event.target.value)}><option>GENERAL</option><option>BIOMEDICAL</option><option>ICT</option><option>FACILITY_MAINTENANCE</option><option>LABORATORY</option><option>SECURITY</option><option>WASTE_MANAGEMENT</option></select></label>
+          </div>
+        )}
+        {activePanel === "offline" && (
+          <div style={{ display: "grid", gap: "16px" }}>
+            <div className="operations-offline-copy">
+              <CheckCircle2 size={18} />
+              <span>Clinical sync keeps every record with timestamps and flags conflicts for clinical review.</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+              <button type="button" className="operations-cancel-btn" onClick={() => setActivePanel(null)}>Cancel</button>
+              <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={createOfflineBatch} disabled={busy}><WifiOff size={16} /> Start Downtime Batch</button>
+            </div>
+          </div>
+        )}
+        {activePanel === "legal" && (
+          <div style={{ display: "grid", gap: "16px" }}>
+            <div className="operations-legal-state">
+              <strong>{legalStatus?.ready ? "Ready" : "Pending"}</strong>
+              <span>Legal framework status</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setActivePanel(null)}>Close Legal Readiness</button>
+            </div>
+          </div>
+        )}
+      </StagedFormModal>
     </div>
   );
 }

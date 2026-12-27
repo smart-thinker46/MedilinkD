@@ -15,8 +15,10 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
 import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -748,6 +750,80 @@ export default function NicuView() {
     [admissions, selectedPatientId],
   );
 
+  useWorkspaceSectionSync({
+    moduleId: 51,
+    onOverview: () => {
+      setModal("");
+      setWaitingListOpen(false);
+      setQueueDialogOpen(false);
+    },
+    onAction: (action) => {
+      setWaitingListOpen(false);
+      setQueueDialogOpen(false);
+      if (action === "register" || action === "registerNewborn") {
+        setModal("registerNewborn");
+        return;
+      }
+      if (action === "admission" || action === "incubator" || action === "settings" || action === "telemetry") {
+        setModal(action);
+        return;
+      }
+      if (action === "worklists") {
+        void openWorklistsModal();
+        return;
+      }
+      if (action === "reports") {
+        void openReportsModal();
+        return;
+      }
+      if (action === "config") {
+        void openConfigModal();
+        return;
+      }
+      const admissionActions = [
+        "daily",
+        "assessment",
+        "jaundice",
+        "kmc",
+        "rebound",
+        "spells",
+        "sepsis",
+        "nursingTask",
+        "medication",
+        "order",
+        "blood",
+        "workflow",
+        "transfer",
+        "handover",
+        "discharge",
+        "reconcile",
+      ] as const;
+      const matchedAction = admissionActions.find((a) => a === action);
+      if (matchedAction) {
+        if (!selectedAdmission) {
+          showNotice("Select or admit a newborn before opening this form.", "warning");
+          return;
+        }
+        if (matchedAction === "reconcile") {
+          setReconcileForm({
+            firstName: selectedProfile?.patient?.firstName || "",
+            lastName: selectedProfile?.patient?.lastName || "",
+            gender: selectedProfile?.patient?.gender || "FEMALE",
+            motherPatientId: selectedAdmission.motherPatientId || "",
+            reason: "",
+          });
+        } else if (matchedAction === "discharge") {
+          setDischargeForm((f) => ({
+            ...f,
+            dischargeWeightGrams: String(selectedAdmission.currentWeightGrams || ""),
+            finalDiagnosis: selectedAdmission.admissionDiagnosis || "",
+          }));
+        }
+        setModal(matchedAction);
+      }
+    },
+  });
+
   const saveIncubator = async (event: FormEvent) => {
     event.preventDefault();
     setSaving("incubator");
@@ -1025,13 +1101,13 @@ export default function NicuView() {
           <p className="pv-subtitle">Incubators, daily charts, growth monitoring, jaundice management, and neonatal critical-care workflows.</p>
         </div>
         <div className="nursing-header-actions nicu-actions">
-          <button type="button" className="icu-btn is-neutral" style={{ borderRadius: "0px" }} onClick={openWorklistsModal}>Worklists</button>
-          <button type="button" className="icu-btn is-neutral" style={{ borderRadius: "0px" }} onClick={openReportsModal}>Reports</button>
-          <button type="button" className="icu-btn is-neutral" style={{ borderRadius: "0px" }} onClick={openConfigModal}>Policy Config</button>
-          <button type="button" className="icu-btn is-neutral" style={{ borderRadius: "0px" }} onClick={() => void load()}><RefreshCw size={16} /> Refresh</button>
-          <button type="button" className="icu-btn is-info" style={{ borderRadius: "0px" }} onClick={() => setModal("registerNewborn")}><Baby size={16} /> Register Newborn</button>
-          <button type="button" className="icu-btn is-primary" style={{ borderRadius: "0px" }} onClick={() => setModal("admission")}><Baby size={16} /> Admit Baby</button>
-          <button type="button" className="icu-btn is-info" style={{ borderRadius: "0px" }} onClick={() => setModal("daily")}><Activity size={16} /> Daily Chart</button>
+          <button type="button" className="icu-btn is-neutral" onClick={openWorklistsModal}>Worklists</button>
+          <button type="button" className="icu-btn is-neutral" onClick={openReportsModal}>Reports</button>
+          <button type="button" className="icu-btn is-neutral" onClick={openConfigModal}>Policy Config</button>
+          <button type="button" className="icu-btn is-neutral" onClick={() => void load()}><RefreshCw size={16} /> Refresh</button>
+          <button type="button" className="icu-btn is-info" onClick={() => setModal("registerNewborn")}><Baby size={16} /> Register Newborn</button>
+          <button type="button" className="icu-btn is-primary" onClick={() => setModal("admission")}><Baby size={16} /> Admit Baby</button>
+          <button type="button" className="icu-btn is-info" onClick={() => setModal("daily")}><Activity size={16} /> Daily Chart</button>
         </div>
       </header>
 
@@ -1160,10 +1236,10 @@ export default function NicuView() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="icu-btn is-neutral" style={{ borderRadius: "0px" }} onClick={() => { setReconcileForm({ firstName: selectedProfile?.patient?.firstName || "", lastName: selectedProfile?.patient?.lastName || "", gender: selectedProfile?.patient?.gender || "FEMALE", motherPatientId: selectedAdmission.motherPatientId || "", reason: "" }); setModal("reconcile"); }}>
+              <button type="button" className="icu-btn is-neutral" onClick={() => { setReconcileForm({ firstName: selectedProfile?.patient?.firstName || "", lastName: selectedProfile?.patient?.lastName || "", gender: selectedProfile?.patient?.gender || "FEMALE", motherPatientId: selectedAdmission.motherPatientId || "", reason: "" }); setModal("reconcile"); }}>
                 Reconcile ID
               </button>
-              <button type="button" className="icu-btn is-primary" style={{ borderRadius: "0px" }} onClick={() => { setDischargeForm((f) => ({ ...f, dischargeWeightGrams: String(selectedAdmission.currentWeightGrams || ""), finalDiagnosis: selectedAdmission.admissionDiagnosis || "" })); setModal("discharge"); }}>
+              <button type="button" className="icu-btn is-primary" onClick={() => { setDischargeForm((f) => ({ ...f, dischargeWeightGrams: String(selectedAdmission.currentWeightGrams || ""), finalDiagnosis: selectedAdmission.admissionDiagnosis || "" })); setModal("discharge"); }}>
                 Neonatal Discharge
               </button>
             </div>
@@ -1174,7 +1250,7 @@ export default function NicuView() {
               <button
                 key={t}
                 type="button"
-                style={{ borderRadius: "0px" }}
+               
                 className={`px-3 py-1.5 text-xs font-semibold border ${workspaceTab === t ? "bg-primary text-white border-primary" : "bg-muted border-border"}`}
                 onClick={() => setWorkspaceTab(t)}
               >
@@ -1187,7 +1263,7 @@ export default function NicuView() {
             <div>
               <div className="flex justify-between items-center mb-2">
                 <strong className="text-sm">Structured Neonatal Clinical Assessments ({selectedProfile?.assessments?.length || 0})</strong>
-                <button type="button" className="icu-btn is-info" style={{ borderRadius: "0px" }} onClick={() => setModal("assessment")}>+ New Assessment</button>
+                <button type="button" className="icu-btn is-info" onClick={() => setModal("assessment")}>+ New Assessment</button>
               </div>
               <div className="nicu-table-wrap">
                 <table className="nicu-table">
@@ -1207,8 +1283,8 @@ export default function NicuView() {
               <div className="flex justify-between items-center mb-2">
                 <strong className="text-sm">NICU Nursing Tasks &amp; Shift Handover</strong>
                 <div className="flex gap-2">
-                  <button type="button" className="icu-btn is-neutral" style={{ borderRadius: "0px" }} onClick={() => setModal("handover")}>Shift Handover</button>
-                  <button type="button" className="icu-btn is-info" style={{ borderRadius: "0px" }} onClick={() => setModal("nursingTask")}>+ Nursing Task</button>
+                  <button type="button" className="icu-btn is-neutral" onClick={() => setModal("handover")}>Shift Handover</button>
+                  <button type="button" className="icu-btn is-info" onClick={() => setModal("nursingTask")}>+ Nursing Task</button>
                 </div>
               </div>
               <div className="nicu-table-wrap">
@@ -1224,9 +1300,9 @@ export default function NicuView() {
                         <td>
                           {t.status !== "COMPLETED" && (
                             <div className="flex gap-1">
-                              <button type="button" className="px-2 py-1 text-xs border border-border" style={{ borderRadius: "0px" }} onClick={() => handleUpdateTaskStatus(t.taskId, "COMPLETED")}>Complete</button>
-                              <button type="button" className="px-2 py-1 text-xs border border-border" style={{ borderRadius: "0px" }} onClick={() => handleUpdateTaskStatus(t.taskId, "DEFERRED")}>Defer</button>
-                              <button type="button" className="px-2 py-1 text-xs border border-border" style={{ borderRadius: "0px" }} onClick={() => handleUpdateTaskStatus(t.taskId, "ESCALATED")}>Escalate</button>
+                              <button type="button" className="px-2 py-1 text-xs border border-border" onClick={() => handleUpdateTaskStatus(t.taskId, "COMPLETED")}>Complete</button>
+                              <button type="button" className="px-2 py-1 text-xs border border-border" onClick={() => handleUpdateTaskStatus(t.taskId, "DEFERRED")}>Defer</button>
+                              <button type="button" className="px-2 py-1 text-xs border border-border" onClick={() => handleUpdateTaskStatus(t.taskId, "ESCALATED")}>Escalate</button>
                             </div>
                           )}
                         </td>
@@ -1242,7 +1318,7 @@ export default function NicuView() {
             <div>
               <div className="flex justify-between items-center mb-2">
                 <strong className="text-sm">Neonatal Medications &amp; MAR Administration (Never Auto-Administered)</strong>
-                <button type="button" className="icu-btn is-info" style={{ borderRadius: "0px" }} onClick={() => setModal("medication")}>+ Prescribe Medication</button>
+                <button type="button" className="icu-btn is-info" onClick={() => setModal("medication")}>+ Prescribe Medication</button>
               </div>
               <div className="nicu-table-wrap">
                 <table className="nicu-table">
@@ -1257,9 +1333,9 @@ export default function NicuView() {
                         <td><span className={`nicu-pill ${m.administered ? "green" : "orange"}`}>{m.lastMarStatus || (m.administered ? "ADMINISTERED" : "PENDING MAR")}</span></td>
                         <td>
                           <div className="flex gap-1">
-                            {m.status === "PRESCRIBED" && <button type="button" className="px-2 py-1 text-xs border border-border" style={{ borderRadius: "0px" }} onClick={() => handleVerifyMed(m.medicationOrderId)}>Verify Rx</button>}
-                            <button type="button" className="px-2 py-1 text-xs border border-border bg-primary text-white" style={{ borderRadius: "0px" }} onClick={() => handleMarAction(m.medicationOrderId, "ADMINISTERED")}>Administer MAR</button>
-                            <button type="button" className="px-2 py-1 text-xs border border-border" style={{ borderRadius: "0px" }} onClick={() => handleMarAction(m.medicationOrderId, "WITHHELD")}>Withhold</button>
+                            {m.status === "PRESCRIBED" && <button type="button" className="px-2 py-1 text-xs border border-border" onClick={() => handleVerifyMed(m.medicationOrderId)}>Verify Rx</button>}
+                            <button type="button" className="px-2 py-1 text-xs border border-border bg-primary text-white" onClick={() => handleMarAction(m.medicationOrderId, "ADMINISTERED")}>Administer MAR</button>
+                            <button type="button" className="px-2 py-1 text-xs border border-border" onClick={() => handleMarAction(m.medicationOrderId, "WITHHELD")}>Withhold</button>
                           </div>
                         </td>
                       </tr>
@@ -1274,7 +1350,7 @@ export default function NicuView() {
             <div>
               <div className="flex justify-between items-center mb-2">
                 <strong className="text-sm">Neonatal Diagnostics &amp; Lab/Imaging Orders Engine</strong>
-                <button type="button" className="icu-btn is-info" style={{ borderRadius: "0px" }} onClick={() => setModal("order")}>+ Dispatch Diagnostic Order</button>
+                <button type="button" className="icu-btn is-info" onClick={() => setModal("order")}>+ Dispatch Diagnostic Order</button>
               </div>
               <div className="nicu-table-wrap">
                 <table className="nicu-table">
@@ -1287,7 +1363,7 @@ export default function NicuView() {
                         <td><strong>{o.testName}</strong><small>{o.clinicalIndication}</small></td>
                         <td>{o.priority}</td>
                         <td>{o.resultReviewed ? "REVIEWED" : o.status}</td>
-                        <td>{!o.resultReviewed && <button type="button" className="px-2 py-1 text-xs border border-border" style={{ borderRadius: "0px" }} onClick={() => handleReviewDiagOrder(o.nicuOrderId)}>Review Result</button>}</td>
+                        <td>{!o.resultReviewed && <button type="button" className="px-2 py-1 text-xs border border-border" onClick={() => handleReviewDiagOrder(o.nicuOrderId)}>Review Result</button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1300,7 +1376,7 @@ export default function NicuView() {
             <div>
               <div className="flex justify-between items-center mb-2">
                 <strong className="text-sm">Blood Bank &amp; Neonatal Transfusion Requests</strong>
-                <button type="button" className="icu-btn is-primary" style={{ borderRadius: "0px" }} onClick={() => setModal("blood")}>+ Request Blood Product</button>
+                <button type="button" className="icu-btn is-primary" onClick={() => setModal("blood")}>+ Request Blood Product</button>
               </div>
               <div className="nicu-table-wrap">
                 <table className="nicu-table">
@@ -1319,7 +1395,7 @@ export default function NicuView() {
             <div>
               <div className="flex justify-between items-center mb-2">
                 <strong className="text-sm">Patient Movement, Care Location Transfers &amp; Handover</strong>
-                <button type="button" className="icu-btn is-info" style={{ borderRadius: "0px" }} onClick={() => setModal("transfer")}>+ Transfer Baby</button>
+                <button type="button" className="icu-btn is-info" onClick={() => setModal("transfer")}>+ Transfer Baby</button>
               </div>
               <div className="nicu-table-wrap">
                 <table className="nicu-table">
@@ -1332,7 +1408,7 @@ export default function NicuView() {
                         <td>{t.movementId || t.transferId}</td>
                         <td>{t.status}</td>
                         <td>{t.receivingClinician || "-"}</td>
-                        <td>{t.status !== "ARRIVED" && <button type="button" className="px-2 py-1 text-xs border border-border" style={{ borderRadius: "0px" }} onClick={() => handleConfirmTransfer(t.transferId)}>Confirm Arrival</button>}</td>
+                        <td>{t.status !== "ARRIVED" && <button type="button" className="px-2 py-1 text-xs border border-border" onClick={() => handleConfirmTransfer(t.transferId)}>Confirm Arrival</button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1345,7 +1421,7 @@ export default function NicuView() {
             <div>
               <div className="flex justify-between items-center mb-2">
                 <strong className="text-sm">Independent Neonatal Discharge Readiness &amp; Summaries</strong>
-                <button type="button" className="icu-btn is-primary" style={{ borderRadius: "0px" }} onClick={() => setModal("discharge")}>Complete Discharge</button>
+                <button type="button" className="icu-btn is-primary" onClick={() => setModal("discharge")}>Complete Discharge</button>
               </div>
               <div className="nicu-table-wrap">
                 <table className="nicu-table">
@@ -1452,7 +1528,7 @@ export default function NicuView() {
       </section>
 
       {modal === "incubator" ? (
-        <NicuModal tone="green" title="Register Incubator" onClose={() => setModal("")}>
+        <NicuModal tone="green" title="Register Incubator" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveIncubator}>
             <Field label="Unit Number"><input required value={incubatorForm.unitNumber} onChange={(event) => setIncubatorForm({ ...incubatorForm, unitNumber: event.target.value })} /></Field>
             <Field label="Model"><input value={incubatorForm.model} onChange={(event) => setIncubatorForm({ ...incubatorForm, model: event.target.value })} /></Field>
@@ -1466,7 +1542,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "admission" ? (
-        <NicuModal tone="blue" title="Admit Baby To NICU" onClose={() => setModal("")}>
+        <NicuModal tone="blue" title="Admit Baby To NICU" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={admitBaby}>
             <Field label="Baby Patient ID"><input required value={admissionForm.patientId} onChange={(event) => setAdmissionForm({ ...admissionForm, patientId: event.target.value })} /></Field>
             <Field label="Newborn Record ID"><input value={admissionForm.newbornId} onChange={(event) => setAdmissionForm({ ...admissionForm, newbornId: event.target.value })} /></Field>
@@ -1511,7 +1587,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "settings" ? (
-        <NicuModal tone="orange" title="Record Incubator Setting Change" onClose={() => setModal("")}>
+        <NicuModal tone="orange" title="Record Incubator Setting Change" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveSettings}>
             <Field label="Admission ID"><input value={settingsForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setSettingsForm({ ...settingsForm, admissionId: event.target.value })} /></Field>
             <Field label="Incubator ID"><input value={settingsForm.incubatorId} onChange={(event) => setSettingsForm({ ...settingsForm, incubatorId: event.target.value })} /></Field>
@@ -1526,7 +1602,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "telemetry" ? (
-        <NicuModal tone="teal" title="Ingest Network Incubator Telemetry" onClose={() => setModal("")}>
+        <NicuModal tone="teal" title="Ingest Network Incubator Telemetry" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveTelemetry}>
             <Field label="Incubator ID"><input value={telemetryForm.incubatorId} onChange={(event) => setTelemetryForm({ ...telemetryForm, incubatorId: event.target.value })} /></Field>
             <Field label="Unit Number"><input value={telemetryForm.unitNumber} onChange={(event) => setTelemetryForm({ ...telemetryForm, unitNumber: event.target.value })} /></Field>
@@ -1540,7 +1616,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "daily" ? (
-        <NicuModal tone="blue" title="NICU Daily Chart" onClose={() => setModal("")}>
+        <NicuModal tone="blue" title="NICU Daily Chart" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveDailyChart}>
             <Field label="Admission ID"><input value={dailyForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setDailyForm({ ...dailyForm, admissionId: event.target.value })} /></Field>
             <Field label="Patient ID"><input required value={dailyForm.patientId || selectedAdmission?.patientId || ""} onChange={(event) => setDailyForm({ ...dailyForm, patientId: event.target.value })} /></Field>
@@ -1587,7 +1663,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "jaundice" ? (
-        <NicuModal tone="red" title="Record Bilirubin & Protocol Decision" onClose={() => setModal("")}>
+        <NicuModal tone="red" title="Record Bilirubin & Protocol Decision" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveJaundice}>
             <Field label="Admission ID"><input value={jaundiceForm.admissionId} onChange={(event) => setJaundiceForm({ ...jaundiceForm, admissionId: event.target.value })} /></Field>
             <Field label="Patient ID"><input required value={jaundiceForm.patientId || selectedPatientId} onChange={(event) => setJaundiceForm({ ...jaundiceForm, patientId: event.target.value })} /></Field>
@@ -1601,7 +1677,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "workflow" ? (
-        <NicuModal tone="purple" title="NICU Care Workflow" onClose={() => setModal("")}>
+        <NicuModal tone="purple" title="NICU Care Workflow" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveWorkflow}>
             <Field label="Admission ID"><input required value={workflowForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setWorkflowForm({ ...workflowForm, admissionId: event.target.value })} /></Field>
             <Field label="Patient ID"><input required value={workflowForm.patientId || selectedAdmission?.patientId || ""} onChange={(event) => setWorkflowForm({ ...workflowForm, patientId: event.target.value })} /></Field>
@@ -1622,7 +1698,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "spells" ? (
-        <NicuModal tone="orange" title="Apnoea / Bradycardia Spell" onClose={() => setModal("")}>
+        <NicuModal tone="orange" title="Apnoea / Bradycardia Spell" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveSpell}>
             <Field label="Admission ID"><input value={spellForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setSpellForm({ ...spellForm, admissionId: event.target.value })} /></Field>
             <Field label="Spell type"><select value={spellForm.spellType} onChange={(event) => setSpellForm({ ...spellForm, spellType: event.target.value })}><option>APNOEA</option><option>BRADYCARDIA</option><option>DESATURATION</option><option>MIXED</option></select></Field>
@@ -1640,7 +1716,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "kmc" ? (
-        <NicuModal tone="teal" title="Kangaroo Mother Care Session" onClose={() => setModal("")}>
+        <NicuModal tone="teal" title="Kangaroo Mother Care Session" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveKmc}>
             <Field label="Admission ID"><input value={kmcForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setKmcForm({ ...kmcForm, admissionId: event.target.value })} /></Field>
             <Field label="Provider"><select value={kmcForm.provider} onChange={(event) => setKmcForm({ ...kmcForm, provider: event.target.value })}><option>MOTHER</option><option>FATHER</option><option>OTHER_CAREGIVER</option></select></Field>
@@ -1659,7 +1735,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "sepsis" ? (
-        <NicuModal tone="red" title="Neonatal Sepsis Risk Assessment" onClose={() => setModal("")}>
+        <NicuModal tone="red" title="Neonatal Sepsis Risk Assessment" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveSepsisRisk}>
             <Field label="Admission ID"><input value={sepsisForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setSepsisForm({ ...sepsisForm, admissionId: event.target.value })} /></Field>
             <Field label="Risk type"><select value={sepsisForm.riskType} onChange={(event) => setSepsisForm({ ...sepsisForm, riskType: event.target.value })}><option>EOS</option><option>LOS</option></select></Field>
@@ -1685,7 +1761,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "rebound" ? (
-        <NicuModal tone="green" title="Schedule Rebound Bilirubin Check" onClose={() => setModal("")}>
+        <NicuModal tone="green" title="Schedule Rebound Bilirubin Check" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <form className="nicu-form" onSubmit={saveReboundBilirubin}>
             <Field label="Admission ID"><input value={reboundForm.admissionId || selectedAdmission?.admissionId || ""} onChange={(event) => setReboundForm({ ...reboundForm, admissionId: event.target.value })} /></Field>
             <Field label="Phototherapy stop date"><input type="date" required value={reboundForm.phototherapyStopDate} onChange={(event) => setReboundForm({ ...reboundForm, phototherapyStopDate: event.target.value })} /></Field>
@@ -1698,48 +1774,48 @@ export default function NicuView() {
       ) : null}
 
       {modal === "registerNewborn" ? (
-        <NicuModal tone="blue" title="Register External / Temporary Newborn" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleRegisterNewborn}>
+        <NicuModal tone="blue" title="Register External / Temporary Newborn" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleRegisterNewborn}>
             <Field label="First Name (blank if temporary)"><input value={registerNewbornForm.firstName} onChange={(e) => setRegisterNewbornForm({ ...registerNewbornForm, firstName: e.target.value })} /></Field>
             <Field label="Last Name"><input value={registerNewbornForm.lastName} onChange={(e) => setRegisterNewbornForm({ ...registerNewbornForm, lastName: e.target.value })} /></Field>
             <Field label="Sex"><select value={registerNewbornForm.sex} onChange={(e) => setRegisterNewbornForm({ ...registerNewbornForm, sex: e.target.value })}><option>FEMALE</option><option>MALE</option><option>OTHER</option></select></Field>
             <Field label="Birth Order"><input type="number" min="1" value={registerNewbornForm.birthOrder} onChange={(e) => setRegisterNewbornForm({ ...registerNewbornForm, birthOrder: e.target.value })} /></Field>
             <Field label="Mother Patient ID (Optional)"><input value={registerNewbornForm.motherPatientId} onChange={(e) => setRegisterNewbornForm({ ...registerNewbornForm, motherPatientId: e.target.value })} /></Field>
             <label className="nicu-check"><input type="checkbox" checked={registerNewbornForm.isTemporaryIdentity} onChange={(e) => setRegisterNewbornForm({ ...registerNewbornForm, isTemporaryIdentity: e.target.checked })} /> Temporary identity pending documentation</label>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "registerNewborn"}>Register Newborn</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "registerNewborn"}>Register Newborn</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "reconcile" ? (
-        <NicuModal tone="orange" title="Reconcile Newborn Identity (Audited)" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleReconcileIdentity}>
+        <NicuModal tone="orange" title="Reconcile Newborn Identity (Audited)" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleReconcileIdentity}>
             <Field label="First Name"><input required value={reconcileForm.firstName} onChange={(e) => setReconcileForm({ ...reconcileForm, firstName: e.target.value })} /></Field>
             <Field label="Last Name"><input required value={reconcileForm.lastName} onChange={(e) => setReconcileForm({ ...reconcileForm, lastName: e.target.value })} /></Field>
             <Field label="Gender"><select value={reconcileForm.gender} onChange={(e) => setReconcileForm({ ...reconcileForm, gender: e.target.value })}><option>FEMALE</option><option>MALE</option><option>OTHER</option></select></Field>
             <Field label="Audit Reason" wide><textarea required value={reconcileForm.reason} onChange={(e) => setReconcileForm({ ...reconcileForm, reason: e.target.value })} placeholder="Confirmed official birth notification & guardian ID" /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "reconcile"}>Reconcile Identity</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "reconcile"}>Reconcile Identity</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "config" ? (
-        <NicuModal tone="teal" title="Facility NICU Clinical &amp; Tariff Policy" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleSaveConfig}>
+        <NicuModal tone="teal" title="Facility NICU Clinical &amp; Tariff Policy" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleSaveConfig}>
             <Field label="Target Growth (g/kg/day)"><input type="number" value={configForm.targetWeightGainGKgDay} onChange={(e) => setConfigForm({ ...configForm, targetWeightGainGKgDay: e.target.value })} /></Field>
             <Field label="Poor Gain Days"><input type="number" value={configForm.poorWeightGainDays} onChange={(e) => setConfigForm({ ...configForm, poorWeightGainDays: e.target.value })} /></Field>
             <Field label="Min Prematurity Humidity (%)"><input type="number" value={configForm.prematurityHumidityMinPercent} onChange={(e) => setConfigForm({ ...configForm, prematurityHumidityMinPercent: e.target.value })} /></Field>
             <Field label="Overdue Chart Threshold (min)"><input type="number" value={configForm.observationOverdueMinutes} onChange={(e) => setConfigForm({ ...configForm, observationOverdueMinutes: e.target.value })} /></Field>
             <Field label="NICU Admission Tariff Code"><input value={configForm.nicuAdmissionCode} onChange={(e) => setConfigForm({ ...configForm, nicuAdmissionCode: e.target.value })} /></Field>
             <Field label="NICU Daily Care Tariff Code"><input value={configForm.nicuDailyCode} onChange={(e) => setConfigForm({ ...configForm, nicuDailyCode: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "config"}>Save Policy</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "config"}>Save Policy</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "assessment" ? (
-        <NicuModal tone="blue" title="Neonatal Clinical Assessment" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleSaveAssessment}>
+        <NicuModal tone="blue" title="Neonatal Clinical Assessment" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleSaveAssessment}>
             <Field label="Initial Condition" wide><textarea required value={assessmentForm.initialCondition} onChange={(e) => setAssessmentForm({ ...assessmentForm, initialCondition: e.target.value })} /></Field>
             <Field label="Respiratory Assessment"><textarea value={assessmentForm.respiratoryAssessment} onChange={(e) => setAssessmentForm({ ...assessmentForm, respiratoryAssessment: e.target.value })} /></Field>
             <Field label="Cardiovascular Assessment"><textarea value={assessmentForm.cardiovascularAssessment} onChange={(e) => setAssessmentForm({ ...assessmentForm, cardiovascularAssessment: e.target.value })} /></Field>
@@ -1747,87 +1823,87 @@ export default function NicuView() {
             <Field label="Feeding Assessment"><textarea value={assessmentForm.feedingAssessment} onChange={(e) => setAssessmentForm({ ...assessmentForm, feedingAssessment: e.target.value })} /></Field>
             <Field label="Problems (comma-separated)"><input value={assessmentForm.problemsList} onChange={(e) => setAssessmentForm({ ...assessmentForm, problemsList: e.target.value })} /></Field>
             <Field label="Care Plan" wide><textarea required value={assessmentForm.carePlan} onChange={(e) => setAssessmentForm({ ...assessmentForm, carePlan: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "assessment"}>Sign Assessment</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "assessment"}>Sign Assessment</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "nursingTask" ? (
-        <NicuModal tone="green" title="Schedule Neonatal Nursing Task" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleSaveNursingTask}>
+        <NicuModal tone="green" title="Schedule Neonatal Nursing Task" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleSaveNursingTask}>
             <Field label="Task Title" wide><input required value={nursingTaskForm.title} onChange={(e) => setNursingTaskForm({ ...nursingTaskForm, title: e.target.value })} /></Field>
             <Field label="Category"><select value={nursingTaskForm.category} onChange={(e) => setNursingTaskForm({ ...nursingTaskForm, category: e.target.value })}><option>NEONATAL_CARE</option><option>FEEDING</option><option>FLUID_BALANCE</option><option>SKIN_CARE</option><option>OBSERVATION</option></select></Field>
             <Field label="Priority"><select value={nursingTaskForm.priority} onChange={(e) => setNursingTaskForm({ ...nursingTaskForm, priority: e.target.value })}><option>ROUTINE</option><option>URGENT</option><option>STAT</option></select></Field>
             <Field label="Feed Vol (mL)"><input type="number" value={nursingTaskForm.feedingVolumeMl} onChange={(e) => setNursingTaskForm({ ...nursingTaskForm, feedingVolumeMl: e.target.value })} /></Field>
             <Field label="Notes" wide><textarea value={nursingTaskForm.notes} onChange={(e) => setNursingTaskForm({ ...nursingTaskForm, notes: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "nursingTask"}>Create Task</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "nursingTask"}>Create Task</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "handover" ? (
-        <NicuModal tone="teal" title="NICU Nursing Shift Handover" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleSaveHandover}>
+        <NicuModal tone="teal" title="NICU Nursing Shift Handover" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleSaveHandover}>
             <Field label="Shift"><select value={handoverForm.shift} onChange={(e) => setHandoverForm({ ...handoverForm, shift: e.target.value })}><option>DAY</option><option>EVENING</option><option>NIGHT</option></select></Field>
             <Field label="Incoming Nurse"><input required value={handoverForm.incomingNurse} onChange={(e) => setHandoverForm({ ...handoverForm, incomingNurse: e.target.value })} /></Field>
             <Field label="Feeding &amp; Fluid Summary" wide><textarea value={handoverForm.feedingPlan} onChange={(e) => setHandoverForm({ ...handoverForm, feedingPlan: e.target.value })} /></Field>
             <Field label="Handover Notes" wide><textarea required value={handoverForm.summary} onChange={(e) => setHandoverForm({ ...handoverForm, summary: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "handover"}>Sign Handover</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "handover"}>Sign Handover</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "medication" ? (
-        <NicuModal tone="purple" title="Prescribe Neonatal Medication" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleSaveMedication}>
+        <NicuModal tone="purple" title="Prescribe Neonatal Medication" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleSaveMedication}>
             <Field label="Medication Name"><input required value={medForm.medicationName} onChange={(e) => setMedForm({ ...medForm, medicationName: e.target.value })} /></Field>
             <Field label="Dose"><input required value={medForm.prescribedDose} onChange={(e) => setMedForm({ ...medForm, prescribedDose: e.target.value })} /></Field>
             <Field label="Route"><select value={medForm.route} onChange={(e) => setMedForm({ ...medForm, route: e.target.value })}><option>IV</option><option>IM</option><option>ORAL</option><option>ENDOTRACHEAL</option></select></Field>
             <Field label="Frequency"><input value={medForm.frequency} onChange={(e) => setMedForm({ ...medForm, frequency: e.target.value })} /></Field>
             <Field label="Indication" wide><input required value={medForm.indication} onChange={(e) => setMedForm({ ...medForm, indication: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "medication"}>Send Rx to Pharmacy</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "medication"}>Send Rx to Pharmacy</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "order" ? (
-        <NicuModal tone="blue" title="Dispatch Neonatal Diagnostic Order" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleSaveDiagOrder}>
+        <NicuModal tone="blue" title="Dispatch Neonatal Diagnostic Order" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleSaveDiagOrder}>
             <Field label="Department"><select value={diagOrderForm.destinationModule} onChange={(e) => setDiagOrderForm({ ...diagOrderForm, destinationModule: e.target.value })}><option value="LABORATORY">Laboratory</option><option value="RADIOLOGY">Radiology / Imaging</option></select></Field>
             <Field label="Priority"><select value={diagOrderForm.priority} onChange={(e) => setDiagOrderForm({ ...diagOrderForm, priority: e.target.value })}><option>ROUTINE</option><option>URGENT</option><option>STAT</option></select></Field>
             <Field label="Test / Study Name" wide><input required value={diagOrderForm.testName} onChange={(e) => setDiagOrderForm({ ...diagOrderForm, testName: e.target.value })} placeholder="Serum Bilirubin / Blood Culture / Cranial US" /></Field>
             <Field label="Clinical Indication" wide><input required value={diagOrderForm.clinicalIndication} onChange={(e) => setDiagOrderForm({ ...diagOrderForm, clinicalIndication: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "order"}>Dispatch Order</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "order"}>Dispatch Order</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "blood" ? (
-        <NicuModal tone="red" title="Request Neonatal Blood Product" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleRequestBlood}>
+        <NicuModal tone="red" title="Request Neonatal Blood Product" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleRequestBlood}>
             <Field label="Component"><select value={bloodForm.componentType} onChange={(e) => setBloodForm({ ...bloodForm, componentType: e.target.value })}><option>PRBC</option><option>PLATELETS</option><option>FFP</option><option>WHOLE_BLOOD</option></select></Field>
             <Field label="Units / Aliquots"><input type="number" min="1" value={bloodForm.unitsRequested} onChange={(e) => setBloodForm({ ...bloodForm, unitsRequested: e.target.value })} /></Field>
             <Field label="Urgency"><select value={bloodForm.urgency} onChange={(e) => setBloodForm({ ...bloodForm, urgency: e.target.value })}><option>URGENT</option><option>STAT</option><option>ROUTINE</option></select></Field>
             <Field label="Clinical Indication" wide><input required value={bloodForm.indication} onChange={(e) => setBloodForm({ ...bloodForm, indication: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "blood"}>Dispatch to Blood Bank</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "blood"}>Dispatch to Blood Bank</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "transfer" ? (
-        <NicuModal tone="orange" title="Transfer Newborn (Patient Movement Engine)" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleRequestTransfer}>
+        <NicuModal tone="orange" title="Transfer Newborn (Patient Movement Engine)" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleRequestTransfer}>
             <Field label="Destination Location"><select value={transferForm.destinationLocation} onChange={(e) => setTransferForm({ ...transferForm, destinationLocation: e.target.value, destinationModule: e.target.value === "EXTERNAL" ? "EXTERNAL" : "INPATIENT" })}><option>NEONATAL_WARD</option><option>SPECIAL_CARE_NURSERY</option><option>NICU</option><option>MATERNITY</option><option>EXTERNAL</option></select></Field>
             <Field label="Receiving Clinician"><input value={transferForm.receivingClinician} onChange={(e) => setTransferForm({ ...transferForm, receivingClinician: e.target.value })} /></Field>
             <Field label="Reason &amp; Handover" wide><textarea required value={transferForm.reason} onChange={(e) => setTransferForm({ ...transferForm, reason: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "transfer"}>Request Movement</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "transfer"}>Request Movement</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "discharge" ? (
-        <NicuModal tone="green" title="Execute Independent Neonatal Discharge" onClose={() => setModal("")}>
-          <form className="nicu-form" style={{ borderRadius: "0px" }} onSubmit={handleDischargeNewborn}>
+        <NicuModal tone="green" title="Execute Independent Neonatal Discharge" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
+          <form className="nicu-form" onSubmit={handleDischargeNewborn}>
             <Field label="Disposition"><select value={dischargeForm.disposition} onChange={(e) => setDischargeForm({ ...dischargeForm, disposition: e.target.value })}><option value="HOME">Discharge Home</option><option value="FACILITY_TRANSFER">Transfer to Another Facility</option><option value="DEPARTMENT_TRANSFER">Transfer to Another Department</option><option value="CONTINUED_INPATIENT">Continued Inpatient Care</option><option value="LEFT_AGAINST_MEDICAL_ADVICE">Left Against Medical Advice</option></select></Field>
             <Field label="Discharge Weight (g)"><input type="number" value={dischargeForm.dischargeWeightGrams} onChange={(e) => setDischargeForm({ ...dischargeForm, dischargeWeightGrams: e.target.value })} /></Field>
             <Field label="Final Diagnosis" wide><input required value={dischargeForm.finalDiagnosis} onChange={(e) => setDischargeForm({ ...dischargeForm, finalDiagnosis: e.target.value })} /></Field>
@@ -1835,13 +1911,13 @@ export default function NicuView() {
             <Field label="Follow-Up Date"><input type="date" value={dischargeForm.followUpDate} onChange={(e) => setDischargeForm({ ...dischargeForm, followUpDate: e.target.value })} /></Field>
             <label className="nicu-check"><input type="checkbox" checked={dischargeForm.medicationsReconciled} onChange={(e) => setDischargeForm({ ...dischargeForm, medicationsReconciled: e.target.checked })} /> Medication reconciliation completed</label>
             <Field label="Discharge Summary" wide><textarea required value={dischargeForm.dischargeSummary} onChange={(e) => setDischargeForm({ ...dischargeForm, dischargeSummary: e.target.value })} /></Field>
-            <footer><button type="button" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button style={{ borderRadius: "0px" }} disabled={saving === "discharge"}>Finalize Discharge</button></footer>
+            <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "discharge"}>Finalize Discharge</button></footer>
           </form>
         </NicuModal>
       ) : null}
 
       {modal === "worklists" && worklistsData ? (
-        <NicuModal tone="orange" variant="worklists" title="NICU Active Census &amp; Nursing Worklists" onClose={() => setModal("")}>
+        <NicuModal tone="orange" variant="worklists" title="NICU Active Census &amp; Nursing Worklists" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <div className="nicu-insight-body nicu-worklist-grid">
             <article className="nicu-worklist-card is-primary"><div><strong>Active census</strong><small>Babies currently receiving NICU care</small></div><b>{worklistsData.activeCensusCount || 0}</b></article>
             <article className="nicu-worklist-card"><div><strong>Pending transfers</strong><small>Movement requests awaiting coordination</small></div><b>{(worklistsData.pendingTransfers || []).length}</b></article>
@@ -1854,7 +1930,7 @@ export default function NicuView() {
       ) : null}
 
       {modal === "reports" && reportsData ? (
-        <NicuModal tone="blue" variant="reports" title="Neonatal &amp; NICU Management Reports" onClose={() => setModal("")}>
+        <NicuModal tone="blue" variant="reports" title="Neonatal &amp; NICU Management Reports" onClose={() => setModal("")} onStageChange={(s) => setModal(s as any)}>
           <div className="nicu-insight-body nicu-report-grid">
             <article className="nicu-report-card is-primary"><span>Total admissions</span><strong>{reportsData.census?.totalAdmissions || 0}</strong><small>Active: {reportsData.census?.activeAdmissions || 0}</small></article>
             <article className="nicu-report-card"><span>Incubator utilization</span><strong>{reportsData.census?.incubatorUtilizationPercent || 0}%</strong><small>Current capacity utilization</small></article>
@@ -1898,28 +1974,84 @@ function NicuModal({
   variant,
   children,
   onClose,
+  onStageChange,
 }: {
   title: string;
   tone: "green" | "blue" | "teal" | "orange" | "purple" | "red";
   variant?: "worklists" | "reports";
   children: React.ReactNode;
   onClose: () => void;
+  onStageChange?: (stage: string) => void;
 }) {
+  const stageKey =
+    title.includes("Incubator") && title.includes("Register") ? "incubator"
+      : title.includes("Admit") ? "admission"
+      : title.includes("Setting") ? "settings"
+      : title.includes("Telemetry") ? "telemetry"
+      : title.includes("Daily") ? "daily"
+      : title.includes("Bilirubin") && !title.includes("Rebound") ? "jaundice"
+      : title.includes("Rebound") ? "rebound"
+      : title.includes("Apnoea") ? "spells"
+      : title.includes("Kangaroo") ? "kmc"
+      : title.includes("Sepsis") ? "sepsis"
+      : title.includes("Assessment") ? "assessment"
+      : title.includes("Nursing Task") ? "nursingTask"
+      : title.includes("Handover") ? "handover"
+      : title.includes("Medication") ? "medication"
+      : title.includes("Diagnostic") ? "order"
+      : title.includes("Blood") ? "blood"
+      : title.includes("Transfer") ? "transfer"
+      : title.includes("Discharge") ? "discharge"
+      : title.includes("Reconcile") ? "reconcile"
+      : title.includes("External") ? "registerNewborn"
+      : title.includes("Policy") ? "config"
+      : title.includes("Worklists") ? "worklists"
+      : title.includes("Reports") ? "reports"
+      : "workflow";
   return (
-    <div className="nicu-modal-backdrop">
-      <section className={`nicu-modal is-${tone}${variant ? ` nicu-${variant}-modal` : ""}`}>
-        <header>
-          <div>
-            <span>NICU Workflow</span>
-            <h2>{title}</h2>
-          </div>
-          <div className="nicu-rail-steps" aria-hidden="true"><div className="nicu-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="nicu-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div>
-          <div className="nicu-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
-          <button type="button" className="nicu-modal-close" onClick={onClose} aria-label="Close NICU form" title="Close form"><X size={18} strokeWidth={2.5} /></button>
-        </header>
-        {children}
-        {variant ? <footer className="nicu-insight-footer"><button type="button" onClick={onClose}>Close</button></footer> : null}
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="NICU"
+      moduleSubtitle="Neonatal intensive care"
+      stages={[
+        { key: "incubator", title: "Incubator", subtitle: "Register unit" },
+        { key: "admission", title: "Admit Baby", subtitle: "Birth & APGAR" },
+        { key: "registerNewborn", title: "Temp Newborn", subtitle: "External intake" },
+        { key: "reconcile", title: "Reconcile ID", subtitle: "Audited update" },
+        { key: "daily", title: "Daily Chart", subtitle: "Vitals & feeds" },
+        { key: "assessment", title: "Assessment", subtitle: "Clinical review" },
+        { key: "settings", title: "Env. Settings", subtitle: "Temp & humidity" },
+        { key: "telemetry", title: "Telemetry", subtitle: "Device ingest" },
+        { key: "jaundice", title: "Bilirubin", subtitle: "Phototherapy" },
+        { key: "rebound", title: "Rebound Check", subtitle: "Post-photo lab" },
+        { key: "spells", title: "Apnoea Spells", subtitle: "Events & nadir" },
+        { key: "kmc", title: "KMC Session", subtitle: "Skin-to-skin" },
+        { key: "sepsis", title: "Sepsis Risk", subtitle: "EOS / LOS screen" },
+        { key: "nursingTask", title: "Nursing Task", subtitle: "Schedule care" },
+        { key: "medication", title: "Medication", subtitle: "Neonatal Rx" },
+        { key: "order", title: "Diagnostics", subtitle: "Lab & imaging" },
+        { key: "blood", title: "Blood Request", subtitle: "Aliquot / PRBC" },
+        { key: "handover", title: "Handover", subtitle: "Shift signoff" },
+        { key: "workflow", title: "Care Event", subtitle: "Escalation log" },
+        { key: "transfer", title: "Transfer", subtitle: "Unit movement" },
+        { key: "discharge", title: "Discharge", subtitle: "Exit summary" },
+        { key: "config", title: "Policy Config", subtitle: "Targets & tariff" },
+        ...(variant ? [{ key: variant, title: variant === "reports" ? "Reports" : "Worklists", subtitle: "Summary" }] : []),
+      ]}
+      activeStage={stageKey}
+      onStageChange={onStageChange}
+      heading={title}
+      description="Complete neonatal care details below. Every action is recorded against the baby's NICU chart."
+      banner={{
+        label: "NICU WORKFLOW",
+        title,
+        chip: tone === "red" ? "HIGH ALERT" : "ACTIVE",
+        chipTone: tone === "red" ? "bad" : tone === "orange" ? "warn" : "ok",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }

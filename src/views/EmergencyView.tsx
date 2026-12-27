@@ -5,6 +5,7 @@ import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { OrderInbox } from "../components/layout/OrderInbox";
 import { Layers } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
 import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { FormDialog } from "../components/workspace/FormDialog";
@@ -336,6 +337,7 @@ export default function EmergencyView() {
   useEffect(() => {
     loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const loadWaitingList = async () => {
     setWaitingListLoading(true);
@@ -361,56 +363,115 @@ export default function EmergencyView() {
     return () => window.removeEventListener("hmis:open-module-waiting-list", handleWaitingList);
   }, []);
 
+  const runEmergencySidebarAction = (action?: string) => {
+    if (!action) return;
+    if (action === "bay-board") {
+      closeAllEmergencyModals();
+      setViewMode("bay_board");
+      setShowOrdersWorklist(false);
+      setWaitingListOpen(false);
+      return;
+    }
+    if (action === "monitor-patient") {
+      closeAllEmergencyModals();
+      setViewMode("list");
+      setShowOrdersWorklist(false);
+      setWaitingListOpen(false);
+      window.setTimeout(() => document.querySelector(".pv-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+      setNotice("Emergency monitoring view is ready. Select a case to continue.");
+      return;
+    }
+    if (action === "queue-patient") {
+      closeAllEmergencyModals();
+      setShowOrdersWorklist(false);
+      setWaitingListOpen(true);
+      void loadWaitingList();
+      return;
+    }
+    if (action === "intake") {
+      closeAllEmergencyModals();
+      setRegisterModal(true);
+      return;
+    }
+    if (action === "orders") {
+      closeAllEmergencyModals();
+      setShowOrdersWorklist(true);
+      return;
+    }
+    if (action === "rules") {
+      closeAllEmergencyModals();
+      setConfigModal(true);
+      return;
+    }
+    const targetCase = selectedCase || cases[0] || null;
+    if (action === "triage") {
+      closeAllEmergencyModals();
+      if (targetCase) openClinicalHub(targetCase, "vitals");
+      else setRegisterModal(true);
+      return;
+    }
+    const clinicalTabByAction: Record<string, "note" | "meds" | "proc" | "referral" | "handover" | "reconcile" | "billing" | "timeline"> = {
+      "clinical-note": "note",
+      "clinical-meds": "meds",
+      "clinical-proc": "proc",
+      "clinical-referral": "referral",
+      "clinical-handover": "handover",
+      "clinical-reconcile": "reconcile",
+      "clinical-billing": "billing",
+      "clinical-timeline": "timeline",
+    };
+    if (clinicalTabByAction[action]) {
+      if (!targetCase) {
+        setNotice("Register or select an emergency case first.");
+        return;
+      }
+      closeAllEmergencyModals();
+      openClinicalHub(targetCase, clinicalTabByAction[action]);
+      return;
+    }
+    if (action === "bay") {
+      if (!targetCase) {
+        setNotice("Register or select an emergency case before allocating a bay.");
+        return;
+      }
+      closeAllEmergencyModals();
+      setSelectedCase(targetCase);
+      setTransferBay(targetCase.bedLocation || "ACUTE_BAY_1");
+      setBayModal(true);
+      return;
+    }
+    if (action === "resus" || action === "trauma" || action === "stat" || action === "disposition") {
+      if (!targetCase) {
+        setNotice("Register or select an emergency case first.");
+        return;
+      }
+      closeAllEmergencyModals();
+      setSelectedCase(targetCase);
+      if (action === "resus") setResusModal(true);
+      else if (action === "trauma") setTraumaModal(true);
+      else if (action === "stat") setStatOrderModal(true);
+      else if (action === "disposition") setDispositionModal(true);
+    }
+  };
+
   useEffect(() => {
     const handleEmergencySidebar = (event: Event) => {
       const action = (event as CustomEvent<{ action?: string }>).detail?.action;
-      if (action === "bay-board") {
-        setViewMode("bay_board");
-        setShowOrdersWorklist(false);
-        setWaitingListOpen(false);
-      } else if (action === "monitor-patient") {
-        setViewMode("list");
-        setShowOrdersWorklist(false);
-        setWaitingListOpen(false);
-        window.setTimeout(() => document.querySelector(".pv-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
-        setNotice("Emergency monitoring view is ready. Select a case to continue.");
-      } else if (action === "queue-patient") {
-        setShowOrdersWorklist(false);
-        setWaitingListOpen(true);
-        void loadWaitingList();
-      } else if (action === "intake") {
-        setRegisterModal(true);
-      } else if (action === "triage") {
-        if (cases[0]) openClinicalHub(cases[0], "vitals");
-        else setRegisterModal(true);
-      } else if (action === "orders") {
-        setShowOrdersWorklist(true);
-      } else if (action === "rules") {
-        setConfigModal(true);
-      }
+      runEmergencySidebarAction(action);
     };
     window.addEventListener("hmis:emergency-sidebar-action", handleEmergencySidebar);
     return () => window.removeEventListener("hmis:emergency-sidebar-action", handleEmergencySidebar);
-  }, [cases]);
+  }, [cases, selectedCase]);
 
   useWorkspaceSectionSync({
     moduleId: 25,
     onOverview: () => {
+      closeAllEmergencyModals();
       setViewMode("list");
       setShowOrdersWorklist(false);
       setWaitingListOpen(false);
-      setRegisterModal(false);
     },
-    onAction: (action) => {
-      if (action === "bay-board") setViewMode("bay_board");
-      else if (action === "intake") setRegisterModal(true);
-      else if (action === "orders") setShowOrdersWorklist(true);
-      else if (action === "rules") setConfigModal(true);
-      else if (action === "triage") {
-        if (cases[0]) openClinicalHub(cases[0], "vitals");
-        else setRegisterModal(true);
-      }
-    },
+    onAction: (action) => runEmergencySidebarAction(action),
   });
 
   // Resuscitation stopwatch

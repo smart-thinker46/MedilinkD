@@ -18,7 +18,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { parseApiFailure } from "../components/workspace/WorkspaceUi";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type NoticeTone = "success" | "error" | "warning" | "info";
@@ -280,6 +282,7 @@ export default function NursingAdminView() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const profileById = useMemo(() => {
     const map = new Map<string, any>();
@@ -712,6 +715,20 @@ export default function NursingAdminView() {
       {activeTab === "roster" ? (
         <section className="nursing-admin-workspace nursing-admin-workspace-full grid gap-6 xl:grid-cols-[480px_minmax(0,1fr)]">
           <div className="nursing-admin-form-stack space-y-6">
+            <div className="mb-4 rounded-xl overflow-hidden">
+              <div className="prf-rail" style={{ padding: "12px 14px", borderRadius: 10 }}>
+                <div className="prf-mark">
+                  <div>
+                    <b style={{ fontSize: 15 }}>Nursing Admin Stages</b>
+                    <small>Roster · Nurse Profile · Competency</small>
+                  </div>
+                </div>
+                <ol className="prf-steps" style={{ display: "flex", gap: 14, marginTop: 10 }}>
+                  <li><button type="button" className="prf-step" aria-current="step" onClick={() => setActiveTab("roster")} style={{ padding: 0 }}><span className="prf-num">1</span><span><b>Roster &amp; Profile</b></span></button></li>
+                  <li><button type="button" className="prf-step" onClick={() => setActiveTab("competency")} style={{ padding: 0 }}><span className="prf-num">2</span><span><b>Competency</b></span></button></li>
+                </ol>
+              </div>
+            </div>
             <form onSubmit={saveRoster} className="nursing-admin-panel rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
                 <span className="rounded-lg bg-emerald-50 p-2 text-emerald-700">
@@ -1080,7 +1097,20 @@ export default function NursingAdminView() {
         </section>
       ) : (
         <section className="nursing-admin-workspace nursing-admin-workspace-full grid gap-6 xl:grid-cols-[480px_minmax(0,1fr)]">
-          <form onSubmit={saveCompetency} className="nursing-admin-panel rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="space-y-4">
+            <div className="prf-rail" style={{ padding: "12px 14px", borderRadius: 10 }}>
+              <div className="prf-mark">
+                <div>
+                  <b style={{ fontSize: 15 }}>Nursing Admin Stages</b>
+                  <small>Roster · Nurse Profile · Competency</small>
+                </div>
+              </div>
+              <ol className="prf-steps" style={{ display: "flex", gap: 14, marginTop: 10 }}>
+                <li className="done"><button type="button" className="prf-step" onClick={() => setActiveTab("roster")} style={{ padding: 0 }}><span className="prf-num">1</span><span><b>Roster &amp; Profile</b></span></button></li>
+                <li><button type="button" className="prf-step" aria-current="step" onClick={() => setActiveTab("competency")} style={{ padding: 0 }}><span className="prf-num">2</span><span><b>Competency</b></span></button></li>
+              </ol>
+            </div>
+            <form onSubmit={saveCompetency} className="nursing-admin-panel rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
               <span className="rounded-lg bg-blue-50 p-2 text-blue-700">
               <ClipboardCheck size={20} />
@@ -1191,7 +1221,8 @@ export default function NursingAdminView() {
                 <Save size={18} /> {saving === "competency" ? "Saving..." : "Save Assessment"}
               </button>
             </div>
-          </form>
+            </form>
+          </div>
 
           <div className="nursing-admin-board-stack space-y-6">
             <div className="nursing-admin-competency-cards grid gap-4 lg:grid-cols-3">
@@ -1349,223 +1380,181 @@ export default function NursingAdminView() {
         </main>
       </div>
 
-      {activeModal === "training" ? (
-        <div className="module-form-overlay" onClick={() => setActiveModal(null)}>
-          <form onSubmit={saveTraining} className="module-form-panel modal-panel module-form-panel-nursing-admin nursing-admin-action-modal" style={{ "--module-form-accent": "#7c3aed", "--module-form-accent-dark": "#5b21b6", "--module-form-accent-soft": "#7c3aed22" } as any} onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><GraduationCap size={20} /></div><div><div className="module-form-kicker">Nursing Administration</div><h2 className="module-form-title">Training &amp; CPD Activity</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setActiveModal(null)}>x</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field is-wide"><label className="form-label">Nurse</label><select className="module-form-input" value={trainingForm.staffId} onChange={(event) => setTrainingForm({ ...trainingForm, staffId: event.target.value })} required><option value="">Select nurse</option>{profiles.map((profile) => <option key={profile.staffId || profile.id} value={profile.staffId || profile.staff?.id}>{nurseName(profile)}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Activity type</label><select className="module-form-input" value={trainingForm.trainingType} onChange={(event) => setTrainingForm({ ...trainingForm, trainingType: event.target.value })}><option>CPD_ACTIVITY</option><option>MANDATORY_TRAINING</option><option>IN_SERVICE</option><option>CONFERENCE</option><option>COMPETENCY_RENEWAL</option></select></div>
-              <div className="module-form-field"><label className="form-label">Provider</label><input className="module-form-input" value={trainingForm.provider} onChange={(event) => setTrainingForm({ ...trainingForm, provider: event.target.value })} /></div>
-              <div className="module-form-field"><label className="form-label">Due date</label><input type="date" className="module-form-input" value={trainingForm.dueDate} onChange={(event) => setTrainingForm({ ...trainingForm, dueDate: event.target.value })} /></div>
-              <div className="module-form-field"><label className="form-label">Completed date</label><input type="date" className="module-form-input" value={trainingForm.completedDate} onChange={(event) => setTrainingForm({ ...trainingForm, completedDate: event.target.value })} /></div>
-              <div className="module-form-field"><label className="form-label">CPD credits</label><input type="number" min="0" step="0.5" className="module-form-input" value={trainingForm.credits} onChange={(event) => setTrainingForm({ ...trainingForm, credits: event.target.value })} /></div>
-              <div className="module-form-field"><label className="form-label">Status</label><select className="module-form-input" value={trainingForm.status} onChange={(event) => setTrainingForm({ ...trainingForm, status: event.target.value })}><option>PENDING</option><option>COMPLETED</option><option>VERIFIED</option><option>OVERDUE</option></select></div>
-              <div className="module-form-field is-wide"><label className="form-label">Evidence / notes</label><textarea className="module-form-input" value={trainingForm.notes} onChange={(event) => setTrainingForm({ ...trainingForm, notes: event.target.value })} /></div>
-            </div><div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveModal(null)}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving === "training"}>{saving === "training" ? "Saving..." : "Save Training Record"}</button></div></div>
-          </form>
-        </div>
-      ) : null}
-
-      {activeModal === "roster" ? (
-        <div className="module-form-overlay" onClick={() => setActiveModal(null)}>
-          <form
-            onSubmit={saveRoster}
-            className="module-form-panel modal-panel module-form-panel-nursing-admin nursing-admin-action-modal"
-            style={{ "--module-form-accent": "#059669", "--module-form-accent-dark": "#047857", "--module-form-accent-soft": "#05966922" } as any}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><CalendarDays size={20} /></div>
-                <div>
-                  <div className="module-form-kicker">Nursing Administration</div>
-                  <h2 className="module-form-title">Duty Roster</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setActiveModal(null)}>x</button>
+      <StagedFormModal
+        open={Boolean(activeModal)}
+        onClose={() => setActiveModal(null)}
+        moduleTitle="Nursing Administration"
+        moduleSubtitle="Rosters, competencies, CPD & nurse profiles"
+        stages={[
+          { key: "roster", title: "Duty Roster", subtitle: "Shift & rest rules" },
+          { key: "competency", title: "Competency", subtitle: "Mandatory assessments" },
+          { key: "training", title: "Training & CPD", subtitle: "Credits & renewals" },
+          { key: "profile", title: "Nurse Profile", subtitle: "Register staff member" },
+        ]}
+        activeStage={activeModal || "roster"}
+        onStageChange={(stage) => setActiveModal(stage as AdminModal)}
+        heading={
+          activeModal === "training" ? "Training & CPD Activity"
+          : activeModal === "roster" ? "Duty Roster"
+          : activeModal === "profile" ? "Nurse Profile"
+          : "Competency Assessment"
+        }
+        description={
+          activeModal === "roster"
+            ? "Create a shift while enforcing rest-period and weekly-hour checks."
+            : activeModal === "competency"
+              ? "Record mandatory clinical competencies and expiry dates."
+              : activeModal === "training"
+                ? "Track CPD credits, mandatory training, and completion status."
+                : "Register a nurse profile from an existing staff record."
+        }
+        onSubmit={
+          activeModal === "training" ? saveTraining
+          : activeModal === "roster" ? saveRoster
+          : activeModal === "profile" ? createProfile
+          : saveCompetency
+        }
+        submitLabel={
+          activeModal === "training" ? (saving === "training" ? "Saving..." : "Save Training Record")
+          : activeModal === "roster" ? (saving === "roster" ? "Saving..." : "Save Duty Roster")
+          : activeModal === "profile" ? (saving === "profile" ? "Creating..." : "Create Profile")
+          : (saving === "competency" ? "Saving..." : "Save Assessment")
+        }
+        saving={Boolean(saving)}
+        hidePrevNext
+      >
+        {activeModal === "training" ? (
+          <div className="module-form-grid">
+            <div className="module-form-field is-wide"><label className="form-label">Nurse</label><select className="module-form-input" value={trainingForm.staffId} onChange={(event) => setTrainingForm({ ...trainingForm, staffId: event.target.value })} required><option value="">Select nurse</option>{profiles.map((profile) => <option key={profile.staffId || profile.id} value={profile.staffId || profile.staff?.id}>{nurseName(profile)}</option>)}</select></div>
+            <div className="module-form-field"><label className="form-label">Activity type</label><select className="module-form-input" value={trainingForm.trainingType} onChange={(event) => setTrainingForm({ ...trainingForm, trainingType: event.target.value })}><option>CPD_ACTIVITY</option><option>MANDATORY_TRAINING</option><option>IN_SERVICE</option><option>CONFERENCE</option><option>COMPETENCY_RENEWAL</option></select></div>
+            <div className="module-form-field"><label className="form-label">Provider</label><input className="module-form-input" value={trainingForm.provider} onChange={(event) => setTrainingForm({ ...trainingForm, provider: event.target.value })} /></div>
+            <div className="module-form-field"><label className="form-label">Due date</label><input type="date" className="module-form-input" value={trainingForm.dueDate} onChange={(event) => setTrainingForm({ ...trainingForm, dueDate: event.target.value })} /></div>
+            <div className="module-form-field"><label className="form-label">Completed date</label><input type="date" className="module-form-input" value={trainingForm.completedDate} onChange={(event) => setTrainingForm({ ...trainingForm, completedDate: event.target.value })} /></div>
+            <div className="module-form-field"><label className="form-label">CPD credits</label><input type="number" min="0" step="0.5" className="module-form-input" value={trainingForm.credits} onChange={(event) => setTrainingForm({ ...trainingForm, credits: event.target.value })} /></div>
+            <div className="module-form-field"><label className="form-label">Status</label><select className="module-form-input" value={trainingForm.status} onChange={(event) => setTrainingForm({ ...trainingForm, status: event.target.value })}><option>PENDING</option><option>COMPLETED</option><option>VERIFIED</option><option>OVERDUE</option></select></div>
+            <div className="module-form-field is-wide"><label className="form-label">Evidence / notes</label><textarea className="module-form-input" value={trainingForm.notes} onChange={(event) => setTrainingForm({ ...trainingForm, notes: event.target.value })} /></div>
+          </div>
+        ) : null}
+        {activeModal === "roster" ? (
+          <div className="module-form-grid">
+            <div className="module-form-field is-wide">
+              <label className="form-label">Nurse</label>
+              <select className="module-form-input" value={rosterForm.nurseProfileId} onChange={(event) => setRosterForm({ ...rosterForm, nurseProfileId: event.target.value })} required>
+                <option value="">Select nurse profile</option>
+                {profiles.map((profile) => <option key={profile.id} value={profile.id}>{nurseName(profile)} {profile.skillLevel ? `- ${profile.skillLevel}` : ""}</option>)}
+              </select>
             </div>
-            <div className="module-form-intro">
-              <p className="module-form-note">Create a shift while enforcing rest-period and weekly-hour checks.</p>
+            <div className="module-form-field">
+              <label className="form-label">Ward</label>
+              <input className="module-form-input" placeholder="Medical Ward" value={rosterForm.wardId} onChange={(event) => setRosterForm({ ...rosterForm, wardId: event.target.value })} />
             </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Nurse</label>
-                  <select className="module-form-input" value={rosterForm.nurseProfileId} onChange={(event) => setRosterForm({ ...rosterForm, nurseProfileId: event.target.value })} required>
-                    <option value="">Select nurse profile</option>
-                    {profiles.map((profile) => <option key={profile.id} value={profile.id}>{nurseName(profile)} {profile.skillLevel ? `- ${profile.skillLevel}` : ""}</option>)}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Ward</label>
-                  <input className="module-form-input" placeholder="Medical Ward" value={rosterForm.wardId} onChange={(event) => setRosterForm({ ...rosterForm, wardId: event.target.value })} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Shift date</label>
-                  <input type="date" className="module-form-input" value={rosterForm.shiftDate} onChange={(event) => setRosterForm({ ...rosterForm, shiftDate: event.target.value })} required />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Shift type</label>
-                  <select className="module-form-input" value={rosterForm.shiftType} onChange={(event) => setRosterForm({ ...rosterForm, shiftType: event.target.value, onCall: event.target.value === "ON_CALL" })}>
-                    {Object.entries(SHIFT_RULES).map(([value, rule]) => <option key={value} value={value}>{rule.label} ({rule.start}-{rule.end})</option>)}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Overtime minutes</label>
-                  <input type="number" min="0" className="module-form-input" value={rosterForm.overtimeMinutes} onChange={(event) => setRosterForm({ ...rosterForm, overtimeMinutes: event.target.value })} />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                    <input type="checkbox" checked={rosterForm.approved} onChange={(event) => setRosterForm({ ...rosterForm, approved: event.target.checked })} />
-                    Approve this shift immediately
-                  </label>
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Manager notes</label>
-                  <textarea className="module-form-input" value={rosterForm.approvalNotes} onChange={(event) => setRosterForm({ ...rosterForm, approvalNotes: event.target.value })} />
-                </div>
-                {rosterWarning ? <div className="module-form-alert is-warning">{rosterWarning}</div> : rosterForm.nurseProfileId ? <div className="module-form-alert is-success">Weekly total after saving: {rosterHours.toFixed(1)} / {MAX_WEEKLY_HOURS} hours.</div> : null}
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveModal(null)}>Cancel</button>
-                <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving === "roster"}>{saving === "roster" ? "Saving..." : "Save Duty Roster"}</button>
-              </div>
+            <div className="module-form-field">
+              <label className="form-label">Shift date</label>
+              <input type="date" className="module-form-input" value={rosterForm.shiftDate} onChange={(event) => setRosterForm({ ...rosterForm, shiftDate: event.target.value })} required />
             </div>
-          </form>
-        </div>
-      ) : null}
-
-      {activeModal === "profile" ? (
-        <div className="module-form-overlay" onClick={() => setActiveModal(null)}>
-          <form
-            onSubmit={createProfile}
-            className="module-form-panel modal-panel module-form-panel-nursing-admin nursing-admin-action-modal"
-            style={{ "--module-form-accent": "#334155", "--module-form-accent-dark": "#0f172a", "--module-form-accent-soft": "#33415522" } as any}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><UserPlus size={20} /></div>
-                <div>
-                  <div className="module-form-kicker">Nursing Administration</div>
-                  <h2 className="module-form-title">Nurse Profile</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setActiveModal(null)}>x</button>
+            <div className="module-form-field">
+              <label className="form-label">Shift type</label>
+              <select className="module-form-input" value={rosterForm.shiftType} onChange={(event) => setRosterForm({ ...rosterForm, shiftType: event.target.value, onCall: event.target.value === "ON_CALL" })}>
+                {Object.entries(SHIFT_RULES).map(([value, rule]) => <option key={value} value={value}>{rule.label} ({rule.start}-{rule.end})</option>)}
+              </select>
             </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Staff member</label>
-                  <select className="module-form-input" value={profileForm.staffId} onChange={(event) => setProfileForm({ ...profileForm, staffId: event.target.value })} required>
-                    <option value="">Select staff member</option>
-                    {staffWithoutProfile.map((person) => <option key={person.id} value={person.id}>{formatStaffName(person)}</option>)}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Skill level</label>
-                  <input className="module-form-input" value={profileForm.skillLevel} onChange={(event) => setProfileForm({ ...profileForm, skillLevel: event.target.value })} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Years experience</label>
-                  <input type="number" min="0" className="module-form-input" value={profileForm.yearsExperience} onChange={(event) => setProfileForm({ ...profileForm, yearsExperience: event.target.value })} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">License number</label>
-                  <input className="module-form-input" value={profileForm.licenseNumber} onChange={(event) => setProfileForm({ ...profileForm, licenseNumber: event.target.value })} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">License valid until</label>
-                  <input type="date" className="module-form-input" value={profileForm.licenseValidUntil} onChange={(event) => setProfileForm({ ...profileForm, licenseValidUntil: event.target.value })} />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                    <input type="checkbox" checked={profileForm.isWardSupervisor} onChange={(event) => setProfileForm({ ...profileForm, isWardSupervisor: event.target.checked })} />
-                    Ward supervisor
-                  </label>
-                </div>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveModal(null)}>Cancel</button>
-                <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving === "profile"}>{saving === "profile" ? "Creating..." : "Create Profile"}</button>
-              </div>
+            <div className="module-form-field">
+              <label className="form-label">Overtime minutes</label>
+              <input type="number" min="0" className="module-form-input" value={rosterForm.overtimeMinutes} onChange={(event) => setRosterForm({ ...rosterForm, overtimeMinutes: event.target.value })} />
             </div>
-          </form>
-        </div>
-      ) : null}
-
-      {activeModal === "competency" ? (
-        <div className="module-form-overlay" onClick={() => setActiveModal(null)}>
-          <form
-            onSubmit={saveCompetency}
-            className="module-form-panel modal-panel module-form-panel-nursing-admin nursing-admin-action-modal"
-            style={{ "--module-form-accent": "#2563eb", "--module-form-accent-dark": "#1d4ed8", "--module-form-accent-soft": "#2563eb22" } as any}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ClipboardCheck size={20} /></div>
-                <div>
-                  <div className="module-form-kicker">Nursing Administration</div>
-                  <h2 className="module-form-title">Competency Assessment</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setActiveModal(null)}>x</button>
+            <div className="module-form-field is-wide">
+              <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                <input type="checkbox" checked={rosterForm.approved} onChange={(event) => setRosterForm({ ...rosterForm, approved: event.target.checked })} />
+                Approve this shift immediately
+              </label>
             </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Nurse</label>
-                  <select className="module-form-input" value={competencyForm.nurseProfileId} onChange={(event) => setCompetencyForm({ ...competencyForm, nurseProfileId: event.target.value })} required>
-                    <option value="">Select nurse profile</option>
-                    {profiles.map((profile) => <option key={profile.id} value={profile.id}>{nurseName(profile)}</option>)}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Competency</label>
-                  <select className="module-form-input" value={competencyForm.skillName} onChange={(event) => setCompetencyForm({ ...competencyForm, skillName: event.target.value })}>
-                    {MANDATORY_COMPETENCIES.map((item) => <option key={item} value={item}>{item}</option>)}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Result</label>
-                  <select className="module-form-input" value={competencyForm.competencyLevel} onChange={(event) => setCompetencyForm({ ...competencyForm, competencyLevel: event.target.value })}>
-                    <option value="COMPETENT">Competent</option>
-                    <option value="REQUIRES_SUPERVISION">Requires supervision</option>
-                    <option value="NOT_YET_COMPETENT">Not yet competent</option>
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Assessment date</label>
-                  <input type="date" className="module-form-input" value={competencyForm.assessmentDate} onChange={(event) => setCompetencyForm({ ...competencyForm, assessmentDate: event.target.value })} required />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Expiry date</label>
-                  <input type="date" className="module-form-input" value={competencyForm.validUntil} onChange={(event) => setCompetencyForm({ ...competencyForm, validUntil: event.target.value })} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Score</label>
-                  <input type="number" min="0" max="100" className="module-form-input" value={competencyForm.score} onChange={(event) => setCompetencyForm({ ...competencyForm, score: event.target.value })} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Assessor</label>
-                  <input className="module-form-input" value={competencyForm.assessorName} onChange={(event) => setCompetencyForm({ ...competencyForm, assessorName: event.target.value })} />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Assessor notes</label>
-                  <textarea className="module-form-input" value={competencyForm.notes} onChange={(event) => setCompetencyForm({ ...competencyForm, notes: event.target.value })} />
-                </div>
-                {CRITICAL_COMPETENCIES.includes(competencyForm.skillName) ? <div className="module-form-alert is-error">Critical safety competency. Expiry or failed assessment restricts related procedure documentation.</div> : null}
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveModal(null)}>Cancel</button>
-                <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving === "competency"}>{saving === "competency" ? "Saving..." : "Save Assessment"}</button>
-              </div>
+            <div className="module-form-field is-wide">
+              <label className="form-label">Manager notes</label>
+              <textarea className="module-form-input" value={rosterForm.approvalNotes} onChange={(event) => setRosterForm({ ...rosterForm, approvalNotes: event.target.value })} />
             </div>
-          </form>
-        </div>
-      ) : null}
+            {rosterWarning ? <div className="module-form-alert is-warning">{rosterWarning}</div> : rosterForm.nurseProfileId ? <div className="module-form-alert is-success">Weekly total after saving: {rosterHours.toFixed(1)} / {MAX_WEEKLY_HOURS} hours.</div> : null}
+          </div>
+        ) : null}
+        {activeModal === "profile" ? (
+          <div className="module-form-grid">
+            <div className="module-form-field is-wide">
+              <label className="form-label">Staff member</label>
+              <select className="module-form-input" value={profileForm.staffId} onChange={(event) => setProfileForm({ ...profileForm, staffId: event.target.value })} required>
+                <option value="">Select staff member</option>
+                {staffWithoutProfile.map((person) => <option key={person.id} value={person.id}>{formatStaffName(person)}</option>)}
+              </select>
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Skill level</label>
+              <input className="module-form-input" value={profileForm.skillLevel} onChange={(event) => setProfileForm({ ...profileForm, skillLevel: event.target.value })} />
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Years experience</label>
+              <input type="number" min="0" className="module-form-input" value={profileForm.yearsExperience} onChange={(event) => setProfileForm({ ...profileForm, yearsExperience: event.target.value })} />
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">License number</label>
+              <input className="module-form-input" value={profileForm.licenseNumber} onChange={(event) => setProfileForm({ ...profileForm, licenseNumber: event.target.value })} />
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">License valid until</label>
+              <input type="date" className="module-form-input" value={profileForm.licenseValidUntil} onChange={(event) => setProfileForm({ ...profileForm, licenseValidUntil: event.target.value })} />
+            </div>
+            <div className="module-form-field is-wide">
+              <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                <input type="checkbox" checked={profileForm.isWardSupervisor} onChange={(event) => setProfileForm({ ...profileForm, isWardSupervisor: event.target.checked })} />
+                Ward supervisor
+              </label>
+            </div>
+          </div>
+        ) : null}
+        {activeModal === "competency" ? (
+          <div className="module-form-grid">
+            <div className="module-form-field is-wide">
+              <label className="form-label">Nurse</label>
+              <select className="module-form-input" value={competencyForm.nurseProfileId} onChange={(event) => setCompetencyForm({ ...competencyForm, nurseProfileId: event.target.value })} required>
+                <option value="">Select nurse profile</option>
+                {profiles.map((profile) => <option key={profile.id} value={profile.id}>{nurseName(profile)}</option>)}
+              </select>
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Competency</label>
+              <select className="module-form-input" value={competencyForm.skillName} onChange={(event) => setCompetencyForm({ ...competencyForm, skillName: event.target.value })}>
+                {MANDATORY_COMPETENCIES.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Result</label>
+              <select className="module-form-input" value={competencyForm.competencyLevel} onChange={(event) => setCompetencyForm({ ...competencyForm, competencyLevel: event.target.value })}>
+                <option value="COMPETENT">Competent</option>
+                <option value="REQUIRES_SUPERVISION">Requires supervision</option>
+                <option value="NOT_YET_COMPETENT">Not yet competent</option>
+              </select>
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Assessment date</label>
+              <input type="date" className="module-form-input" value={competencyForm.assessmentDate} onChange={(event) => setCompetencyForm({ ...competencyForm, assessmentDate: event.target.value })} required />
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Expiry date</label>
+              <input type="date" className="module-form-input" value={competencyForm.validUntil} onChange={(event) => setCompetencyForm({ ...competencyForm, validUntil: event.target.value })} />
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Score</label>
+              <input type="number" min="0" max="100" className="module-form-input" value={competencyForm.score} onChange={(event) => setCompetencyForm({ ...competencyForm, score: event.target.value })} />
+            </div>
+            <div className="module-form-field">
+              <label className="form-label">Assessor</label>
+              <input className="module-form-input" value={competencyForm.assessorName} onChange={(event) => setCompetencyForm({ ...competencyForm, assessorName: event.target.value })} />
+            </div>
+            <div className="module-form-field is-wide">
+              <label className="form-label">Assessor notes</label>
+              <textarea className="module-form-input" value={competencyForm.notes} onChange={(event) => setCompetencyForm({ ...competencyForm, notes: event.target.value })} />
+            </div>
+            {CRITICAL_COMPETENCIES.includes(competencyForm.skillName) ? <div className="module-form-alert is-error">Critical safety competency. Expiry or failed assessment restricts related procedure documentation.</div> : null}
+          </div>
+        ) : null}
+      </StagedFormModal>
       </div>
     </div>
   );

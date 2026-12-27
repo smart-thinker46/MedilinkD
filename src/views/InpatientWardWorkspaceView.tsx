@@ -11,9 +11,11 @@ type WorkspaceTab = "vitals" | "rounds" | "orders" | "discharge";
 
 export default function InpatientWardWorkspaceView() {
   const [admission, setAdmission] = useState<any>(null);
+  const [activeAdmissions, setActiveAdmissions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("vitals");
   const [notice, setNotice] = useState("");
+  const [savingReadiness, setSavingReadiness] = useState(false);
 
   // Ward round state
   const [wardRounds, setWardRounds] = useState<any[]>([]);
@@ -47,6 +49,21 @@ export default function InpatientWardWorkspaceView() {
   const [dischargeNotes, setDischargeNotes] = useState("");
   const [processingDischarge, setProcessingDischarge] = useState(false);
 
+  const loadAdmissionDetails = async (current: any) => {
+    setAdmission(current);
+    if (current?.id) {
+      sessionStorage.setItem(SELECTED_ADMISSION_KEY, String(current.id));
+    }
+    const [roundsRes, ordersRes] = await Promise.all([
+      api.get(`/ipd/${current.id}/ward-rounds`).catch(() => ({ data: [] })),
+      api.get(`/ipd/${current.id}/orders`).catch(() => ({ data: [] })),
+    ]);
+    const roundsPayload = roundsRes.data?.data ?? roundsRes.data;
+    const ordersPayload = ordersRes.data?.data ?? ordersRes.data;
+    setWardRounds(Array.isArray(roundsPayload) ? roundsPayload : []);
+    setOrders(Array.isArray(ordersPayload) ? ordersPayload : []);
+  };
+
   const fetchAdmission = async () => {
     const admissionId =
       sessionStorage.getItem(SELECTED_ADMISSION_KEY) ||
@@ -56,16 +73,14 @@ export default function InpatientWardWorkspaceView() {
     try {
       setLoading(true);
       const res = await api.get("/ipd/active");
-      const activeAdmissions = res.data || [];
-      const current = activeAdmissions.find((a: any) => a.id === admissionId);
+      const raw = res.data?.data ?? res.data;
+      const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+      setActiveAdmissions(list);
+      const current = list.find((a: any) => String(a.id) === String(admissionId));
       if (current) {
-        setAdmission(current);
-        const [roundsRes, ordersRes] = await Promise.all([
-          api.get(`/ipd/${current.id}/ward-rounds`).catch(() => ({ data: [] })),
-          api.get(`/ipd/${current.id}/orders`).catch(() => ({ data: [] })),
-        ]);
-        setWardRounds(Array.isArray(roundsRes.data) ? roundsRes.data : []);
-        setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
+        await loadAdmissionDetails(current);
+      } else {
+        setAdmission(null);
       }
     } catch (err) {
       console.error("Failed to load admission workspace", err);
@@ -118,7 +133,12 @@ export default function InpatientWardWorkspaceView() {
     try {
       await api.post(`/ipd/${admission.id}/orders`, {
         ...orderForm,
-        destinationModule: orderForm.orderType === "LABORATORY" ? "LAB" : "RADIOLOGY",
+        destinationModule:
+          orderForm.orderType === "LABORATORY"
+            ? "LABORATORY"
+            : orderForm.orderType === "RADIOLOGY"
+              ? "RADIOLOGY"
+              : "PHARMACY",
       });
       setNotice(`${orderForm.orderType} order submitted to receiving department.`);
       setOrderForm({ orderType: "LABORATORY", clinicalIndication: "", priority: "ROUTINE" });
@@ -169,17 +189,80 @@ export default function InpatientWardWorkspaceView() {
     }
   };
 
+  const handleSaveReadiness = async () => {
+    if (!admission?.id) return;
+    setSavingReadiness(true);
+    try {
+      const res = await api.patch(`/ipd/${admission.id}/discharge-readiness`, {
+        clinicalClearance: readiness.clinicalClearance,
+        nursingClearance: readiness.nursingEducation,
+        medicationReconciled: readiness.medicationReconciliation,
+        billingCleared: readiness.billingClearance,
+        educationCompleted: readiness.nursingEducation,
+        notes: edd ? `Expected discharge date: ${edd}` : undefined,
+      });
+      setNotice(
+        res.data?.ready
+          ? "All discharge readiness gates cleared."
+          : "Discharge readiness checklist saved.",
+      );
+    } catch (err: any) {
+      setNotice(err?.response?.data?.message || "Failed to save discharge readiness.");
+    } finally {
+      setSavingReadiness(false);
+    }
+  };
+
   if (loading) {
     return <div className="p-8 text-center text-muted-foreground">Loading Ward Workspace...</div>;
   }
 
   if (!admission) {
     return (
-      <div className="p-8 text-center">
-        <p className="text-red-500 mb-4">Admission not found or is not active.</p>
-        <button type="button" className="btn-cancel" onClick={goBack}>
-          Back to Inpatient
-        </button>
+      <div className="max-w-4xl mx-auto p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-border pb-4">
+          <div>
+            <h1 className="text-xl font-bold">Inpatient Ward Workspace</h1>
+            <p className="text-sm text-muted-foreground">
+              Select an active inpatient admission to open vitals, ward rounds, orders, and discharge readiness.
+            </p>
+          </div>
+          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={goBack}>
+            Back to Inpatient
+          </button>
+        </div>
+        {activeAdmissions.length === 0 ? (
+          <div className="p-6 rounded-lg border text-center space-y-3">
+            <p className="text-sm text-muted-foreground">No active inpatient admissions were found for this facility.</p>
+            <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={goBack}>
+              Go to Inpatient Census
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {activeAdmissions.map((row: any) => {
+              const name =
+                [row?.patient?.firstName, row?.patient?.lastName].filter(Boolean).join(" ") ||
+                row?.patientName ||
+                "Unknown patient";
+              const bed = row?.currentBed
+                ? `${row.currentBed.ward?.name || "Ward"} · ${row.currentBed.bedNumber}`
+                : "No bed assigned";
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => void loadAdmissionDetails(row)}
+                  className="text-left p-4 rounded-lg border hover:border-blue-500 transition bg-white dark:bg-slate-900 space-y-1"
+                >
+                  <div className="font-bold text-sm">{name}</div>
+                  <div className="text-xs text-muted-foreground">{bed} · {row.status}</div>
+                  <div className="text-xs text-muted-foreground">{row.initialDiagnosis || row.admissionNumber || row.id}</div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }
@@ -486,7 +569,17 @@ export default function InpatientWardWorkspaceView() {
 
           {/* Readiness Checklist */}
           <div className="space-y-3 bg-white dark:bg-slate-900 p-4 rounded-lg border">
-            <h4 className="font-bold text-sm text-slate-700 dark:text-slate-300">Readiness Gates</h4>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h4 className="font-bold text-sm text-slate-700 dark:text-slate-300">Readiness Gates</h4>
+              <button
+                type="button"
+                disabled={savingReadiness}
+                onClick={() => void handleSaveReadiness()}
+                className="px-3 py-1.5 rounded-md border text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                {savingReadiness ? "Saving..." : "Save Checklist"}
+              </button>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input

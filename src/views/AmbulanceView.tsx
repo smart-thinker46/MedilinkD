@@ -4,6 +4,7 @@ import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceh
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { parseApiFailure } from "../components/workspace/WorkspaceUi";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { useLiveRefresh } from "../lib/liveRefresh";
 
 type AmbulanceModal = "dispatch" | "scene" | "preArrival" | "gps" | "maintenance" | "fleet" | "refusal" | "noPatient" | "deceased" | null;
@@ -415,6 +416,18 @@ export default function AmbulanceView() {
           openDispatchAction("gps", activeDispatches[0]);
         } else {
           setNotice("Select an active dispatch before logging GPS telemetry.");
+        }
+      } else if (
+        key === "scene" ||
+        key === "preArrival" ||
+        key === "refusal" ||
+        key === "noPatient" ||
+        key === "deceased"
+      ) {
+        if (activeDispatches[0]) {
+          openDispatchAction(key, activeDispatches[0]);
+        } else {
+          setNotice("Dispatch or select an active ambulance run first.");
         }
       } else if (key === "maintenance") {
         if (fleet[0]) {
@@ -848,18 +861,40 @@ export default function AmbulanceView() {
         }
       />
 
-      {modal ? (
-        <div className="module-form-overlay">
-          <div className="module-form-panel ambulance-modal-panel" style={{ "--module-form-accent": "#dc2626" } as any}>
-            <div className="module-form-header">
-              <div>
-                <p className="module-form-kicker">Ambulance workflow</p>
-                <h3 className="module-form-title">
-                  {modal === "dispatch" ? "Call Reception and Dispatch" : modal === "fleet" ? "Fleet Unit" : `${dispatchPatient(selectedDispatch)} · ${modal}`}
-                </h3>
-              </div>
-              <button className="module-modal-close" onClick={() => setModal(null)} type="button">x</button>
-            </div>
+      <StagedFormModal
+        open={Boolean(modal)}
+        onClose={() => setModal(null)}
+        moduleTitle="Ambulance & EMS"
+        moduleSubtitle="Dispatch, fleet, scene care & handoff"
+        stages={[
+          { key: "dispatch", title: "Dispatch Call", subtitle: "Assign capable unit" },
+          { key: "fleet", title: "Fleet Unit", subtitle: "Register ambulance" },
+          { key: "gps", title: "GPS Ping", subtitle: "Update telemetry", disabled: !selectedDispatch },
+          { key: "scene", title: "Scene Report", subtitle: "Assess & treat", disabled: !selectedDispatch },
+          { key: "preArrival", title: "Pre-Arrival Alert", subtitle: "Notify ED bay", disabled: !selectedDispatch },
+          { key: "refusal", title: "Refusal of Care", subtitle: "Document waiver", disabled: !selectedDispatch },
+          { key: "noPatient", title: "No Patient Found", subtitle: "Close empty run", disabled: !selectedDispatch },
+          { key: "deceased", title: "Pre-Hospital Death", subtitle: "Release fleet", disabled: !selectedDispatch },
+          { key: "maintenance", title: "Maintenance", subtitle: "Fleet service log", disabled: !selectedFleet },
+        ]}
+        activeStage={modal || "dispatch"}
+        onStageChange={(stage) => {
+          const next = stage as NonNullable<AmbulanceModal>;
+          if (next === "dispatch" || next === "fleet" || (next === "maintenance" && selectedFleet) || (selectedDispatch && next !== "maintenance")) {
+            setModal(next);
+          }
+        }}
+        banner={
+          selectedDispatch && modal && !["dispatch", "fleet", "maintenance"].includes(modal)
+            ? { label: "ACTIVE DISPATCH", title: dispatchPatient(selectedDispatch), chip: String(selectedDispatch.status || "ACTIVE"), chipTone: "bad" }
+            : undefined
+        }
+        heading={modal === "dispatch" ? "Call Reception and Dispatch" : modal === "fleet" ? "Fleet Unit" : modal === "maintenance" ? "Fleet Maintenance" : `${dispatchPatient(selectedDispatch)} · ${modal || ""}`}
+        description="Emergency dispatch records are audited and synced in real time."
+        hideFooter
+        hidePrevNext
+        maxWidthClass="max-w-4xl"
+      >
 
             {modal === "dispatch" ? (
               <form onSubmit={submitDispatch} className="module-form-body">
@@ -1442,9 +1477,7 @@ export default function AmbulanceView() {
                 </div>
               </form>
             ) : null}
-          </div>
-        </div>
-      ) : null}
+      </StagedFormModal>
 
       {notice ? (
         <div className={`ambulance-notification is-${noticeTone(notice)}`} role="status" aria-live="polite">

@@ -2,7 +2,9 @@
 import { FormEvent, MouseEvent as ReactMouseEvent, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileText, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { FormDialog } from "../components/workspace/FormDialog";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type Modal = "event" | "rca" | "capa" | "audit" | "standard" | "risk" | "dr" | "";
@@ -34,6 +36,7 @@ export default function GovernanceView() {
     } catch (error: any) { setNotice(error?.response?.data?.message || "Governance data could not be loaded."); }
   };
   useEffect(() => { void load(); }, []);
+  useLiveRefresh(() => void load(), { intervalMs: 30000 });
   useWorkspaceSectionSync({
     moduleId: 62,
     validTabs: ["SAFETY", "RCA", "QUALITY", "ACCREDITATION", "RISK", "CONTROLS", "CONTINUITY"] as const,
@@ -41,6 +44,12 @@ export default function GovernanceView() {
       setModal("");
       setSelectedRow(null);
       setTab(nextTab);
+    },
+    onAction: (action) => {
+      setSelectedRow(null);
+      if (["event", "rca", "capa", "audit", "standard", "risk", "dr"].includes(action)) {
+        setModal(action as Modal);
+      }
     },
     onOverview: () => {
       setModal("");
@@ -78,11 +87,42 @@ export default function GovernanceView() {
   const stats = [["Open safety events", dashboard.safetyEvents ?? 0, "#dc2626"], ["Serious / sentinel", dashboard.seriousEvents ?? 0, "#b91c1c"], ["Active RCAs", dashboard.activeRcas ?? 0, "#7c3aed"], ["Open CAPAs", dashboard.openCapas ?? 0, "#d97706"], ["Overdue CAPAs", dashboard.overdueCapas ?? 0, "#ef4444"], ["Accreditation gaps", dashboard.accreditationGaps ?? 0, "#0891b2"]];
   const filteredEvents = useMemo(() => events.filter((item) => !search.trim() || `${item.incidentNumber} ${item.incidentType} ${item.description} ${item.status}`.toLowerCase().includes(search.toLowerCase())), [events, search]);
   return <main className="governance-page" onClick={inspectRow}>
-    <header className="governance-header"><div className="governance-title"><h1><ShieldCheck size={21}/> Governance & Safety Controls</h1><p>Patient safety, quality assurance, risk, compliance, corrective actions, and clinical governance.</p></div><div className="governance-actions"><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15}/> Refresh</button><button type="button" className="ml-btn ml-btn-danger ml-btn-sm" onClick={() => { setSelectedRow(null); setModal("event"); }}><AlertTriangle size={15}/> Report Safety Event</button><button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => { setSelectedRow(null); setModal("capa"); }}><CheckCircle2 size={15}/> New CAPA</button></div></header>
-    {notice ? <div className="governance-notice"><ShieldCheck size={16}/><span>{notice}</span><button onClick={() => setNotice("")}><X size={15}/></button></div> : null}
+    <header className="governance-header"><div className="governance-title"><h1><ShieldCheck size={21}/> Governance & Safety Controls</h1><p>Patient safety, quality assurance, risk, compliance, corrective actions, and clinical governance.</p></div><div className="governance-actions"><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15}/> Refresh</button>{!inWorkspace ? <><button type="button" className="ml-btn ml-btn-danger ml-btn-sm" onClick={() => { setSelectedRow(null); setModal("event"); }}><AlertTriangle size={15}/> Report Safety Event</button><button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => { setSelectedRow(null); setModal("capa"); }}><CheckCircle2 size={15}/> New CAPA</button></> : null}</div></header>
+    {notice ? <div className="governance-notice"><ShieldCheck size={16}/><span>{notice}</span><button type="button" onClick={() => setNotice("")}><X size={15}/></button></div> : null}
     <div style={selectedRow ? { display: "none" } : undefined}>
     <section className="governance-stats">{stats.map(([label, value, color]) => <article key={String(label)} style={{ borderLeftColor: String(color) }}><span>{label}</span><strong>{String(value)}</strong></article>)}</section>
-    <section className="governance-toolbar"><label><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events, RCA, CAPA, standards..."/></label><button onClick={() => void load()}><Search size={15}/> Search</button></section>
+    <ChartRow>
+      <DonutChartCard
+        title="Safety Events by Severity"
+        subtitle="Incident grade distribution across the register"
+        centerLabel="Events"
+        data={Object.entries(
+          events.reduce((acc: Record<string, number>, row: any) => {
+            const sev = text(row.severity || "UNGRADED");
+            acc[sev] = (acc[sev] || 0) + 1;
+            return acc;
+          }, {} as Record<string, number>),
+        ).map(([label, value], idx) => ({
+          label,
+          value: Number(value),
+          color: /3|4|5/.test(label) ? "#dc2626" : /2/.test(label) ? "#f59e0b" : ["#16a34a", "#2563eb", "#7c3aed"][idx % 3],
+        }))}
+        emptyText="No safety events logged yet."
+      />
+      <BarChartCard
+        title="Governance Portfolio"
+        subtitle="Active records across controls, risks, audits & CAPA"
+        data={[
+          { label: "Safety Events", value: events.length, color: "#dc2626" },
+          { label: "RCAs", value: rcas.length, color: "#7c3aed" },
+          { label: "CAPAs", value: capas.length, color: "#f59e0b" },
+          { label: "Audits", value: audits.length, color: "#2563eb" },
+          { label: "Standards", value: standards.length, color: "#0d9488" },
+          { label: "Risks", value: risks.length, color: "#b91c1c" },
+        ]}
+      />
+    </ChartRow>
+    <section className="governance-toolbar"><label><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events, RCA, CAPA, standards..."/></label><button type="button" onClick={() => void load()}><Search size={15}/> Search</button></section>
     {!inWorkspace ? <nav className="governance-tabs">{[["SAFETY", "Safety Events"], ["RCA", "RCA & CAPA"], ["QUALITY", "Clinical Audits"], ["ACCREDITATION", "Accreditation"], ["RISK", "Risk Register"], ["CONTROLS", "Controls"], ["CONTINUITY", "DR & MPI"]].map(([key, label]) => <button key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>{label}</button>)}</nav> : null}
     {tab === "SAFETY" ? <section className="governance-panel"><div className="governance-panel-title"><div><h2>Safety Event Register</h2><p>Confidential incident and near-miss reporting with automatic serious-event escalation.</p></div><button className="primary" onClick={() => setModal("event")}>Report Event</button></div><div className="governance-table-wrap"><table className="governance-table"><thead><tr><th>Event</th><th>Type</th><th>Severity</th><th>Department</th><th>Status</th><th>Reported</th></tr></thead><tbody>{filteredEvents.length ? filteredEvents.map((row) => <tr key={row.id}><td><strong>{row.incidentNumber}</strong><small>{row.description}</small></td><td>{text(row.incidentType)}</td><td><em className={String(row.severity).includes("3") || String(row.severity).includes("4") || String(row.severity).includes("5") ? "critical" : "normal"}>{text(row.severity)}</em></td><td>{row.departmentId}</td><td>{text(row.status)}</td><td>{date(row.reportedAt)}</td></tr>) : <tr><td colSpan={6}>No safety events found.</td></tr>}</tbody></table></div></section> : null}
     {tab === "RCA" ? <div className="governance-grid"><section className="governance-panel"><div className="governance-panel-title"><div><h2>Root Cause Analysis</h2><p>Use 5 Whys, Fishbone, timelines, evidence, and medical director approval.</p></div><button className="primary" onClick={() => setModal("rca")}>Create RCA</button></div><div className="governance-table-wrap"><table className="governance-table"><thead><tr><th>RCA</th><th>Incident</th><th>Method</th><th>Status</th><th>Action</th></tr></thead><tbody>{rcas.length ? rcas.map((row) => <tr key={row.id}><td>{row.rcaNumber}</td><td>{row.incidentId}</td><td>{text(row.methodology)}</td><td>{text(row.status)}</td><td>{row.status !== "APPROVED" ? <button className="table-action" onClick={() => void approveRca(row.id)}>Approve</button> : "Approved"}</td></tr>) : <tr><td colSpan={5}>No RCA records found.</td></tr>}</tbody></table></div></section><section className="governance-panel"><div className="governance-panel-title"><div><h2>Corrective & Preventive Actions</h2><p>Completion requires independent effectiveness verification.</p></div><button className="primary" onClick={() => setModal("capa")}>New CAPA</button></div><div className="governance-table-wrap"><table className="governance-table"><thead><tr><th>Action</th><th>Owner</th><th>Priority</th><th>Due</th><th>Verify</th></tr></thead><tbody>{capas.length ? capas.map((row) => <tr key={row.id}><td>{row.actionDescription}</td><td>{row.responsiblePersonId}</td><td>{row.priority}</td><td>{date(row.dueDate)}</td><td><button className="table-action" onClick={() => void verifyCapa(row.id, true)}>Effective</button><button className="table-action danger" onClick={() => void verifyCapa(row.id, false)}>Ineffective</button></td></tr>) : <tr><td colSpan={5}>No CAPA records found.</td></tr>}</tbody></table></div></section></div> : null}
@@ -97,6 +137,19 @@ export default function GovernanceView() {
       onClose={() => setModal("")}
       title={modal === "event" ? "Report Safety Event" : modal === "rca" ? "Create Root Cause Analysis" : modal === "capa" ? "Create CAPA" : modal === "audit" ? "Plan Clinical Audit" : modal === "standard" ? "Add Accreditation Standard" : modal === "dr" ? "Report DR Incident" : "Register Governance Risk"}
       kicker="Governance & Safety"
+      railTitle="Safety & Governance"
+      railSubtitle="Structured compliance intake"
+      stages={[
+        { key: "event", title: "Safety Event", subtitle: "Incident / near-miss" },
+        { key: "rca", title: "RCA", subtitle: "Root cause analysis" },
+        { key: "capa", title: "CAPA", subtitle: "Corrective action" },
+        { key: "audit", title: "Clinical Audit", subtitle: "Compliance sample" },
+        { key: "standard", title: "Accreditation", subtitle: "KQMH standards" },
+        { key: "risk", title: "Risk Register", subtitle: "Likelihood × impact" },
+        { key: "dr", title: "DR Incident", subtitle: "Continuity event" },
+      ]}
+      activeStage={modal || "event"}
+      onStageChange={(stage) => setModal(stage as Modal)}
       size="lg"
       saving={saving}
       onSubmit={(e) => modal && void submit(e, modal)}

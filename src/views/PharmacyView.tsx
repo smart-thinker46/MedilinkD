@@ -20,8 +20,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
-import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { WorkspaceErrorBanner, WorkspacePagination } from "../components/workspace/WorkspaceUi";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type PharmacyModal = "prescription" | "dispense" | "formulary" | "return" | "reconcile" | "antibiogram" | "workflow" | null;
 type PharmacyWorkflow = "monitor" | "waiting" | "queue" | null;
@@ -168,6 +169,7 @@ export default function PharmacyView() {
   const [notice, setNotice] = useState("");
   const [workflow, setWorkflow] = useState<PharmacyWorkflow>(null);
   const [waitingCheckInDate, setWaitingCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const { inWorkspace } = useWorkspaceShell();
 
   const [prescriptionForm, setPrescriptionForm] = useState(prescriptionDefaults);
   const [dispenseForm, setDispenseForm] = useState(dispenseDefaults);
@@ -516,20 +518,35 @@ export default function PharmacyView() {
               modal === "reconcile" ? saveReconcile :
               modal === "antibiogram" ? saveAntibiogram : saveWorkflowEvent;
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onSection = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
-      if (detail?.moduleId !== 10) return;
-      if (detail.itemId === "overview") {
+  useWorkspaceSectionSync({
+    moduleId: 10,
+    onOverview: () => {
+      setModal(null);
+      setWorkflow(null);
+      setShowOrdersWorklist(false);
+    },
+    onAction: (actionId, modalKey) => {
+      setWorkflow(null);
+      if (actionId === "orders-wl") {
         setModal(null);
-        setWorkflow(null);
-        setShowOrdersWorklist(false);
+        setShowOrdersWorklist(true);
+        return;
       }
-    };
-    window.addEventListener("hmis:workspace-section-select", onSection);
-    return () => window.removeEventListener("hmis:workspace-section-select", onSection);
-  }, []);
+      setShowOrdersWorklist(false);
+      const key = (modalKey || actionId) as PharmacyModal;
+      if (key === "prescription" || key === "formulary" || key === "reconcile" || key === "return" || key === "antibiogram" || key === "workflow") {
+        openModal(key);
+        return;
+      }
+      if (key === "dispense") {
+        if (!selected) {
+          setToast("Select a prescription from the worklist before dispensing.");
+          return;
+        }
+        openModal("dispense", selected);
+      }
+    },
+  });
 
   return (
     <div className="nursing-view pharmacy-view">
@@ -540,9 +557,13 @@ export default function PharmacyView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setModal(null); setWorkflow(null); setShowOrdersWorklist(true); }}><Layers size={15} /> Orders Worklist</button>
-          <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("prescription"); }}><Pill size={15} /> New Prescription</button>
-          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("formulary"); }}><BookOpenCheck size={15} /> Formulary</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setModal(null); setWorkflow(null); setShowOrdersWorklist(true); }}><Layers size={15} /> Orders Worklist</button>
+              <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("prescription"); }}><Pill size={15} /> New Prescription</button>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => { setWorkflow(null); setShowOrdersWorklist(false); openModal("formulary"); }}><BookOpenCheck size={15} /> Formulary</button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -703,12 +724,31 @@ export default function PharmacyView() {
       </div>
       </div>
 
-      <FormDialog
+      <StagedFormModal
         open={Boolean(modal)}
         onClose={() => setModal(null)}
-        title={modal ? modalTitle(modal) : "Pharmacy Form"}
-        kicker="Pharmacy"
-        size="lg"
+        moduleTitle="Pharmacy"
+        moduleSubtitle="Dispensing & stewardship stages"
+        stages={[
+          { key: "prescription", title: "Prescription", subtitle: "New order" },
+          { key: "dispense", title: "Dispense", subtitle: "Batch & witness", disabled: !selected, requiresSelection: true },
+          { key: "workflow", title: "Counsel / Event", subtitle: "Handover & note", disabled: !selected, requiresSelection: true },
+          { key: "return", title: "Drug Return", subtitle: "Credit & restock" },
+          { key: "formulary", title: "Formulary", subtitle: "KEML & pricing" },
+          { key: "reconcile", title: "Controlled Reg.", subtitle: "Monthly balance" },
+          { key: "antibiogram", title: "Stewardship", subtitle: "Resistance rules" },
+        ]}
+        activeStage={modal || "prescription"}
+        onStageChange={(stage) => openModal(stage as PharmacyModal, selected || undefined)}
+        heading={modal ? modalTitle(modal) : "Pharmacy Form"}
+        description="Complete dispensing, safety verification, or stewardship details before saving."
+        banner={{
+          label: "SELECTED PRESCRIPTION",
+          title: selected ? patientName(selected) : "No Prescription Selected",
+          line: selected ? `${selected.medication || "Medication"} · ${statusLabel(selected)}` : `${prescriptions.length} queue items`,
+          chip: safety?.controlledStatus || selected?.controlledStatus ? "CONTROLLED" : selected ? statusLabel(selected) : "READY",
+          chipTone: safety && !safety.canDispense ? "bad" : safety?.controlledStatus ? "warn" : "ok",
+        }}
         saving={Boolean(saving)}
         onSubmit={formSubmit}
         submitLabel="Save"
@@ -722,7 +762,7 @@ export default function PharmacyView() {
           {modal === "antibiogram" ? <AntibiogramFields form={antibiogramForm} setForm={setAntibiogramForm} rules={antibiogram} /> : null}
           {modal === "workflow" ? <WorkflowFields form={workflowForm} setForm={setWorkflowForm} /> : null}
         </div>
-      </FormDialog>
+      </StagedFormModal>
 
       {showOrdersWorklist && (
         <OrderInbox
@@ -738,14 +778,13 @@ export default function PharmacyView() {
   );
 }
 
-function WorkflowRail({ action, tone }: { action: string; tone: string }) { return <div className={`unified-rail-details tone-${tone}`} aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{action}</b><span>In progress</span></div></div>; }
-
 function modalTitle(modal: PharmacyModal) {
   if (modal === "prescription") return "New Prescription";
   if (modal === "dispense") return "Verify and Dispense";
   if (modal === "formulary") return "Drug Formulary Item";
   if (modal === "return") return "Drug Return";
   if (modal === "reconcile") return "Controlled Register Reconciliation";
+  if (modal === "workflow") return "Pharmacy Handover & Counselling";
   return "Antimicrobial Stewardship Rule";
 }
 

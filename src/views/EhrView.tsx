@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { hmisConfirm, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormPanel } from "../components/workspace/StagedFormModal";
 
 import {
   Activity,
@@ -134,7 +135,17 @@ const vitalSeverity = (key: string, value: number) => {
   return "normal";
 };
 
-function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: () => void }) {
+function EhrPatientDetail({
+  patientId,
+  initialTab,
+  onTabChange,
+  onBack,
+}: {
+  patientId: string;
+  initialTab?: TabKey;
+  onTabChange?: (tab: TabKey) => void;
+  onBack: () => void;
+}) {
   const [patient, setPatient] = useState<any>(null);
   const [timelineBundle, setTimelineBundle] = useState<any>({});
   const [timeline, setTimeline] = useState<any[]>([]);
@@ -142,14 +153,26 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
   const [movementTimeline, setMovementTimeline] = useState<any[]>([]);
   const [currentLocation, setCurrentLocation] = useState<any>(null);
   const [vitals, setVitals] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<TabKey>("timeline");
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab || "timeline");
   const { inWorkspace } = useWorkspaceShell();
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   useWorkspaceSectionSync<TabKey>({
     moduleId: 6,
     validTabs: ["timeline", "notes", "documents", "forms", "consent", "orders", "vitals", "ai"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("timeline"),
+    onTab: (next) => {
+      setActiveTab(next);
+      onTabChange?.(next);
+      if (next !== "forms") setShowFormBuilder(false);
+    },
+    onOverview: () => {
+      setActiveTab("timeline");
+      onTabChange?.("timeline");
+      setShowFormBuilder(false);
+    },
   });
   const [timelineTypeFilter, setTimelineTypeFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState(true);
@@ -907,33 +930,33 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
               ))}
             </select>
           ) : null}
-          <button type="button" className="emr-primary-btn" style={{ borderRadius: "0px" }} onClick={createVisit} disabled={savingNote}>
+          <button type="button" className="emr-primary-btn" onClick={createVisit} disabled={savingNote}>
             <PlusCircle size={16} /> Open Encounter
           </button>
-          <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={exportMedicalRecordJson}>
+          <button type="button" className="emr-finalize-btn" onClick={exportMedicalRecordJson}>
             <Download size={16} /> Export JSON
           </button>
-          <button type="button" className="emr-finalize-btn" style={{ borderRadius: "0px" }} onClick={() => window.print()}>
+          <button type="button" className="emr-finalize-btn" onClick={() => window.print()}>
             <Printer size={16} /> Print Record
           </button>
         </div>
       </div>
 
       {allergies.length > 0 ? (
-        <div className="emr-allergy-banner" style={{ borderRadius: "0px" }}>
+        <div className="emr-allergy-banner">
           <AlertTriangle size={18} />
           <strong>Allergies:</strong>
           <span>{allergies.join(" · ")}</span>
         </div>
       ) : (
-        <div className="emr-safe-banner" style={{ borderRadius: "0px" }}><CheckCircle2 size={18} /> No allergies documented. Confirm allergy status during prescribing.</div>
+        <div className="emr-safe-banner"><CheckCircle2 size={18} /> No allergies documented. Confirm allergy status during prescribing.</div>
       )}
-      {currentLocation ? <div className="emr-safe-banner" style={{ borderRadius: "0px" }}><Activity size={18} /><strong>Current location:</strong><span>{currentLocation.module} · {currentLocation.location}{currentLocation.responsibleTeam ? ` · ${currentLocation.responsibleTeam}` : ""}</span></div> : null}
+      {currentLocation ? <div className="emr-safe-banner"><Activity size={18} /><strong>Current location:</strong><span>{currentLocation.module} · {currentLocation.location}{currentLocation.responsibleTeam ? ` · ${currentLocation.responsibleTeam}` : ""}</span></div> : null}
 
-      {notice ? <div className={`module-notice-toast is-${notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("could not") ? "error" : "success"}`} style={{ borderRadius: "0px" }} role="status"><div><strong>EMR &amp; Clinical Notes</strong><span>{notice}</span></div><button type="button" className="module-notice-close" onClick={() => setNotice("")}>×</button></div> : null}
+      {notice ? <div className={`module-notice-toast is-${notice.toLowerCase().includes("failed") || notice.toLowerCase().includes("could not") ? "error" : "success"}`} role="status"><div><strong>EMR &amp; Clinical Notes</strong><span>{notice}</span></div><button type="button" className="module-notice-close" onClick={() => setNotice("")}>×</button></div> : null}
 
       <div className="emr-layout">
-        <aside className="emr-side" style={{ borderRadius: "0px" }}>
+        <aside className="emr-side">
           <section>
             <h2><ClipboardList size={16} /> Problem List</h2>
             {problemList.length === 0 ? <p className="emr-muted">No chronic problems recorded.</p> : problemList.map((problem) => (
@@ -968,7 +991,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
               { label: "Forms Completed", value: (timelineBundle?.formEntries || []).length, tab: "forms", icon: ClipboardCheck },
               { label: "Consents & Signatures", value: (timelineBundle?.consents || []).length + (timelineBundle?.signatures || []).length, tab: "consent", icon: ShieldCheck },
             ].map(({ label, value, tab, icon: Icon }) => (
-              <button key={label} type="button" className="emr-stat-card" style={{ borderRadius: "0px" }} onClick={() => setActiveTab(tab as TabKey)}>
+              <button key={label} type="button" className="emr-stat-card" onClick={() => setActiveTab(tab as TabKey)}>
                 <Icon size={17} />
                 <span>{label}</span>
                 <strong>{value}</strong>
@@ -988,7 +1011,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
               ["vitals", "Vital Trends", HeartPulse],
               ["ai", "AI Assist", Bot],
             ].map(([key, label, Icon]: any) => (
-              <button key={key} type="button" className={activeTab === key ? "active" : ""} style={{ borderRadius: "0px" }} onClick={() => setActiveTab(key)}>
+              <button key={key} type="button" className={activeTab === key ? "active" : ""} onClick={() => setActiveTab(key)}>
                 <Icon size={15} /> {label}
               </button>
             ))}
@@ -997,7 +1020,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
 
           {/* 1. UNIFIED TIMELINE */}
           {activeTab === "timeline" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card">
               <div className="emr-card-head">
                 <h2>Unified Cross-Module Patient Timeline</h2>
                 <span>{filteredTimelineEvents.length} of {timelineEvents.length} events</span>
@@ -1112,11 +1135,22 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           {activeTab === "documents" ? (
             <section className="emr-card ml-card" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <div className="emr-card-head"><h2>Patient Uploaded Documents &amp; External Records</h2><span>{(timelineBundle?.documents || []).length} authorised record(s)</span></div>
-              <form onSubmit={uploadPatientDocument} className="ml-form-section">
-                <div className="ml-form-section-head">
-                  <h4>Upload External or Scanned Record</h4>
-                  <p>Attach a document to the longitudinal patient record with access clearance.</p>
-                </div>
+              <StagedFormPanel
+                moduleTitle="EMR Documents"
+                moduleSubtitle="Record attachment workflow"
+                stages={[
+                  { key: "documents", title: "Upload Document", subtitle: "Category & file" },
+                  { key: "forms", title: "Dynamic Forms", subtitle: "Specialty templates" },
+                  { key: "consent", title: "Consent & Sign", subtitle: "Signatures & witness" },
+                ]}
+                activeStage="documents"
+                onStageChange={(stage) => setActiveTab(stage as any)}
+                heading="Upload External or Scanned Record"
+                description="Attach a document to the longitudinal patient record with access clearance."
+                banner={{ label: "EMR PATIENT", title: fullName(patient), chip: "DOCUMENTS", chipTone: "ok" }}
+                onSubmit={uploadPatientDocument}
+                submitLabel="Upload to Patient Record"
+              >
                 <div className="ml-form-grid-2">
                   <label className="ml-form-field"><span>Category</span><select className="ml-form-input" value={docUpload.documentType} onChange={(e) => setDocUpload({ ...docUpload, documentType: e.target.value })}><option>External Investigation Report</option><option>Referral Letter</option><option>Consent Form</option><option>Scanned Paper Record</option><option>Discharge Summary</option><option>Insurance Pre-auth</option></select></label>
                   <label className="ml-form-field"><span>Title <em className="ml-form-required">*</em></span><input className="ml-form-input" value={docUpload.title} onChange={(e) => setDocUpload({ ...docUpload, title: e.target.value })} required /></label>
@@ -1124,10 +1158,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
                   <label className="ml-form-field"><span>Select File</span><input type="file" className="ml-form-input" accept=".pdf,.jpg,.jpeg,.png,.tif,.txt,.csv,.docx,.xlsx" onChange={handleUploadFileChange} /></label>
                   <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}><span>Notes / Extracted Text</span><textarea className="ml-form-input" value={docUpload.ocrText} onChange={(e) => setDocUpload({ ...docUpload, ocrText: e.target.value })} /></label>
                 </div>
-                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
-                  <button type="submit" className="ml-btn ml-btn-primary"><UploadCloud size={15} /> Upload to Patient Record</button>
-                </div>
-              </form>
+              </StagedFormPanel>
               {(timelineBundle?.documents || []).map((doc: any) => (
                 <div key={doc.id} style={{ padding: "10px 12px", border: "1px solid var(--ml-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.78rem" }}>
                   <div>
@@ -1150,19 +1181,28 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
                 </button>
               </div>
               {showFormBuilder ? (
-                <form onSubmit={saveFormTemplateDefinition} className="ml-form-section">
-                  <div className="ml-form-section-head">
-                    <h4>Publish Declarative Form Template</h4>
-                  </div>
+                <StagedFormPanel
+                  moduleTitle="EMR Form Builder"
+                  moduleSubtitle="Declarative templates"
+                  stages={[
+                    { key: "documents", title: "Upload Document", subtitle: "Category & file" },
+                    { key: "forms", title: "Form Builder", subtitle: "Specialty schema" },
+                    { key: "consent", title: "Consent & Sign", subtitle: "Signatures & witness" },
+                  ]}
+                  activeStage="forms"
+                  onStageChange={(stage) => setActiveTab(stage as any)}
+                  heading="Publish Declarative Form Template"
+                  description="Define structured JSON clinical form fields for specialty workflows."
+                  banner={{ label: "FORM BUILDER", title: builderForm.title || "New Template", chip: "DRAFT", chipTone: "mid" }}
+                  onSubmit={saveFormTemplateDefinition}
+                  submitLabel="Publish Declarative Form"
+                >
                   <div className="ml-form-grid-2">
                     <label className="ml-form-field"><span>Form Title <em className="ml-form-required">*</em></span><input className="ml-form-input" value={builderForm.title} onChange={(e) => setBuilderForm({ ...builderForm, title: e.target.value })} required /></label>
                     <label className="ml-form-field"><span>Department / Specialty <em className="ml-form-required">*</em></span><input className="ml-form-input" value={builderForm.specialty} onChange={(e) => setBuilderForm({ ...builderForm, specialty: e.target.value })} required /></label>
                     <label className="ml-form-field" style={{ gridColumn: "1 / -1" }}><span>Declarative Fields Schema (JSON)</span><textarea rows={6} className="ml-form-input" value={builderForm.fieldsJson} onChange={(e) => setBuilderForm({ ...builderForm, fieldsJson: e.target.value })} /></label>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
-                    <button type="submit" className="ml-btn ml-btn-primary">Publish Declarative Form</button>
-                  </div>
-                </form>
+                </StagedFormPanel>
               ) : null}
 
               <div className="ml-form-section">
@@ -1232,10 +1272,22 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           {activeTab === "consent" ? (
             <section className="emr-card ml-card" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <div className="emr-card-head"><h2>Consent Workflows &amp; Clinician Signatures</h2></div>
-              <form onSubmit={submitConsentWorkflow} className="ml-form-section">
-                <div className="ml-form-section-head">
-                  <h4>Record Informed Consent</h4>
-                </div>
+              <StagedFormPanel
+                moduleTitle="EMR Consent"
+                moduleSubtitle="Informed consent workflow"
+                stages={[
+                  { key: "documents", title: "Upload Document", subtitle: "Category & file" },
+                  { key: "forms", title: "Dynamic Forms", subtitle: "Specialty templates" },
+                  { key: "consent", title: "Consent & Sign", subtitle: "Signatures & witness" },
+                ]}
+                activeStage="consent"
+                onStageChange={(stage) => setActiveTab(stage as any)}
+                heading="Record Informed Consent"
+                description="Capture informed consent, witness attestation, and signature references."
+                banner={{ label: "EMR PATIENT", title: fullName(patient), chip: consentForm.decision, chipTone: consentForm.decision === "DECLINED" ? "warn" : "ok" }}
+                onSubmit={submitConsentWorkflow}
+                submitLabel="Record Informed Consent"
+              >
                 <div className="ml-form-grid-2">
                   <label className="ml-form-field"><span>Consent Type</span><select className="ml-form-input" value={consentForm.consentType} onChange={(e) => setConsentForm({ ...consentForm, consentType: e.target.value })}><option value="PROCEDURE_SPECIFIC_CONSENT">Procedure Consent</option><option value="SURGICAL_CONSENT">Surgical Consent</option><option value="ANAESTHESIA_CONSENT">Anaesthesia Consent</option><option value="BLOOD_TRANSFUSION_CONSENT">Blood Transfusion Consent</option><option value="HIV_TESTING_CONSENT">HIV Testing Consent</option></select></label>
                   <label className="ml-form-field"><span>Consented / Declined By</span><input className="ml-form-input" value={consentForm.consentGivenBy} onChange={(e) => setConsentForm({ ...consentForm, consentGivenBy: e.target.value })} placeholder={fullName(patient)} /></label>
@@ -1245,10 +1297,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
                   <label className="ml-form-field"><span>Witness Signature Reference</span><input className="ml-form-input" value={consentForm.witnessSignature} onChange={(e) => setConsentForm({ ...consentForm, witnessSignature: e.target.value })} placeholder="Witness attestation / ref" /></label>
                   <label className="ml-form-field"><span>Decision</span><select className="ml-form-input" value={consentForm.decision} onChange={(e) => setConsentForm({ ...consentForm, decision: e.target.value })}><option value="CONSENTED">ACCEPTED / CONSENTED</option><option value="DECLINED">DECLINED</option></select></label>
                 </div>
-                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
-                  <button type="submit" className="ml-btn ml-btn-primary">Record Informed Consent</button>
-                </div>
-              </form>
+              </StagedFormPanel>
               <h4>Recorded Patient Consents ({(timelineBundle?.consents || []).length})</h4>
               {(timelineBundle?.consents || []).map((c: any) => (
                 <div key={c.id || c.consentId} style={{ padding: "8px 12px", border: "1px solid var(--ml-border)", borderRadius: "var(--ml-radius-md)", background: "var(--ml-surface-2)", marginBottom: "6px", fontSize: "0.78rem" }}>
@@ -1265,7 +1314,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           ) : null}
 
           {activeTab === "orders" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card">
               <div className="emr-card-head"><h2>Clinical Order Management</h2><span>{orders.length} tracked orders</span></div>
               {criticalResults.length > 0 ? <div className="emr-allergy-banner"><AlertTriangle size={18} /><strong>Critical result inbox:</strong><span>{criticalResults.length} result(s) require acknowledgement.</span></div> : null}
               {criticalResults.map(({ order, result }) => <div key={result.id} className="emr-problem"><strong>{order.orderNumber || order.orderType} · Critical result</strong><span>{result.criticalReason || result.interpretation || "Immediate clinical review required."} <button type="button" className="emr-primary-btn" onClick={() => acknowledgeCriticalResult(order.id, result.id)}>Acknowledge</button></span></div>)}
@@ -1292,7 +1341,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           ) : null}
 
           {activeTab === "vitals" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card">
               <div className="emr-card-head"><h2>Vital Signs Trending</h2><span>{vitals.length} recordings</span></div>
               <div className="emr-chart-grid">
                 <VitalTrend title="Blood pressure systolic" metric="bp" rows={vitals} unit="mmHg" />
@@ -1305,7 +1354,7 @@ function EhrPatientDetail({ patientId, onBack }: { patientId: string; onBack: ()
           ) : null}
 
           {activeTab === "ai" ? (
-            <section className="emr-card" style={{ borderRadius: "0px" }}>
+            <section className="emr-card">
               <div className="emr-card-head"><h2>AI-Assisted Documentation</h2><span>Suggestions require clinician review</span></div>
               <div className="emr-ai-panel">
                 <div>
@@ -1516,7 +1565,7 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
     status: patientStatus(row),
     registered: formatRegistrationDate(row),
     action: (
-      <button type="button" onClick={() => onSelectPatient(row.id)} className="emr-view-btn" style={{ borderRadius: "0px" }}>
+      <button type="button" onClick={() => onSelectPatient(row.id)} className="emr-view-btn">
         <Eye size={15} /> View Medical Record
       </button>
     ),
@@ -1562,7 +1611,7 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
         <button
           className="topbar-logout-btn"
           type="button"
-          style={{ borderRadius: "0px" }}
+         
           onClick={() => {
             const firstPatient = patients[0];
             if (firstPatient?.id) onSelectPatient(firstPatient.id);
@@ -1578,16 +1627,55 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
 
 export default function EHRView({ initialPatientId }: { initialPatientId?: string }) {
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(initialPatientId || null);
+  const [preferredTab, setPreferredTab] = useState<TabKey>("timeline");
+  const [sidebarHint, setSidebarHint] = useState("");
 
   useEffect(() => {
     if (initialPatientId) setSelectedPatientId(initialPatientId);
   }, [initialPatientId]);
 
+  useWorkspaceSectionSync<TabKey>({
+    moduleId: 6,
+    validTabs: ["timeline", "notes", "documents", "forms", "consent", "orders", "vitals", "ai"],
+    onTab: (next) => {
+      setPreferredTab(next);
+      if (!selectedPatientId) {
+        setSidebarHint(`Select a patient below to open their ${next.toUpperCase()} tab.`);
+        window.setTimeout(() => setSidebarHint(""), 4500);
+      }
+    },
+    onOverview: () => {
+      setPreferredTab("timeline");
+      setSidebarHint("");
+      setSelectedPatientId(null);
+    },
+  });
+
   if (selectedPatientId) {
-    return <EhrPatientDetail patientId={selectedPatientId} onBack={() => setSelectedPatientId(null)} />;
+    return (
+      <EhrPatientDetail
+        patientId={selectedPatientId}
+        initialTab={preferredTab}
+        onTabChange={setPreferredTab}
+        onBack={() => setSelectedPatientId(null)}
+      />
+    );
   }
 
-  return <EhrIndexList onSelectPatient={(id) => setSelectedPatientId(id)} />;
+  return (
+    <>
+      {sidebarHint ? (
+        <div className="module-notice-toast is-info" role="status" aria-live="polite">
+          <div>
+            <strong>EMR &amp; Clinical Records</strong>
+            <span>{sidebarHint}</span>
+          </div>
+          <button type="button" className="module-notice-close" onClick={() => setSidebarHint("")} aria-label="Dismiss hint">×</button>
+        </div>
+      ) : null}
+      <EhrIndexList onSelectPatient={(id) => { setSidebarHint(""); setSelectedPatientId(id); }} />
+    </>
+  );
 }
 
 export { EHRView, EHRView as EhrView };

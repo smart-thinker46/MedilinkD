@@ -14,10 +14,12 @@ import {
   RefreshCw,
   Send,
   Smartphone,
-  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const CHANNELS = ["SMS", "WHATSAPP", "EMAIL"];
 const COMPLAINT_CATEGORIES = ["CLINICAL", "STAFF_BEHAVIOUR", "FACILITY", "BILLING_ISSUE", "FOOD_QUALITY", "OTHER"];
@@ -39,6 +41,7 @@ const dateTime = (value: any) => {
 const tone = (message: string) => (/failed|unable|required|overdue|breached|low/i.test(message) ? "warning" : "success");
 
 export default function PatientFeedbackView() {
+  const { inWorkspace } = useWorkspaceShell();
   const [dashboard, setDashboard] = useState<any>({});
   const [quality, setQuality] = useState<any>({});
   const [configuration, setConfiguration] = useState<any>({});
@@ -103,6 +106,17 @@ export default function PatientFeedbackView() {
     void load();
   }, []);
   useLiveRefresh(load, { intervalMs: 60000 });
+
+  useWorkspaceSectionSync({
+    moduleId: 31,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "complaint" || action === "response" || action === "artifact") setModal(action);
+      else if (action === "sla") void runSla();
+      else if (action === "distribution") void runDistribution();
+      else if (action === "rate") void reviewResponseRate();
+    },
+  });
 
   const filteredComplaints = useMemo(() => {
     if (filter === "ALL") return complaints;
@@ -250,10 +264,14 @@ export default function PatientFeedbackView() {
           <p>Automated post-visit surveys, complaint routing, SLA response tracking, and closure follow-up.</p>
         </div>
         <div className="feedback-header-actions">
-          <button className="feedback-btn green" onClick={() => setModal("complaint")}><Plus size={17} /> Log Complaint</button>
-          <button className="feedback-btn blue" onClick={() => setModal("response")} disabled={!selectedComplaint}><MessageSquare size={17} /> Respond / Resolve</button>
-          <button className="feedback-btn purple" onClick={() => setModal("artifact")}><Plus size={17} /> Other Feedback</button>
-          <button className="feedback-btn ghost" onClick={() => void load()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="feedback-btn green" onClick={() => setModal("complaint")}><Plus size={17} /> Log Complaint</button>
+              <button type="button" className="feedback-btn blue" onClick={() => setModal("response")} disabled={!selectedComplaint}><MessageSquare size={17} /> Respond / Resolve</button>
+              <button type="button" className="feedback-btn purple" onClick={() => setModal("artifact")}><Plus size={17} /> Other Feedback</button>
+            </>
+          ) : null}
+          <button type="button" className="feedback-btn ghost" onClick={() => void load()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
         </div>
       </header>
 
@@ -265,6 +283,36 @@ export default function PatientFeedbackView() {
           return <article key={stat.label}><Icon size={18} /><span>{stat.label}</span><strong>{stat.value}</strong></article>;
         })}
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Complaint Status Mix"
+          subtitle="Open, responded, overdue & resolved complaints"
+          centerLabel="Complaints"
+          data={Object.entries(
+            complaints.reduce((acc: Record<string, number>, row: any) => {
+              const st = row.overdue ? "Overdue" : pretty(row.status || "OPEN");
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /overdue/i.test(label) ? "#dc2626" : /resolved|closed/i.test(label) ? "#16a34a" : ["#2563eb", "#f59e0b", "#7c3aed"][idx % 3],
+          }))}
+          emptyText="No complaints recorded yet."
+        />
+        <BarChartCard
+          title="Complaints by Category"
+          subtitle="Volume routed per service category"
+          data={COMPLAINT_CATEGORIES.map((cat, idx) => ({
+            label: pretty(cat),
+            value: complaints.filter((c) => String(c.category || "").toUpperCase() === cat).length,
+            color: ["#dc2626", "#f97316", "#2563eb", "#f59e0b", "#0d9488", "#7c3aed"][idx % 6],
+          }))}
+          emptyText="No complaint categories logged yet."
+        />
+      </ChartRow>
 
       <section className="feedback-grid feedback-grid-top">
         <form className="feedback-panel feedback-form" onSubmit={dispatchVisit}>
@@ -340,70 +388,62 @@ export default function PatientFeedbackView() {
         </div>
       </section>
 
-      {modal === "complaint" ? (
-        <div className="feedback-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="feedback-modal is-green">
-            <header>
-              <div><span>Complaint Intake</span><h2>Log & Route Complaint</h2></div>
-              <button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button>
-            </header>
-            <form className="feedback-modal-form" onSubmit={logComplaint}>
-              <label><span>Patient ID</span><input value={complaintForm.patientId} onChange={(event) => setComplaintForm({ ...complaintForm, patientId: event.target.value })} placeholder="Patient ID" /></label>
-              <label><span>Visit ID</span><input value={complaintForm.visitId} onChange={(event) => setComplaintForm({ ...complaintForm, visitId: event.target.value })} placeholder="Visit ID" /></label>
-              <label><span>Source</span><select value={complaintForm.source} onChange={(event) => setComplaintForm({ ...complaintForm, source: event.target.value })}>{SOURCES.map((source) => <option key={source} value={source}>{pretty(source)}</option>)}</select></label>
-              <label><span>Category</span><select value={complaintForm.category} onChange={(event) => setComplaintForm({ ...complaintForm, category: event.target.value })}>{COMPLAINT_CATEGORIES.map((category) => <option key={category} value={category}>{pretty(category)}</option>)}</select></label>
-              <label className="wide"><span>Department</span><input value={complaintForm.department} onChange={(event) => setComplaintForm({ ...complaintForm, department: event.target.value })} /></label>
-              <label className="wide"><span>Complaint</span><textarea value={complaintForm.description} onChange={(event) => setComplaintForm({ ...complaintForm, description: event.target.value })} placeholder="Complaint details" /></label>
-              <footer>
-                <button type="button" onClick={() => setModal("")}>Cancel</button>
-                <button disabled={saving === "complaint"}><Send size={16} /> {saving === "complaint" ? "Logging..." : "Log & Route"}</button>
-              </footer>
-            </form>
+      <StagedFormModal
+        open={Boolean(modal)}
+        onClose={() => setModal("")}
+        moduleTitle="Patient Feedback"
+        moduleSubtitle="Complaints, compliments & SLA resolution"
+        stages={[
+          { key: "complaint", title: "Log Complaint", subtitle: "Route & start SLA" },
+          { key: "response", title: "Respond / Resolve", subtitle: "Management outcome", disabled: !selectedComplaint },
+          { key: "artifact", title: "Other Feedback", subtitle: "Compliments & ideas" },
+        ]}
+        activeStage={modal || "complaint"}
+        onStageChange={(stage) => {
+          if (stage === "complaint" || stage === "artifact" || (stage === "response" && selectedComplaint)) setModal(stage);
+        }}
+        banner={modal === "response" && selectedComplaint ? { label: "COMPLAINT", title: pretty(selectedComplaint.category), line: selectedComplaint.routedTo || "Assigned queue", chip: pretty(selectedComplaint.status), chipTone: selectedComplaint.overdue ? "bad" : "mid" } : undefined}
+        heading={modal === "complaint" ? "Log & Route Complaint" : modal === "response" ? "Response & Resolution" : "Record Feedback"}
+        description={modal === "complaint" ? "Complaints are routed by category and start an automatic SLA clock." : modal === "response" ? "Save a management response or resolve and notify the patient." : "Log compliments, suggestions, service recovery, or anonymous feedback."}
+        onSubmit={modal === "complaint" ? logComplaint : modal === "artifact" ? createArtifact : undefined}
+        submitLabel={modal === "complaint" ? (saving === "complaint" ? "Logging..." : "Log & Route") : (saving === "artifact" ? "Saving..." : "Save Feedback")}
+        saving={Boolean(saving)}
+        hideFooter={modal === "response"}
+        hidePrevNext
+      >
+        {modal === "complaint" ? (
+          <div className="feedback-modal-form" style={{ padding: 0 }}>
+            <label><span>Patient ID</span><input value={complaintForm.patientId} onChange={(event) => setComplaintForm({ ...complaintForm, patientId: event.target.value })} placeholder="Patient ID" /></label>
+            <label><span>Visit ID</span><input value={complaintForm.visitId} onChange={(event) => setComplaintForm({ ...complaintForm, visitId: event.target.value })} placeholder="Visit ID" /></label>
+            <label><span>Source</span><select value={complaintForm.source} onChange={(event) => setComplaintForm({ ...complaintForm, source: event.target.value })}>{SOURCES.map((source) => <option key={source} value={source}>{pretty(source)}</option>)}</select></label>
+            <label><span>Category</span><select value={complaintForm.category} onChange={(event) => setComplaintForm({ ...complaintForm, category: event.target.value })}>{COMPLAINT_CATEGORIES.map((category) => <option key={category} value={category}>{pretty(category)}</option>)}</select></label>
+            <label className="wide"><span>Department</span><input value={complaintForm.department} onChange={(event) => setComplaintForm({ ...complaintForm, department: event.target.value })} /></label>
+            <label className="wide"><span>Complaint</span><textarea value={complaintForm.description} onChange={(event) => setComplaintForm({ ...complaintForm, description: event.target.value })} placeholder="Complaint details" required /></label>
           </div>
-        </div>
-      ) : null}
-
-      {modal === "response" ? (
-        <div className="feedback-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="feedback-modal is-blue">
-            <header>
-              <div><span>Response & Resolution</span><h2>{selectedComplaint ? pretty(selectedComplaint.category) : "No complaint selected"}</h2></div>
-              <button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button>
-            </header>
-            <div className="feedback-modal-context">
-              <strong>{selectedComplaint?.routedTo || "Select a complaint"}</strong>
-              <span>{selectedComplaint ? `${pretty(selectedComplaint.status)} | due ${dateTime(selectedComplaint.responseDueAt)}` : "Choose a complaint from the SLA queue first."}</span>
+        ) : null}
+        {modal === "response" ? (
+          <div className="feedback-modal-form compact" style={{ padding: 0 }}>
+            <label className="wide"><span>Management Response</span><textarea value={responseForm.response} onChange={(event) => setResponseForm({ ...responseForm, response: event.target.value })} placeholder="Response or outcome for patient" /></label>
+            <label className="wide"><span>Root Cause</span><input value={responseForm.rootCauseIdentified} onChange={(event) => setResponseForm({ ...responseForm, rootCauseIdentified: event.target.value })} placeholder="Root cause identified" /></label>
+            <label className="wide"><span>Prevention Measures</span><textarea value={responseForm.preventionMeasures} onChange={(event) => setResponseForm({ ...responseForm, preventionMeasures: event.target.value })} placeholder="Preventive action" /></label>
+            <label className="notify-field"><span>Notify By</span><select value={responseForm.notificationChannel} onChange={(event) => setResponseForm({ ...responseForm, notificationChannel: event.target.value })}>{CHANNELS.map((channel) => <option key={channel}>{channel}</option>)}</select></label>
+            <div className="wide" style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "10px" }}>
+              <button type="button" className="feedback-btn ghost" onClick={() => setModal("")}>Cancel</button>
+              <button type="button" className="feedback-btn blue" onClick={respond} disabled={!selectedComplaint || saving === "respond"}><MessageSquare size={16} /> Save Response</button>
+              <button type="button" className="feedback-btn green" onClick={resolve} disabled={!selectedComplaint || saving === "resolve"}><CheckCircle2 size={16} /> Resolve & Notify</button>
             </div>
-            <form className="feedback-modal-form compact" onSubmit={(event) => event.preventDefault()}>
-              <label className="wide"><span>Management Response</span><textarea value={responseForm.response} onChange={(event) => setResponseForm({ ...responseForm, response: event.target.value })} placeholder="Response or outcome for patient" /></label>
-              <label className="wide"><span>Root Cause</span><input value={responseForm.rootCauseIdentified} onChange={(event) => setResponseForm({ ...responseForm, rootCauseIdentified: event.target.value })} placeholder="Root cause identified" /></label>
-              <label className="wide"><span>Prevention Measures</span><textarea value={responseForm.preventionMeasures} onChange={(event) => setResponseForm({ ...responseForm, preventionMeasures: event.target.value })} placeholder="Preventive action" /></label>
-              <label className="notify-field"><span>Notify By</span><select value={responseForm.notificationChannel} onChange={(event) => setResponseForm({ ...responseForm, notificationChannel: event.target.value })}>{CHANNELS.map((channel) => <option key={channel}>{channel}</option>)}</select></label>
-              <footer>
-                <button type="button" onClick={() => setModal("")}>Cancel</button>
-                <button type="button" onClick={respond} disabled={!selectedComplaint || saving === "respond"}><MessageSquare size={16} /> Save Response</button>
-                <button type="button" className="green" onClick={resolve} disabled={!selectedComplaint || saving === "resolve"}><CheckCircle2 size={16} /> Resolve & Notify</button>
-              </footer>
-            </form>
           </div>
-        </div>
-      ) : null}
-
-      {modal === "artifact" ? (
-        <div className="feedback-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="feedback-modal is-purple">
-            <header><div><span>Patient Experience</span><h2>Record Feedback</h2></div><button onClick={() => setModal("")} aria-label="Close"><X size={18} /></button></header>
-            <form className="feedback-modal-form" onSubmit={createArtifact}>
-              <label><span>Feedback type</span><select value={artifactKind} onChange={(event) => setArtifactKind(event.target.value)}><option value="COMPLIMENT">Compliment</option><option value="SUGGESTION">Suggestion</option><option value="SERVICE_RECOVERY">Service recovery</option><option value="ANONYMOUS">Anonymous feedback</option><option value="CAMPAIGN">Survey campaign</option></select></label>
-              <label><span>Patient ID (optional)</span><input value={artifactForm.patientId} onChange={(event) => setArtifactForm({ ...artifactForm, patientId: event.target.value })} placeholder="Leave blank for anonymous" /></label>
-              <label><span>Department</span><input value={artifactForm.department} onChange={(event) => setArtifactForm({ ...artifactForm, department: event.target.value })} placeholder="Department or service" /></label>
-              <label><span>Title</span><input value={artifactForm.title} onChange={(event) => setArtifactForm({ ...artifactForm, title: event.target.value })} placeholder="Short summary" /></label>
-              <label className="wide"><span>Details</span><textarea value={artifactForm.description} onChange={(event) => setArtifactForm({ ...artifactForm, description: event.target.value })} placeholder="Describe the feedback, suggestion, or recovery action" /></label>
-              <footer><button type="button" onClick={() => setModal("")}>Cancel</button><button disabled={saving === "artifact"}><Send size={16} /> {saving === "artifact" ? "Saving..." : "Save Feedback"}</button></footer>
-            </form>
+        ) : null}
+        {modal === "artifact" ? (
+          <div className="feedback-modal-form" style={{ padding: 0 }}>
+            <label><span>Feedback type</span><select value={artifactKind} onChange={(event) => setArtifactKind(event.target.value)}><option value="COMPLIMENT">Compliment</option><option value="SUGGESTION">Suggestion</option><option value="SERVICE_RECOVERY">Service recovery</option><option value="ANONYMOUS">Anonymous feedback</option><option value="CAMPAIGN">Survey campaign</option></select></label>
+            <label><span>Patient ID (optional)</span><input value={artifactForm.patientId} onChange={(event) => setArtifactForm({ ...artifactForm, patientId: event.target.value })} placeholder="Leave blank for anonymous" /></label>
+            <label><span>Department</span><input value={artifactForm.department} onChange={(event) => setArtifactForm({ ...artifactForm, department: event.target.value })} placeholder="Department or service" /></label>
+            <label><span>Title</span><input value={artifactForm.title} onChange={(event) => setArtifactForm({ ...artifactForm, title: event.target.value })} placeholder="Short summary" /></label>
+            <label className="wide"><span>Details</span><textarea value={artifactForm.description} onChange={(event) => setArtifactForm({ ...artifactForm, description: event.target.value })} placeholder="Describe the feedback, suggestion, or recovery action" required /></label>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </StagedFormModal>
     </main>
   );
 }

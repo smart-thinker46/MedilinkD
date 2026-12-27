@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const OFFLINE_QUEUE_KEY = "medilink_community_health_offline_queue";
@@ -227,13 +230,22 @@ export default function CommunityHealthView() {
   useEffect(() => {
     const handleSidebarAction = (event: Event) => {
       const action = String((event as CustomEvent<{ action?: string }>).detail?.action || "");
-      if (["chw", "visit", "referral", "attendance"].includes(action)) setModal(action as typeof modal);
+      if (["chw", "household", "visit", "referral", "attendance", "offline"].includes(action)) setModal(action as typeof modal);
       else if (action === "surveillance") setModal("surveillance");
       else if (action === "operations") { setOperationType("tasks"); setModal("operation"); }
     };
     window.addEventListener("hmis:community-sidebar-action", handleSidebarAction);
     return () => window.removeEventListener("hmis:community-sidebar-action", handleSidebarAction);
   }, []);
+  const { inWorkspace } = useWorkspaceShell();
+  useWorkspaceSectionSync({
+    moduleId: 56,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (["chw", "household", "visit", "referral", "attendance", "offline", "surveillance"].includes(action)) setModal(action as typeof modal);
+      else if (action === "operations") { setOperationType("tasks"); setModal("operation"); }
+    },
+  });
   useLiveRefresh(load, { intervalMs: 60000 });
 
   const filteredHouseholds = useMemo(() => {
@@ -455,12 +467,47 @@ export default function CommunityHealthView() {
         </div>
         <div className="community-actions">
           <button type="button" className="community-btn ghost" onClick={() => void load()}><RefreshCw size={16} /> Refresh</button>
-          <button type="button" className="community-btn green" onClick={() => setModal("chw")}><Plus size={16} /> Register CHW</button>
-          <button type="button" className="community-btn green" onClick={() => setModal("household")}><Plus size={16} /> Household</button>
-          <button type="button" className="community-btn orange" onClick={() => setModal("referral")}><MessageSquare size={16} /> Issue Referral</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="community-btn green" onClick={() => setModal("chw")}><Plus size={16} /> Register CHW</button>
+              <button type="button" className="community-btn green" onClick={() => setModal("household")}><Plus size={16} /> Household</button>
+              <button type="button" className="community-btn orange" onClick={() => setModal("referral")}><MessageSquare size={16} /> Issue Referral</button>
+            </>
+          ) : null}
           <button type="button" className="community-btn blue" onClick={() => void syncOfflineQueue()} disabled={saving === "sync"}><CloudUpload size={16} /> Sync</button>
         </div>
       </header>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Referral Status Mix"
+          subtitle="Community-to-facility referral loop status"
+          centerLabel="Referrals"
+          data={Object.entries(
+            referrals.reduce((acc: Record<string, number>, row: any) => {
+              const st = pretty(row.status || "PENDING");
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /attend|complet|closed/i.test(label) ? "#16a34a" : /urgent|overdue|miss/i.test(label) ? "#dc2626" : ["#f59e0b", "#2563eb", "#7c3aed"][idx % 3],
+          }))}
+          emptyText="No community referrals recorded yet."
+        />
+        <BarChartCard
+          title="Field Coverage Overview"
+          subtitle="CHWs, households, visits, referrals & pending offline items"
+          data={[
+            { label: "CHWs", value: chws.length, color: "#0d9488" },
+            { label: "Households", value: households.length, color: "#2563eb" },
+            { label: "Visits", value: visits.length, color: "#16a34a" },
+            { label: "Referrals", value: referrals.length, color: "#f59e0b" },
+            { label: "Offline Queue", value: offlineQueue.length, color: "#7c3aed" },
+          ]}
+        />
+      </ChartRow>
 
       <section className="community-stats">
         {stats.map((stat, index) => {
@@ -797,18 +844,43 @@ function CommunityModal({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const stageFromTitle =
+    /chw/i.test(title) ? "chw"
+    : /household/i.test(title) ? "household"
+    : /visit/i.test(title) ? "visit"
+    : /referral feedback/i.test(title) ? "attendance"
+    : /referral/i.test(title) ? "referral"
+    : /surveillance/i.test(title) ? "surveillance"
+    : /offline/i.test(title) ? "offline"
+    : "operations";
   return (
-    <div className="community-modal-backdrop">
-      <section className={`community-modal is-${tone}`}>
-        <header>
-          <div>
-            <span>Community Health</span>
-            <h2>{title}</h2>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button>
-        </header>
-        {children}
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Community Health & CHW"
+      moduleSubtitle="Field outreach, referrals & surveillance"
+      stages={[
+        { key: "chw", title: "Register CHW", subtitle: "Field worker profile" },
+        { key: "household", title: "Household", subtitle: "Family & WASH intake" },
+        { key: "visit", title: "Field Visit", subtitle: "Routine home visit" },
+        { key: "referral", title: "Issue Referral", subtitle: "Link to facility" },
+        { key: "attendance", title: "Referral Feedback", subtitle: "Close care loop" },
+        { key: "surveillance", title: "Surveillance", subtitle: "Weekly return" },
+        { key: "offline", title: "Offline Queue", subtitle: "Sync mobile batch" },
+        { key: "operations", title: "Operations", subtitle: "Tasks & registers" },
+      ]}
+      activeStage={stageFromTitle}
+      onStageChange={(stage) => {
+        window.dispatchEvent(new CustomEvent("hmis:community-sidebar-action", { detail: { action: stage } }));
+      }}
+      banner={{ label: "COMMUNITY", title, chip: tone.toUpperCase(), chipTone: tone === "red" ? "bad" : tone === "orange" ? "warn" : tone === "green" ? "ok" : "mid" }}
+      heading={title}
+      description="Changes are audited and synced with community health registers."
+      hideFooter
+      hidePrevNext
+      maxWidthClass="max-w-4xl"
+    >
+      <div className={`community-modal-stage is-${tone}`}>{children}</div>
+    </StagedFormModal>
   );
 }

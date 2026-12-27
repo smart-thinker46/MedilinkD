@@ -18,6 +18,8 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { decMul, decSum, formatMoneyExact } from "../lib/decimalMoney";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 const money = (value: unknown) => formatMoneyExact(value, { prefix: "KES ", precision: 2 });
 const today = new Date().toISOString().slice(0, 10);
@@ -69,8 +71,29 @@ export default function InventoryView() {
   useWorkspaceSectionSync<"catalogue" | "stores" | "requisitions" | "ledger">({
     moduleId: 15,
     validTabs: ["catalogue", "stores", "requisitions", "ledger"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("catalogue"),
+    onTab: (next) => {
+      setModal("");
+      setActiveTab(next);
+    },
+    onOverview: () => {
+      setModal("");
+      setActiveTab("catalogue");
+    },
+    onAction: (action) => {
+      const valid = [
+        "item",
+        "store",
+        "transfer",
+        "adjust",
+        "recall",
+        "ireq",
+        "reserve",
+        "count",
+        "clinical",
+      ] as const;
+      const matched = valid.find((k) => k === action);
+      if (matched) setModal(matched);
+    },
   });
   const [dashboard, setDashboard] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
@@ -277,6 +300,57 @@ export default function InventoryView() {
       </header>
 
       <section className="inventory-stats">{stats.map((stat) => <article className="inventory-stat" style={{ borderLeftColor: stat.color }} key={stat.label}><div><span>{stat.label}</span><strong>{stat.value}</strong></div><i style={{ color: stat.color }}>{stat.icon}</i></article>)}</section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Stock Health Overview"
+          subtitle="Healthy vs low stock, out-of-stock & recalled items"
+          centerLabel="SKUs"
+          data={[
+            {
+              label: "Healthy Stock",
+              value: items.filter((i) => Number(i.availableQuantity ?? i.quantity ?? 0) > Number(i.minimumStockLevel ?? i.reorderLevel ?? 0) && Number(i.availableQuantity ?? i.quantity ?? 0) > 0).length,
+              color: "#16a34a",
+            },
+            {
+              label: "Low Stock",
+              value: items.filter((i) => {
+                const q = Number(i.availableQuantity ?? i.quantity ?? 0);
+                const min = Number(i.minimumStockLevel ?? i.reorderLevel ?? 0);
+                return q > 0 && q <= min;
+              }).length,
+              color: "#f59e0b",
+            },
+            {
+              label: "Out of Stock",
+              value: items.filter((i) => Number(i.availableQuantity ?? i.quantity ?? 0) <= 0).length,
+              color: "#dc2626",
+            },
+            {
+              label: "Active Recalls",
+              value: recalls.filter((r) => String(r.status || "ACTIVE").toUpperCase() !== "CLOSED").length,
+              color: "#7c3aed",
+            },
+          ]}
+        />
+        <BarChartCard
+          title="Stock Units by Category"
+          subtitle="On-hand quantity distribution across catalogue categories"
+          data={Object.entries(
+            items.reduce<Record<string, number>>((acc, i) => {
+              const cat = String(i.category || "GENERAL").replace(/_/g, " ");
+              acc[cat] = (acc[cat] || 0) + Math.max(0, Number(i.availableQuantity ?? i.quantity ?? 0));
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#2563eb", "#059669", "#7c3aed", "#0d9488", "#f59e0b", "#ea580c"][idx % 6],
+            }))}
+        />
+      </ChartRow>
 
       {!inWorkspace ? (
         <div className="flex flex-wrap gap-2 my-3">
@@ -556,15 +630,15 @@ export default function InventoryView() {
         </section>
       ) : null}
 
-      {modal === "item" ? <Modal title="Register Inventory Product" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/products", { ...itemForm, currentStock: Number(itemForm.currentStock || 0), minimumStockLevel: Number(itemForm.minimumStockLevel || 0), reorderQuantity: Number(itemForm.standardOrderQuantity || 0), conversionFactor: Number(itemForm.conversionFactor || 1), unitCost: Number(itemForm.unitCost || 0) }), "Product registered in central catalogue.", true); }}><Text label="Product Name" value={itemForm.itemName} onChange={(v) => setItemForm((f) => ({ ...f, itemName: v }))} required /><Text label="Item Code / SKU" value={itemForm.itemCode} onChange={(v) => setItemForm((f) => ({ ...f, itemCode: v }))} /><Text label="Barcode" value={itemForm.barcode} onChange={(v) => setItemForm((f) => ({ ...f, barcode: v }))} /><Select label="Category" value={itemForm.category} onChange={(v) => setItemForm((f) => ({ ...f, category: v }))} options={categories} /><Text label="Stock Unit" value={itemForm.unitOfMeasure} onChange={(v) => setItemForm((f) => ({ ...f, unitOfMeasure: v }))} /><Text label="Purchase Unit" value={itemForm.purchaseUnit} onChange={(v) => setItemForm((f) => ({ ...f, purchaseUnit: v }))} /><Text label="Conversion Factor" type="number" value={itemForm.conversionFactor} onChange={(v) => setItemForm((f) => ({ ...f, conversionFactor: v }))} /><Text label="Store Location" value={itemForm.storeLocation} onChange={(v) => setItemForm((f) => ({ ...f, storeLocation: v }))} /><Text label="Opening Stock" type="number" value={itemForm.currentStock} onChange={(v) => setItemForm((f) => ({ ...f, currentStock: v }))} /><Text label="Reorder Level" type="number" value={itemForm.minimumStockLevel} onChange={(v) => setItemForm((f) => ({ ...f, minimumStockLevel: v }))} /><Text label="Unit Cost" type="number" value={itemForm.unitCost} onChange={(v) => setItemForm((f) => ({ ...f, unitCost: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Product" /></form></Modal> : null}
-      {modal === "store" ? <Modal title="Configure Store Location" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/locations", { name: storeForm.storeName, locationType: storeForm.storeType, managerName: storeForm.managerName, departmentId: storeForm.departmentId }), "Store location created.", true); }}><Text label="Location Name" value={storeForm.storeName} onChange={(v) => setStoreForm((f) => ({ ...f, storeName: v }))} required /><Select label="Location Type" value={storeForm.storeType} onChange={(v) => setStoreForm((f) => ({ ...f, storeType: v }))} options={["WAREHOUSE", "CENTRAL_STORE", "DEPARTMENT_STORE", "PHARMACY_STORE", "LAB_STORE", "THEATRE_STORE", "WARD_STORE", "ED_STORE"]} /><Text label="Responsible Manager" value={storeForm.managerName} onChange={(v) => setStoreForm((f) => ({ ...f, managerName: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Location" /></form></Modal> : null}
-      {modal === "transfer" ? <Modal title="Create Inter-Store Transfer" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/transfers", { ...transferForm, quantity: Number(transferForm.quantity || 0) }), "Transfer request created.", true); }}><Select label="Product" value={transferForm.itemId} onChange={(v) => setTransferForm((f) => ({ ...f, itemId: v, itemName: items.find((i) => i.id === v)?.name || "" }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} required /><Select label="From Store" value={transferForm.fromStore} onChange={(v) => setTransferForm((f) => ({ ...f, fromStore: v }))} options={storeNames} /><Select label="To Store" value={transferForm.toStore} onChange={(v) => setTransferForm((f) => ({ ...f, toStore: v }))} options={["", ...storeNames]} required /><Text label="Quantity" type="number" value={transferForm.quantity} onChange={(v) => setTransferForm((f) => ({ ...f, quantity: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Request Transfer" /></form></Modal> : null}
-      {modal === "adjust" ? <Modal title="Authorized Stock Adjustment / Write-Off" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/adjustments", { itemId: adjustForm.itemId, quantityDelta: Number(adjustForm.quantityDelta || 0), movementType: adjustForm.movementType, reason: adjustForm.reason }), "Stock adjustment posted to ledger.", true); }}><Select label="Product" value={adjustForm.itemId} onChange={(v) => setAdjustForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, `${i.name} (${i.quantity})`]))} required /><Select label="Transaction Type" value={adjustForm.movementType} onChange={(v) => setAdjustForm((f) => ({ ...f, movementType: v }))} options={["ADJUSTMENT", "WRITE_OFF", "EXPIRED_DISPOSAL", "DAMAGED_WRITE_OFF", "REVERSAL"]} /><Text label="Quantity Delta (+/-)" type="number" value={adjustForm.quantityDelta} onChange={(v) => setAdjustForm((f) => ({ ...f, quantityDelta: v }))} required /><Area label="Reason & Reference" value={adjustForm.reason} onChange={(v) => setAdjustForm((f) => ({ ...f, reason: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Post Adjustment" /></form></Modal> : null}
-      {modal === "recall" ? <Modal title="Issue Product / Batch Recall" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/recalls", recallForm), "Recall issued and affected batches locked.", true); }}><Select label="Product" value={recallForm.itemId} onChange={(v) => setRecallForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} /><Text label="Batch Number" value={recallForm.batchNumber} onChange={(v) => setRecallForm((f) => ({ ...f, batchNumber: v }))} /><Select label="Severity" value={recallForm.severity} onChange={(v) => setRecallForm((f) => ({ ...f, severity: v }))} options={["CRITICAL", "HIGH", "MEDIUM"]} /><Area label="Recall Reason" value={recallForm.reason} onChange={(v) => setRecallForm((f) => ({ ...f, reason: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Execute Recall Lock" /></form></Modal> : null}
-      {modal === "ireq" ? <Modal title="Internal Department Stock Requisition" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/internal-requisitions", { departmentName: ireqForm.departmentName, urgency: ireqForm.urgency, notes: ireqForm.notes, items: [{ itemId: ireqForm.itemId, quantityRequested: Number(ireqForm.quantityRequested || 1) }] }), "Department stock requisition submitted.", true); }}><Text label="Department Name" value={ireqForm.departmentName} onChange={(v) => setIreqForm((f) => ({ ...f, departmentName: v }))} required /><Select label="Product" value={ireqForm.itemId} onChange={(v) => setIreqForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, `${i.name} (avail ${i.availableQuantity ?? i.quantity})`]))} required /><Text label="Quantity Requested" type="number" value={ireqForm.quantityRequested} onChange={(v) => setIreqForm((f) => ({ ...f, quantityRequested: v }))} required /><Select label="Urgency" value={ireqForm.urgency} onChange={(v) => setIreqForm((f) => ({ ...f, urgency: v }))} options={["NORMAL", "URGENT", "EMERGENCY"]} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Requisition" /></form></Modal> : null}
-      {modal === "reserve" ? <Modal title="Reserve Stock Allocation" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/reservations", { ...resForm, quantity: Number(resForm.quantity || 1) }), "Stock reserved without reducing physical balance.", true); }}><Select label="Product" value={resForm.itemId} onChange={(v) => setResForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} required /><Text label="Quantity" type="number" value={resForm.quantity} onChange={(v) => setResForm((f) => ({ ...f, quantity: v }))} required /><Select label="Reference Type" value={resForm.referenceType} onChange={(v) => setResForm((f) => ({ ...f, referenceType: v }))} options={["INTERNAL_REQUISITION", "OT_CASE", "PHARMACY_ORDER", "LAB_WORKLOAD", "WORK_ORDER"]} /><Footer saving={saving} onCancel={() => setModal("")} label="Create Reservation" /></form></Modal> : null}
-      {modal === "count" ? <Modal title="Physical Stock Count Session" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/stock-count-sessions", { location: countForm.location, items: [{ stockItemId: countForm.itemId, physicalQuantity: Number(countForm.physicalQuantity || 0), varianceReason: countForm.varianceReason }] }), "Physical count session recorded for variance approval.", true); }}><Select label="Store Location" value={countForm.location} onChange={(v) => setCountForm((f) => ({ ...f, location: v }))} options={storeNames} /><Select label="Product" value={countForm.itemId} onChange={(v) => setCountForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} required /><Text label="Physical Quantity Counted" type="number" value={countForm.physicalQuantity} onChange={(v) => setCountForm((f) => ({ ...f, physicalQuantity: v }))} required /><Area label="Variance Explanation" value={countForm.varianceReason} onChange={(v) => setCountForm((f) => ({ ...f, varianceReason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Count Session" /></form></Modal> : null}
-      {modal === "clinical" ? <Modal title="Clinical Bedside / Dept Consumable Deduction" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); const ep = clinicalForm.department === "EMERGENCY" ? "/emergency/consumables/use" : clinicalForm.department === "LABORATORY" ? "/laboratory/reagents/consume" : "/nursing-notes/consumables/use"; void handleAction(() => api.post(ep, { inventoryItemId: clinicalForm.itemId, quantityUsed: Number(clinicalForm.quantityUsed || 1), visitId: clinicalForm.referenceId || undefined, caseId: clinicalForm.referenceId || undefined, testCode: clinicalForm.referenceId || undefined, notes: clinicalForm.notes }), `${clinicalForm.department} consumption deducted cleanly on shared ledger.`, true); }}><Select label="Clinical Department" value={clinicalForm.department} onChange={(v) => setClinicalForm((f) => ({ ...f, department: v }))} options={["NURSING", "EMERGENCY", "LABORATORY"]} /><Select label="Product" value={clinicalForm.itemId} onChange={(v) => setClinicalForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, `${i.name} (avail ${i.availableQuantity ?? i.quantity})`]))} required /><Text label="Quantity Used" type="number" value={clinicalForm.quantityUsed} onChange={(v) => setClinicalForm((f) => ({ ...f, quantityUsed: v }))} required /><Text label="Visit / ED Case / Test Ref" value={clinicalForm.referenceId} onChange={(v) => setClinicalForm((f) => ({ ...f, referenceId: v }))} /><Area label="Clinical Notes" value={clinicalForm.notes} onChange={(v) => setClinicalForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Record Consumption" /></form></Modal> : null}
+      {modal === "item" ? <Modal stage="item" onStageChange={setModal} title="Register Inventory Product" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/products", { ...itemForm, currentStock: Number(itemForm.currentStock || 0), minimumStockLevel: Number(itemForm.minimumStockLevel || 0), reorderQuantity: Number(itemForm.standardOrderQuantity || 0), conversionFactor: Number(itemForm.conversionFactor || 1), unitCost: Number(itemForm.unitCost || 0) }), "Product registered in central catalogue.", true); }}><Text label="Product Name" value={itemForm.itemName} onChange={(v) => setItemForm((f) => ({ ...f, itemName: v }))} required /><Text label="Item Code / SKU" value={itemForm.itemCode} onChange={(v) => setItemForm((f) => ({ ...f, itemCode: v }))} /><Text label="Barcode" value={itemForm.barcode} onChange={(v) => setItemForm((f) => ({ ...f, barcode: v }))} /><Select label="Category" value={itemForm.category} onChange={(v) => setItemForm((f) => ({ ...f, category: v }))} options={categories} /><Text label="Stock Unit" value={itemForm.unitOfMeasure} onChange={(v) => setItemForm((f) => ({ ...f, unitOfMeasure: v }))} /><Text label="Purchase Unit" value={itemForm.purchaseUnit} onChange={(v) => setItemForm((f) => ({ ...f, purchaseUnit: v }))} /><Text label="Conversion Factor" type="number" value={itemForm.conversionFactor} onChange={(v) => setItemForm((f) => ({ ...f, conversionFactor: v }))} /><Text label="Store Location" value={itemForm.storeLocation} onChange={(v) => setItemForm((f) => ({ ...f, storeLocation: v }))} /><Text label="Opening Stock" type="number" value={itemForm.currentStock} onChange={(v) => setItemForm((f) => ({ ...f, currentStock: v }))} /><Text label="Reorder Level" type="number" value={itemForm.minimumStockLevel} onChange={(v) => setItemForm((f) => ({ ...f, minimumStockLevel: v }))} /><Text label="Unit Cost" type="number" value={itemForm.unitCost} onChange={(v) => setItemForm((f) => ({ ...f, unitCost: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Product" /></form></Modal> : null}
+      {modal === "store" ? <Modal stage="store" onStageChange={setModal} title="Configure Store Location" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/locations", { name: storeForm.storeName, locationType: storeForm.storeType, managerName: storeForm.managerName, departmentId: storeForm.departmentId }), "Store location created.", true); }}><Text label="Location Name" value={storeForm.storeName} onChange={(v) => setStoreForm((f) => ({ ...f, storeName: v }))} required /><Select label="Location Type" value={storeForm.storeType} onChange={(v) => setStoreForm((f) => ({ ...f, storeType: v }))} options={["WAREHOUSE", "CENTRAL_STORE", "DEPARTMENT_STORE", "PHARMACY_STORE", "LAB_STORE", "THEATRE_STORE", "WARD_STORE", "ED_STORE"]} /><Text label="Responsible Manager" value={storeForm.managerName} onChange={(v) => setStoreForm((f) => ({ ...f, managerName: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Location" /></form></Modal> : null}
+      {modal === "transfer" ? <Modal stage="transfer" onStageChange={setModal} title="Create Inter-Store Transfer" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/transfers", { ...transferForm, quantity: Number(transferForm.quantity || 0) }), "Transfer request created.", true); }}><Select label="Product" value={transferForm.itemId} onChange={(v) => setTransferForm((f) => ({ ...f, itemId: v, itemName: items.find((i) => i.id === v)?.name || "" }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} required /><Select label="From Store" value={transferForm.fromStore} onChange={(v) => setTransferForm((f) => ({ ...f, fromStore: v }))} options={storeNames} /><Select label="To Store" value={transferForm.toStore} onChange={(v) => setTransferForm((f) => ({ ...f, toStore: v }))} options={["", ...storeNames]} required /><Text label="Quantity" type="number" value={transferForm.quantity} onChange={(v) => setTransferForm((f) => ({ ...f, quantity: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Request Transfer" /></form></Modal> : null}
+      {modal === "adjust" ? <Modal stage="adjust" onStageChange={setModal} title="Authorized Stock Adjustment / Write-Off" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/adjustments", { itemId: adjustForm.itemId, quantityDelta: Number(adjustForm.quantityDelta || 0), movementType: adjustForm.movementType, reason: adjustForm.reason }), "Stock adjustment posted to ledger.", true); }}><Select label="Product" value={adjustForm.itemId} onChange={(v) => setAdjustForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, `${i.name} (${i.quantity})`]))} required /><Select label="Transaction Type" value={adjustForm.movementType} onChange={(v) => setAdjustForm((f) => ({ ...f, movementType: v }))} options={["ADJUSTMENT", "WRITE_OFF", "EXPIRED_DISPOSAL", "DAMAGED_WRITE_OFF", "REVERSAL"]} /><Text label="Quantity Delta (+/-)" type="number" value={adjustForm.quantityDelta} onChange={(v) => setAdjustForm((f) => ({ ...f, quantityDelta: v }))} required /><Area label="Reason & Reference" value={adjustForm.reason} onChange={(v) => setAdjustForm((f) => ({ ...f, reason: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Post Adjustment" /></form></Modal> : null}
+      {modal === "recall" ? <Modal stage="recall" onStageChange={setModal} title="Issue Product / Batch Recall" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/recalls", recallForm), "Recall issued and affected batches locked.", true); }}><Select label="Product" value={recallForm.itemId} onChange={(v) => setRecallForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} /><Text label="Batch Number" value={recallForm.batchNumber} onChange={(v) => setRecallForm((f) => ({ ...f, batchNumber: v }))} /><Select label="Severity" value={recallForm.severity} onChange={(v) => setRecallForm((f) => ({ ...f, severity: v }))} options={["CRITICAL", "HIGH", "MEDIUM"]} /><Area label="Recall Reason" value={recallForm.reason} onChange={(v) => setRecallForm((f) => ({ ...f, reason: v }))} required /><Footer saving={saving} onCancel={() => setModal("")} label="Execute Recall Lock" /></form></Modal> : null}
+      {modal === "ireq" ? <Modal stage="ireq" onStageChange={setModal} title="Internal Department Stock Requisition" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/internal-requisitions", { departmentName: ireqForm.departmentName, urgency: ireqForm.urgency, notes: ireqForm.notes, items: [{ itemId: ireqForm.itemId, quantityRequested: Number(ireqForm.quantityRequested || 1) }] }), "Department stock requisition submitted.", true); }}><Text label="Department Name" value={ireqForm.departmentName} onChange={(v) => setIreqForm((f) => ({ ...f, departmentName: v }))} required /><Select label="Product" value={ireqForm.itemId} onChange={(v) => setIreqForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, `${i.name} (avail ${i.availableQuantity ?? i.quantity})`]))} required /><Text label="Quantity Requested" type="number" value={ireqForm.quantityRequested} onChange={(v) => setIreqForm((f) => ({ ...f, quantityRequested: v }))} required /><Select label="Urgency" value={ireqForm.urgency} onChange={(v) => setIreqForm((f) => ({ ...f, urgency: v }))} options={["NORMAL", "URGENT", "EMERGENCY"]} /><Footer saving={saving} onCancel={() => setModal("")} label="Submit Requisition" /></form></Modal> : null}
+      {modal === "reserve" ? <Modal stage="reserve" onStageChange={setModal} title="Reserve Stock Allocation" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/reservations", { ...resForm, quantity: Number(resForm.quantity || 1) }), "Stock reserved without reducing physical balance.", true); }}><Select label="Product" value={resForm.itemId} onChange={(v) => setResForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} required /><Text label="Quantity" type="number" value={resForm.quantity} onChange={(v) => setResForm((f) => ({ ...f, quantity: v }))} required /><Select label="Reference Type" value={resForm.referenceType} onChange={(v) => setResForm((f) => ({ ...f, referenceType: v }))} options={["INTERNAL_REQUISITION", "OT_CASE", "PHARMACY_ORDER", "LAB_WORKLOAD", "WORK_ORDER"]} /><Footer saving={saving} onCancel={() => setModal("")} label="Create Reservation" /></form></Modal> : null}
+      {modal === "count" ? <Modal stage="count" onStageChange={setModal} title="Physical Stock Count Session" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); void handleAction(() => api.post("/procurement/stock-count-sessions", { location: countForm.location, items: [{ stockItemId: countForm.itemId, physicalQuantity: Number(countForm.physicalQuantity || 0), varianceReason: countForm.varianceReason }] }), "Physical count session recorded for variance approval.", true); }}><Select label="Store Location" value={countForm.location} onChange={(v) => setCountForm((f) => ({ ...f, location: v }))} options={storeNames} /><Select label="Product" value={countForm.itemId} onChange={(v) => setCountForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, i.name]))} required /><Text label="Physical Quantity Counted" type="number" value={countForm.physicalQuantity} onChange={(v) => setCountForm((f) => ({ ...f, physicalQuantity: v }))} required /><Area label="Variance Explanation" value={countForm.varianceReason} onChange={(v) => setCountForm((f) => ({ ...f, varianceReason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Count Session" /></form></Modal> : null}
+      {modal === "clinical" ? <Modal stage="clinical" onStageChange={setModal} title="Clinical Bedside / Dept Consumable Deduction" onClose={() => setModal("")}><form className="module-form-grid inventory-form" onSubmit={(e) => { e.preventDefault(); const ep = clinicalForm.department === "EMERGENCY" ? "/emergency/consumables/use" : clinicalForm.department === "LABORATORY" ? "/laboratory/reagents/consume" : "/nursing-notes/consumables/use"; void handleAction(() => api.post(ep, { inventoryItemId: clinicalForm.itemId, quantityUsed: Number(clinicalForm.quantityUsed || 1), visitId: clinicalForm.referenceId || undefined, caseId: clinicalForm.referenceId || undefined, testCode: clinicalForm.referenceId || undefined, notes: clinicalForm.notes }), `${clinicalForm.department} consumption deducted cleanly on shared ledger.`, true); }}><Select label="Clinical Department" value={clinicalForm.department} onChange={(v) => setClinicalForm((f) => ({ ...f, department: v }))} options={["NURSING", "EMERGENCY", "LABORATORY"]} /><Select label="Product" value={clinicalForm.itemId} onChange={(v) => setClinicalForm((f) => ({ ...f, itemId: v }))} options={["", ...items.map((i) => i.id)]} labels={Object.fromEntries(items.map((i) => [i.id, `${i.name} (avail ${i.availableQuantity ?? i.quantity})`]))} required /><Text label="Quantity Used" type="number" value={clinicalForm.quantityUsed} onChange={(v) => setClinicalForm((f) => ({ ...f, quantityUsed: v }))} required /><Text label="Visit / ED Case / Test Ref" value={clinicalForm.referenceId} onChange={(v) => setClinicalForm((f) => ({ ...f, referenceId: v }))} /><Area label="Clinical Notes" value={clinicalForm.notes} onChange={(v) => setClinicalForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Record Consumption" /></form></Modal> : null}
     </main>
   );
 }
@@ -577,20 +651,54 @@ function InventoryTable({ children }: { children: ReactNode }) {
   return <div className="inventory-table-wrap"><table className="inventory-table">{children}</table></div>;
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+const INVENTORY_STAGES = [
+  { key: "item", title: "Add Product", subtitle: "Catalogue item" },
+  { key: "store", title: "Store Location", subtitle: "Warehouse / dept" },
+  { key: "ireq", title: "Requisition", subtitle: "Dept stock request" },
+  { key: "transfer", title: "Store Transfer", subtitle: "Inter-store move" },
+  { key: "reserve", title: "Reserve Stock", subtitle: "Allocation lock" },
+  { key: "clinical", title: "Clinical Issue", subtitle: "Bedside deduction" },
+  { key: "count", title: "Physical Count", subtitle: "Variance session" },
+  { key: "adjust", title: "Adjust / Write-Off", subtitle: "Ledger adjustment" },
+  { key: "recall", title: "Batch Recall", subtitle: "Quarantine lock" },
+] as const;
+
+type InventoryModalKey = (typeof INVENTORY_STAGES)[number]["key"];
+
+function Modal({
+  stage,
+  onStageChange,
+  title,
+  onClose,
+  children,
+}: {
+  stage: InventoryModalKey;
+  onStageChange: (next: InventoryModalKey) => void;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="module-form-overlay" onClick={onClose}>
-      <section className="module-form-panel modal-panel inventory-modal is-blue" onClick={(e) => e.stopPropagation()}>
-        <div className="module-form-header" style={{ background: "linear-gradient(180deg, #000 0%, #111 32%, #222 68%, #333 100%)" }}>
-          <div className="module-form-heading">
-            <div className="module-form-icon"><Boxes size={20} /></div>
-            <div><div className="module-form-kicker">Supply Chain</div><h2 className="module-form-title">{title}</h2></div>
-          </div>
-          <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
-        </div>
-        <div className="module-form-body">{children}</div>
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Inventory & Supply Chain"
+      moduleSubtitle="Stock catalogue, stores, transfers & recalls"
+      stages={INVENTORY_STAGES}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "SUPPLY CHAIN",
+        title,
+        line: "Every stock movement is posted to the immutable stock ledger.",
+        chip: stage === "recall" ? "CRITICAL" : "LEDGER",
+        chipTone: stage === "recall" ? "bad" : stage === "adjust" ? "warn" : "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }
 

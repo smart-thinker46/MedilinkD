@@ -8,8 +8,9 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { decSum, formatMoneyExact } from "../lib/decimalMoney";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
-import { FormDialog } from "../components/workspace/FormDialog";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { ChartRow, DonutChartCard, SparkColumnChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -28,15 +29,21 @@ export default function PayrollView() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
+  const { inWorkspace } = useWorkspaceShell();
   const [generateModal, setGenerateModal] = useState(false);
+  const [payrollStage, setPayrollStage] = useState<"employee" | "earnings" | "deductions">("employee");
   const [generating, setGenerating] = useState(false);
 
   useWorkspaceSectionSync({
     moduleId: 66,
     onOverview: () => setGenerateModal(false),
     onAction: (action) => {
-      if (action === "run") setGenerateModal(true);
-      else if (action === "hr") router.push("/hr");
+      if (action === "run") {
+        setPayrollStage("employee");
+        setGenerateModal(true);
+      } else if (action === "hr") {
+        router.push("/hr");
+      }
     },
   });
   const [formData, setFormData] = useState({
@@ -140,6 +147,14 @@ export default function PayrollView() {
   });
 
   const totalPayrollCost = decSum(payrolls.map((p) => p.netPay || 0));
+  const totalGrossBasic = decSum(payrolls.map((p) => p.basicSalary || 0));
+  const totalAllowances = decSum(payrolls.map((p) => p.allowances || 0));
+  const totalDeductions = decSum(payrolls.map((p) => p.deductions || 0));
+  const paymentBreakdown = payrolls.reduce<Record<string, number>>((acc, p) => {
+    const st = String(payments[p.id]?.status || "PAYMENT_PENDING").toUpperCase();
+    acc[st] = (acc[st] || 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <>
@@ -150,9 +165,42 @@ export default function PayrollView() {
         captureActions={false}
         icon={<ModuleIcon name="payments" />}
         stats={[
-          { label: "Total Disbursed", value: formatMoneyExact(totalPayrollCost, { prefix: "Ksh ", precision: 2 }), color: "#16a34a" },
+          { label: "Total Net Disbursed", value: formatMoneyExact(totalPayrollCost, { prefix: "Ksh ", precision: 2 }), color: "#16a34a" },
+          { label: "Total Basic + Allowances", value: formatMoneyExact(Number(totalGrossBasic) + Number(totalAllowances), { prefix: "Ksh ", precision: 2 }), color: "#2563eb" },
+          { label: "Total Deductions", value: formatMoneyExact(totalDeductions, { prefix: "Ksh ", precision: 2 }), color: "#dc2626" },
           { label: "Payslips Generated", value: payrolls.length, color: "#7c3aed" },
         ]}
+        afterSearchContent={
+          <ChartRow>
+            <SparkColumnChartCard
+              title="Payroll Cost Composition"
+              subtitle="Aggregate basic salary, allowances, deductions & net pay"
+              formatValue={(v) => `Ksh ${Math.round(v).toLocaleString("en-KE")}`}
+              data={[
+                { label: "Basic", value: Number(totalGrossBasic), color: "#2563eb" },
+                { label: "Allowances", value: Number(totalAllowances), color: "#0d9488" },
+                { label: "Deductions", value: Number(totalDeductions), color: "#dc2626" },
+                { label: "Net Pay", value: Number(totalPayrollCost), color: "#16a34a" },
+              ]}
+            />
+            <DonutChartCard
+              title="Disbursement Status"
+              subtitle="Payment confirmation tracking across payslips"
+              centerLabel="Payslips"
+              data={Object.entries(paymentBreakdown).map(([label, value]) => ({
+                label: label.replace(/^PAYMENT_/, "").replace(/_/g, " "),
+                value,
+                color:
+                  label === "PAYMENT_CONFIRMED"
+                    ? "#16a34a"
+                    : label === "PAYMENT_SUBMITTED"
+                      ? "#2563eb"
+                      : "#f59e0b",
+              }))}
+              emptyText="No payslips generated yet. Use Generate Payslip to run payroll."
+            />
+          </ChartRow>
+        }
         columns={[
           { label: "Staff", key: "staff", className: "font-bold" },
           { label: "Period", key: "period" },
@@ -166,101 +214,126 @@ export default function PayrollView() {
         searchPlaceholder="Search payroll by Staff Name or ID..."
         searchKeys={["staff"]}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => router.push('/hr')}
-              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-              type="button"
-            >
-              <ArrowLeft className="w-4 h-4" /> Back to HR
-            </button>
-            <button
-              onClick={() => setGenerateModal(true)}
-              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-              style={{ backgroundColor: "#7c3aed" }}
-              type="button"
-            >
-              <ModuleIcon name="payments" /> Generate Payslip
-            </button>
-          </div>
+          !inWorkspace ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => router.push('/hr')}
+                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-200 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                type="button"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back to HR
+              </button>
+              <button
+                onClick={() => { setPayrollStage("employee"); setGenerateModal(true); }}
+                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                style={{ backgroundColor: "#7c3aed" }}
+                type="button"
+              >
+                <ModuleIcon name="payments" /> Generate Payslip
+              </button>
+            </div>
+          ) : null
         }
       />
 
-      <FormDialog
+      <StagedFormModal
         open={generateModal}
         onClose={() => setGenerateModal(false)}
-        title="Generate Payslip"
-        subtitle="Calculate and generate a payroll record for a staff member."
-        icon={<ModuleIcon name="payments" />}
-        size="lg"
+        moduleTitle="Payroll & Compensation"
+        moduleSubtitle="Kenyan statutory payslip generation"
+        stages={[
+          { key: "employee", title: "Staff & Period", subtitle: "Select employee & month" },
+          { key: "earnings", title: "Earnings", subtitle: "Basic, allowances & OT" },
+          { key: "deductions", title: "Deductions & Tax", subtitle: "SHA, PAYE, pension & loans" },
+        ]}
+        activeStage={payrollStage}
+        onStageChange={setPayrollStage}
+        heading="Generate Payslip"
+        description="Calculate and generate an auditable payroll record for a staff member."
+        banner={{
+          label: "PAYROLL RUN",
+          title: `${formData.month} ${formData.year}`,
+          line: formData.basicSalary ? `Basic: Ksh ${Number(formData.basicSalary).toLocaleString()}` : "Select employee & enter salary",
+          chip: formData.staffId ? "READY" : "DRAFT",
+          chipTone: formData.staffId && formData.basicSalary ? "ok" : "mid",
+        }}
         submitLabel={generating ? "Processing..." : "Generate Payslip"}
         saving={generating}
         submitDisabled={!formData.staffId}
-        isDirty={Boolean(formData.staffId || formData.basicSalary)}
         onSubmit={handleGenerate}
       >
-        <div className="ml-form-grid">
-          <label className="ml-form-field">
-            <span className="form-label">Staff ID</span>
-            <select required className="module-form-input" value={formData.staffId} onChange={(e) => setFormData({ ...formData, staffId: e.target.value })}>
-              <option value="">Select employee</option>
-              {staff.map((row: any) => <option key={row.id} value={row.id}>{`${row.firstName || ""} ${row.lastName || ""}`.trim() || row.staffNumber || row.id} · {row.staffNumber || row.jobTitle || "Staff"}</option>)}
-            </select>
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label">Basic Salary (Ksh)</span>
-            <input required type="number" min="0" className="module-form-input" value={formData.basicSalary} onChange={(e) => setFormData({ ...formData, basicSalary: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label">Month</span>
-            <select required className="module-form-input" value={formData.month} onChange={(e) => setFormData({ ...formData, month: e.target.value })}>
-              {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label">Year</span>
-            <input required type="number" min="2020" className="module-form-input" value={formData.year} onChange={(e) => setFormData({ ...formData, year: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-green-700">Total Allowances (Ksh)</span>
-            <input type="number" className="module-form-input" value={formData.allowances} onChange={(e) => setFormData({ ...formData, allowances: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-red-700">Total Deductions (Ksh)</span>
-            <input type="number" className="module-form-input" value={formData.deductions} onChange={(e) => setFormData({ ...formData, deductions: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-green-700">Approved Overtime (Ksh)</span>
-            <input type="number" min="0" className="module-form-input" value={formData.overtimePay} onChange={(e) => setFormData({ ...formData, overtimePay: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-green-700">Performance Bonus (Ksh)</span>
-            <input type="number" min="0" className="module-form-input" value={formData.performanceBonus} onChange={(e) => setFormData({ ...formData, performanceBonus: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-red-700">Pension (Ksh)</span>
-            <input type="number" min="0" className="module-form-input" value={formData.pension} onChange={(e) => setFormData({ ...formData, pension: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-red-700">Insurance (Ksh)</span>
-            <input type="number" min="0" className="module-form-input" value={formData.insurance} onChange={(e) => setFormData({ ...formData, insurance: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-red-700">Loan repayment (Ksh)</span>
-            <input type="number" min="0" className="module-form-input" value={formData.loanDeduction} onChange={(e) => setFormData({ ...formData, loanDeduction: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-red-700">SHA (Ksh)</span>
-            <input type="number" className="module-form-input" value={formData.nhif} onChange={(e) => setFormData({ ...formData, nhif: e.target.value })} />
-          </label>
-          <label className="ml-form-field">
-            <span className="form-label text-red-700">PAYE Tax (Ksh)</span>
-            <input type="number" className="module-form-input" value={formData.tax} onChange={(e) => setFormData({ ...formData, tax: e.target.value })} />
-          </label>
+        <div className="module-form-grid">
+          {payrollStage === "employee" ? (
+            <>
+              <label className="module-form-field is-wide">
+                <span className="form-label">Staff Member <span className="module-form-required">*</span></span>
+                <select required className="module-form-input" value={formData.staffId} onChange={(e) => setFormData({ ...formData, staffId: e.target.value })}>
+                  <option value="">Select employee</option>
+                  {staff.map((row: any) => <option key={row.id} value={row.id}>{`${row.firstName || ""} ${row.lastName || ""}`.trim() || row.staffNumber || row.id} · {row.staffNumber || row.jobTitle || "Staff"}</option>)}
+                </select>
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Month <span className="module-form-required">*</span></span>
+                <select required className="module-form-input" value={formData.month} onChange={(e) => setFormData({ ...formData, month: e.target.value })}>
+                  {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Year <span className="module-form-required">*</span></span>
+                <input required type="number" min="2020" className="module-form-input" value={formData.year} onChange={(e) => setFormData({ ...formData, year: e.target.value })} />
+              </label>
+            </>
+          ) : payrollStage === "earnings" ? (
+            <>
+              <label className="module-form-field">
+                <span className="form-label">Basic Salary (Ksh) <span className="module-form-required">*</span></span>
+                <input required type="number" min="0" className="module-form-input" value={formData.basicSalary} onChange={(e) => setFormData({ ...formData, basicSalary: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Total Allowances (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.allowances} onChange={(e) => setFormData({ ...formData, allowances: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Approved Overtime (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.overtimePay} onChange={(e) => setFormData({ ...formData, overtimePay: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Performance Bonus (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.performanceBonus} onChange={(e) => setFormData({ ...formData, performanceBonus: e.target.value })} />
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="module-form-field">
+                <span className="form-label">Total Deductions (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.deductions} onChange={(e) => setFormData({ ...formData, deductions: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Pension (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.pension} onChange={(e) => setFormData({ ...formData, pension: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Insurance (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.insurance} onChange={(e) => setFormData({ ...formData, insurance: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Loan Repayment (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.loanDeduction} onChange={(e) => setFormData({ ...formData, loanDeduction: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">SHA (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.nhif} onChange={(e) => setFormData({ ...formData, nhif: e.target.value })} />
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">PAYE Tax (Ksh)</span>
+                <input type="number" min="0" className="module-form-input" value={formData.tax} onChange={(e) => setFormData({ ...formData, tax: e.target.value })} />
+              </label>
+            </>
+          )}
         </div>
-      </FormDialog>
+      </StagedFormModal>
     </>
   );
 }

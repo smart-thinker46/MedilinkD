@@ -4,6 +4,7 @@ import { OrderInbox } from "../components/layout/OrderInbox";
 import { OpdWorkflowFormsModal, type OpdModal } from "../components/opd/OpdWorkflowFormsModal";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 const CHECKED_IN_STATES_KEY = "hmis_patient_module_states";
 
@@ -165,9 +166,19 @@ export function OpdDashboardView() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 2600);
+    const tone = noticeTone(notice);
+    const delay = tone === "error" || tone === "warning" ? 6000 : 3200;
+    const timer = window.setTimeout(() => setNotice(""), delay);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  useWorkspaceSectionSync({
+    moduleId: 36,
+    onOverview: () => {
+      setModal(null);
+      setShowOrdersWorklist(false);
+    },
+  });
 
   useEffect(() => {
     const syncCheckedInPatient = (event?: Event) => {
@@ -207,9 +218,17 @@ export function OpdDashboardView() {
       if (action === "orders-worklist") setShowOrdersWorklist(true);
       if (action === "call-next") void handleCallNext();
       if (action === "open-waiting-list") setModal("waiting");
-      if (action === "orders") setModal("orders");
+      if (action === "orders") openWorkflow("orders");
       if (action === "triage" || action === "consultation" || action === "referral") {
         openWorkflow(action);
+      }
+      if (action === "priority-override") {
+        const targetId = String(selectedToken?.tokenId || selectedToken?.id || tokens[0]?.tokenId || tokens[0]?.id || "");
+        if (!targetId) {
+          setNotice("Select an active OPD queue token before applying priority override.");
+          return;
+        }
+        void handleOverridePriority(targetId);
       }
     };
     window.addEventListener("hmis:opd-sidebar-action", handleSidebarAction);
@@ -326,12 +345,23 @@ export function OpdDashboardView() {
   useLiveRefresh(load, { intervalMs: 30000 });
 
   const checkedInPatientId = String(checkedInPatient?.patientId || checkedInPatient?.id || "").trim();
-  const activeToken = selectedToken || tokens.find((token) => String(token?.patientId || "") === checkedInPatientId) || (checkedInPatientId ? {
-    patientId: checkedInPatientId,
-    patientName: checkedInPatient?.patientName || checkedInPatient?.name,
-    patientCode: checkedInPatient?.patientCode || checkedInPatient?.mrn,
-    status: "IN_SERVICE",
-  } : null);
+  const activeToken =
+    selectedToken ||
+    tokens.find((token) => String(token?.patientId || "") === checkedInPatientId) ||
+    (checkedInPatientId
+      ? {
+          id: checkedInPatient?.tokenId || checkedInPatient?.id,
+          tokenId: checkedInPatient?.tokenId || checkedInPatient?.id,
+          tokenNumber: checkedInPatient?.tokenNumber || "",
+          patientId: checkedInPatientId,
+          visitId: checkedInPatient?.visitId || checkedInPatient?.activeVisitId || "",
+          doctorId: checkedInPatient?.doctorId || "",
+          doctorName: checkedInPatient?.doctorName || "",
+          patientName: checkedInPatient?.patientName || checkedInPatient?.name,
+          patientCode: checkedInPatient?.patientCode || checkedInPatient?.mrn,
+          status: checkedInPatient?.status || "IN_SERVICE",
+        }
+      : null);
 
   useEffect(() => {
     if (modal === "consultation" && activeToken?.patientId) {
@@ -373,35 +403,29 @@ export function OpdDashboardView() {
 
   const openWorkflow = (workflow: OpdModal, token?: any) => {
     const resolvedToken = token?.original || token || activeToken;
-    if (!resolvedToken?.patientId) {
-      setNotice("Select or call a queued patient before opening this OPD workflow.");
-      return;
-    }
-    const resolvedStatus = String(resolvedToken.status || "").toUpperCase();
-    if (!["IN_SERVICE", "IN_CONSULTATION"].includes(resolvedStatus)) {
-      setNotice("Check the patient in before opening a clinical form.");
-      return;
-    }
-    setSelectedToken(resolvedToken);
     setCdssWarning("");
-    if (workflow === "triage") {
-      setTriageForm((previous) => ({
-        ...previous,
-        chief_complaint: resolvedToken.statusReason || previous.chief_complaint,
-      }));
-    }
-    if (workflow === "consultation") {
-      setConsultForm((previous) => ({
-        ...previous,
-        chief_complaint: previous.chief_complaint || triageForm.chief_complaint || resolvedToken.statusReason || "",
-        assessment: previous.assessment || resolvedToken.statusReason || "",
-      }));
-    }
-    if (workflow === "referral") {
-      setReferralForm((previous) => ({
-        ...previous,
-        clinical_summary: previous.clinical_summary || resolvedToken.statusReason || "",
-      }));
+    if (resolvedToken?.patientId) {
+      setSelectedToken(resolvedToken);
+      if (workflow === "triage") {
+        setTriageForm((previous) => ({
+          ...previous,
+          chief_complaint: resolvedToken.statusReason || previous.chief_complaint,
+        }));
+      }
+      if (workflow === "consultation") {
+        setConsultForm((previous) => ({
+          ...previous,
+          chief_complaint:
+            previous.chief_complaint || triageForm.chief_complaint || resolvedToken.statusReason || "",
+          assessment: previous.assessment || resolvedToken.statusReason || "",
+        }));
+      }
+      if (workflow === "referral") {
+        setReferralForm((previous) => ({
+          ...previous,
+          clinical_summary: previous.clinical_summary || resolvedToken.statusReason || "",
+        }));
+      }
     }
     setModal(workflow);
   };
@@ -418,7 +442,15 @@ export function OpdDashboardView() {
   const handleCallNext = async () => {
     try {
       const res = await api.post("/opd/queue/call-next", { departmentId: "OPD" });
-      setNotice(res.data?.voiceAnnouncement?.text || `Calling token ${res.data?.tokenNumber || "..."}`);
+      if (res.data?.called === false) {
+        setNotice(res.data?.message || "No waiting patient is currently available in the OPD queue.");
+        return;
+      }
+      const calledToken = res.data?.details || res.data?.token;
+      if (calledToken?.patientId) {
+        setSelectedToken({ ...calledToken, status: "CALLED" });
+      }
+      setNotice(res.data?.voiceAnnouncement?.text || `Calling token ${res.data?.tokenNumber || "next"}`);
       void load();
     } catch (err: any) {
       setNotice(`Failed to call next patient: ${err?.response?.data?.message || err.message}`);
@@ -701,9 +733,10 @@ export function OpdDashboardView() {
           referralMode: referralForm.externalFacility ? "EXTERNAL_MEDILINK_RELAY" : "INTERNAL",
         },
       });
-      if (!referralForm.externalFacility) {
+      const transferTokenId = activeToken.tokenId || activeToken.id;
+      if (!referralForm.externalFacility && transferTokenId) {
         await api.patch("/opd/queue/token/transfer", {
-          tokenId: activeToken.tokenId,
+          tokenId: transferTokenId,
           toDepartmentId: referralForm.referred_to_department,
           reason: referralForm.reason_for_referral,
           priority: referralForm.urgency,

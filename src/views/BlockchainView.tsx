@@ -2,6 +2,9 @@
 
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -71,7 +74,7 @@ function ModalShell({
   modal,
   title,
   subtitle,
-  icon,
+  icon: _icon,
   children,
   onClose,
   onSubmit,
@@ -88,36 +91,40 @@ function ModalShell({
   saving?: boolean;
   saveText: string;
 }) {
-  const tone = modal === "hash" ? "blue" : modal === "submit" ? "purple" : modal === "incident" ? "orange" : "green";
+  const tone = modal === "hash" ? "bad" : modal === "submit" ? "mid" : modal === "incident" ? "warn" : "ok";
   return (
-    <div className="module-form-backdrop blockchain-modal" onClick={onClose}>
-      <section className={`module-form-panel blockchain-modal-panel blockchain-modal-${tone}`} onClick={(e) => e.stopPropagation()}>
-        <header className="module-form-header">
-          <div className="module-form-heading">
-            <div className="module-form-icon">{icon}</div>
-            <div>
-              <p className="module-form-kicker">Blockchain audit trail</p>
-              <h2 className="module-form-title">{title}</h2>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close form" className="module-form-close">
-            <X size={18} />
-          </button>
-        </header>
-        <form className="module-form-body blockchain-modal-body" onSubmit={onSubmit}>
-          <div className="blockchain-modal-note">{subtitle}</div>
-          <div className="module-form-grid blockchain-modal-grid">{children}</div>
-          <footer className="module-form-footer blockchain-modal-footer">
-            <button type="button" onClick={onClose} className="module-form-cancel">
-              Cancel
-            </button>
-            <button type="submit" disabled={saving} className="module-form-submit">
-              {saving ? "Saving..." : saveText}
-            </button>
-          </footer>
-        </form>
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Blockchain Audit Trail"
+      moduleSubtitle="Tamper-evident hash proofs & incident governance"
+      stages={[
+        { key: "hash", title: "Hash Payload", subtitle: "Compute SHA-256" },
+        { key: "submit", title: "Anchor Proof", subtitle: "Record ledger entry" },
+        { key: "verify", title: "Verify Entity", subtitle: "Recompute & compare" },
+        { key: "incident", title: "Integrity Incident", subtitle: "Report mismatch" },
+      ]}
+      activeStage={(modal || "hash") as Exclude<Modal, "">}
+      onStageChange={(next) => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("hmis:blockchain-stage", { detail: { stage: next } }));
+        }
+      }}
+      heading={title}
+      description={subtitle}
+      banner={{
+        label: "BLOCKCHAIN AUDIT",
+        title,
+        line: subtitle,
+        chip: String(modal || "AUDIT").toUpperCase(),
+        chipTone: tone === "bad" ? "mid" : tone,
+      }}
+      onSubmit={onSubmit}
+      saving={Boolean(saving)}
+      submitLabel={saveText}
+    >
+      <div className="module-form-grid blockchain-modal-grid">{children}</div>
+    </StagedFormModal>
   );
 }
 
@@ -185,6 +192,25 @@ export default function BlockchainAuditPage() {
   const [moduleFilter, setModuleFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [modal, setModal] = useState<Modal>("");
+
+  useWorkspaceSectionSync({
+    moduleId: 22,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      const valid = ["hash", "submit", "verify", "incident"] as const;
+      const matched = valid.find((k) => k === action);
+      if (matched) setModal(matched);
+    },
+  });
+
+  useEffect(() => {
+    const onStage = (event: Event) => {
+      const stage = (event as CustomEvent<{ stage?: Modal }>).detail?.stage;
+      if (stage) setModal(stage);
+    };
+    window.addEventListener("hmis:blockchain-stage", onStage);
+    return () => window.removeEventListener("hmis:blockchain-stage", onStage);
+  }, []);
   const [dashboard, setDashboard] = useState<any>({});
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [chainCheck, setChainCheck] = useState<any>(null);
@@ -526,6 +552,9 @@ export default function BlockchainAuditPage() {
               type="button"
               className="pv-stat-card text-left transition hover:-translate-y-0.5 hover:shadow-lg"
               style={{ borderLeft: `4px solid ${stat.color}` }}
+              onClick={() => {
+                if (stat.label.toLowerCase().includes("incident")) setModal("incident");
+              }}
             >
               <div className="flex flex-1 flex-col justify-between">
                 <span className="pv-stat-label">{stat.label}</span>
@@ -541,6 +570,44 @@ export default function BlockchainAuditPage() {
             </button>
           ))}
         </div>
+
+        <ChartRow>
+          <DonutChartCard
+            title="Ledger Entry Status"
+            subtitle="Confirmed, pending & reviewed audit proofs"
+            centerLabel="Proofs"
+            data={Object.entries(
+              ledger.reduce<Record<string, number>>((acc, row) => {
+                const st = String(row.status || "CONFIRMED").toUpperCase();
+                acc[st] = (acc[st] || 0) + 1;
+                return acc;
+              }, {}),
+            ).map(([label, value]) => ({
+              label,
+              value,
+              color: label === "CONFIRMED" || label === "VERIFIED" ? "#16a34a" : label === "FAILED" || label === "MISMATCH" ? "#dc2626" : "#f59e0b",
+            }))}
+            emptyText="No blockchain ledger proofs recorded yet."
+          />
+          <BarChartCard
+            title="Anchored Events by Module"
+            subtitle="Distribution of tamper-evident records across HMIS modules"
+            data={Object.entries(
+              ledger.reduce<Record<string, number>>((acc, row) => {
+                const mod = String(row.moduleType || "SYSTEM");
+                acc[mod] = (acc[mod] || 0) + 1;
+                return acc;
+              }, {}),
+            )
+              .sort((a, b) => b[1] - a[1])
+              .map(([label, value], idx) => ({
+                label,
+                value,
+                color: ["#2563eb", "#059669", "#7c3aed", "#0d9488", "#f59e0b", "#dc2626"][idx % 6],
+              }))}
+            emptyText="No module audit events anchored yet."
+          />
+        </ChartRow>
 
         <div className="nursing-layout blockchain-layout">
           <section className="nursing-worklist blockchain-worklist">

@@ -3,6 +3,9 @@ import { type CSSProperties, type FormEvent, useEffect, useMemo, useState } from
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
 import { useLoadingContext } from "../components/loading/LoadingContext";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 import {
   BadgeCheck,
   Banknote,
@@ -13,7 +16,6 @@ import {
   ChevronRight,
   ClipboardCheck,
   CreditCard,
-  FileCheck2,
   FileText,
   GitBranch,
   Globe2,
@@ -31,9 +33,9 @@ import {
   Settings2,
   ShieldCheck,
   UsersRound,
-  X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 
 type FieldType = "text" | "textarea" | "select" | "date" | "time" | "number" | "color" | "file" | "checkbox";
 
@@ -678,6 +680,7 @@ export default function FullSystemSetupView() {
   const [backupSlide, setBackupSlide] = useState(0);
   const [backupConfig, setBackupConfig] = useState({ databaseBackupFrequency: "Daily", configurationBackupFrequency: "Daily", backupType: "Encrypted full backup with incremental backups", backupLocation: "Encrypted off-site storage", backupRetentionDays: "2555", backupEncryption: "AES-256 with managed key rotation", backupVerification: "Automatic checksum and restore verification", downtimeFormsReady: "Yes", downtimeProcedure: "Printed forms, manual queue and later reconciliation", downtimeContact: "", testEnvironment: "Enabled", testSchedule: "Monthly restore drill and quarterly disaster recovery test", rpoTarget: "24 hours", rtoTarget: "4 hours", recoveryContact: "", secondaryRecoveryContact: "", disasterRecoveryPlan: "", lastRecoveryTest: "" });
   const [identitySlide, setIdentitySlide] = useState(0);
+  const [fallbackSlide, setFallbackSlide] = useState(0);
 
   // Maps each setup section to its own slide state so the rail can show the
   // same data steps the body renders (like the Patient Registration rail).
@@ -702,7 +705,14 @@ export default function FullSystemSetupView() {
     21: [changeSlide, setChangeSlide],
     22: [backupSlide, setBackupSlide],
   };
-  const [activeSlide, setActiveSlide] = sectionSlideState[activeSection?.id ?? 0] ?? [0, () => undefined];
+  const [activeSlide, setActiveSlide] = sectionSlideState[activeSection?.id ?? 0] ?? [fallbackSlide, setFallbackSlide];
+  const activeSubsectionCount = activeSection?.subsections.length || 1;
+  const boundedSlide = Math.max(0, Math.min(activeSlide, activeSubsectionCount - 1));
+  useEffect(() => {
+    if (activeSection && !sectionSlideState[activeSection.id]) {
+      setFallbackSlide(0);
+    }
+  }, [activeSection?.id]);
 
   useEffect(() => {
     if (activeSection?.id !== 5 || !values.departmentsCatalogue || structureDepartments.some((row) => row.name.trim())) return;
@@ -882,6 +892,28 @@ export default function FullSystemSetupView() {
     };
   }, []);
 
+  useLiveRefresh(async () => {
+    try {
+      const response = await api.get("/module-actions/full-system-setup/summary");
+      const savedSections = response.data?.sections && typeof response.data.sections === "object"
+        ? response.data.sections
+        : {};
+      const next: Record<string, string> = {};
+      Object.values(savedSections).forEach((entry: any) => {
+        if (!entry || typeof entry !== "object") return;
+        const data = entry.data && typeof entry.data === "object" ? entry.data : entry;
+        Object.entries(data).forEach(([field, val]) => {
+          if (typeof val === "string" && val.trim()) next[field] = val;
+        });
+      });
+      if (Object.keys(next).length > 0) {
+        setValues((current) => ({ ...current, ...next }));
+      }
+    } catch {
+      // Background sync is best-effort.
+    }
+  }, { intervalMs: 60000 });
+
   const sectionProgress = useMemo(() => {
     const progress = new Map<number, number>();
     setupSections.forEach((section) => {
@@ -900,7 +932,6 @@ export default function FullSystemSetupView() {
   const blockers = setupSections.filter((section) => section.mandatory && (sectionProgress.get(section.id) || 0) < 100);
   const ready = blockers.length === 0;
   const hospitalName = values.legalName || "Hospital not named";
-  const ActiveIcon = activeSection?.icon || Settings2;
 
   const setField = (field: string, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
@@ -1321,6 +1352,26 @@ export default function FullSystemSetupView() {
     );
   };
 
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync({
+    moduleId: 65,
+    onOverview: () => setActiveSection(null),
+    onAction: (action) => {
+      if (action.startsWith("sec-")) {
+        const id = Number(action.slice(4));
+        const found = setupSections.find((s) => s.id === id);
+        if (found) setActiveSection(found);
+      } else if (action === "validate") {
+        void validateAllSetup();
+      } else if (action === "readiness") {
+        void runReadiness();
+      } else if (action === "activate") {
+        void activateFacility();
+      }
+    },
+  });
+
   return (
     <div className="patients-view fss-module-view">
       <section className="pv-header">
@@ -1332,14 +1383,18 @@ export default function FullSystemSetupView() {
           </p>
         </div>
         <div className="module-actions">
-          <button type="button" onClick={() => setActiveSection(setupSections[0])}>
-            <Settings2 size={16} />
-            Continue Setup
-          </button>
-          <button type="button" onClick={() => setActiveSection(setupSections[11])}>
-            <BadgeCheck size={16} />
-            Readiness Check
-          </button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" onClick={() => setActiveSection(setupSections[0])}>
+                <Settings2 size={16} />
+                Continue Setup
+              </button>
+              <button type="button" onClick={() => setActiveSection(setupSections[11])}>
+                <BadgeCheck size={16} />
+                Readiness Check
+              </button>
+            </>
+          ) : null}
           <button type="button" onClick={validateAllSetup} disabled={validating}>
             <ClipboardCheck size={16} />
             {validating ? "Checking..." : "Validate Configuration"}
@@ -1414,6 +1469,29 @@ export default function FullSystemSetupView() {
           <strong className="pv-stat-value">{ready ? "Live Eligible" : "Setup Mode"}</strong>
         </article>
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Setup Readiness Mix"
+          subtitle="Completed vs in-progress vs pending sections"
+          centerLabel="Sections"
+          data={[
+            { label: "Complete (100%)", value: setupSections.filter((s) => (sectionProgress.get(s.id) || 0) >= 100).length, color: "#16a34a" },
+            { label: "In Progress", value: setupSections.filter((s) => { const p = sectionProgress.get(s.id) || 0; return p > 0 && p < 100; }).length, color: "#f59e0b" },
+            { label: "Not Started", value: setupSections.filter((s) => (sectionProgress.get(s.id) || 0) === 0).length, color: "#dc2626" },
+          ]}
+        />
+        <BarChartCard
+          title="Core Section Progress (%)"
+          subtitle="Completion snapshot across primary setup milestones"
+          data={setupSections.slice(0, 8).map((s, idx) => ({
+            label: s.title,
+            value: Number(sectionProgress.get(s.id) || 0),
+            color: ["#2563eb", "#0d9488", "#16a34a", "#7c3aed", "#f59e0b", "#0891b2", "#4f46e5", "#059669"][idx % 8],
+          }))}
+          formatValue={(v) => `${v}%`}
+        />
+      </ChartRow>
 
       <section className="fss-section-grid">
         {setupSections.map((section) => {
@@ -1495,117 +1573,124 @@ export default function FullSystemSetupView() {
         </div>
       </section>
 
-      {activeSection && (
-        <div className="module-modal-backdrop" onClick={() => setActiveSection(null)}>
-          <div className="module-modal fss-modal" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
-            <form onSubmit={submitSection} className="fss-modal-form">
-              <div className="fss-form-header" style={{ "--fss-accent": activeSection.accent } as CSSProperties}>
-                <ActiveIcon size={22} />
-                <div>
-                  <h2>{activeSection.id}. {activeSection.title}</h2>
-                  <p>{activeSection.subtitle}</p>
-                </div>
-                <div className="fss-form-rail-rule" />
-                <ol className="fss-form-rail-steps" aria-label="Setup steps">
-                  {activeSection.subsections.map((subsection, stepIndex) => {
-                    const isDone = stepIndex < activeSlide;
-                    const isActive = stepIndex === activeSlide;
-                    const canJump = sectionSlideState[activeSection.id] !== undefined;
-                    return (
-                      <li key={subsection} className={isDone ? "done" : isActive ? "active" : ""}>
-                        <button
-                          type="button"
-                          className="fss-form-rail-step"
-                          aria-current={isActive ? "step" : undefined}
-                          disabled={!canJump}
-                          onClick={() => setActiveSlide(stepIndex)}
-                        >
-                          <span className="fss-form-rail-step-num">{isDone ? "✓" : stepIndex + 1}</span>
-                          <span>
-                            <b>{subsection}</b>
-                            <small>Step {stepIndex + 1} of {activeSection.subsections.length}</small>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-              <button type="button" className="modal-close-btn fss-modal-close" onClick={() => setActiveSection(null)} aria-label="Close setup form">
-                <X size={16} />
-              </button>
-              <div className="fss-form-body">
-              <div className="fss-subsection-strip">
-                {activeSection.subsections.map((subsection) => (
-                  <span key={subsection}><FileCheck2 size={14} /> {subsection}</span>
-                ))}
-              </div>
-              {activeSection.id === 1 ? (
-                <FacilityIdentitySlides slide={identitySlide} setSlide={setIdentitySlide} values={values} setValues={setValues} />
-              ) : activeSection.id === 5 ? (
-                <FacilityStructureSlides
-                  slide={structureSlide}
-                  setSlide={setStructureSlide}
-                  departments={structureDepartments}
-                  setDepartments={setStructureDepartments}
-                  wards={structureWards}
-                  setWards={setStructureWards}
-                  theatres={structureTheatres}
-                  setTheatres={setStructureTheatres}
-                  specialisedAreas={structureSpecialisedAreas}
-                  setSpecialisedAreas={setStructureSpecialisedAreas}
-                />
-              ) : activeSection.id === 6 ? (
-                <FinancialConfigurationSlides slide={financialSlide} setSlide={setFinancialSlide} bankAccounts={bankAccounts} setBankAccounts={setBankAccounts} paymentMethods={paymentMethods} setPaymentMethods={setPaymentMethods} controls={financialControls} setControls={setFinancialControls} meta={financialMeta} setMeta={setFinancialMeta} />
-              ) : activeSection.id === 7 ? (
-                <ChargeMasterSlides slide={chargeSlide} setSlide={setChargeSlide} items={chargeItems} setItems={setChargeItems} meta={chargeMeta} setMeta={setChargeMeta} />
-              ) : activeSection.id === 8 ? (
-                <InsuranceSchemeSlides slide={insuranceSlide} setSlide={setInsuranceSlide} insurers={insurers} setInsurers={setInsurers} meta={insuranceMeta} setMeta={setInsuranceMeta} />
-              ) : activeSection.id === 9 ? (
-                <StaffManagementSlides slide={staffSlide} setSlide={setStaffSlide} staff={setupStaff} setStaff={setSetupStaff} roles={setupRoles} setRoles={setSetupRoles} admin={staffAdmin} setAdmin={setStaffAdmin} security={staffSecurity} setSecurity={setStaffSecurity} />
-              ) : activeSection.id === 10 ? (
-                <NotificationsCommsSlides slide={notificationSlide} setSlide={setNotificationSlide} config={notificationConfig} setConfig={setNotificationConfig} />
-              ) : activeSection.id === 11 ? (
-                <IntegrationsSlides slide={integrationSlide} setSlide={setIntegrationSlide} config={integrationConfig} setConfig={setIntegrationConfig} />
-              ) : activeSection.id === 12 ? (
-                <GoLiveReadinessSlides slide={readinessSlide} setSlide={setReadinessSlide} config={readinessConfig} setConfig={setReadinessConfig} />
-              ) : activeSection.id === 13 ? (
-                <OrganizationFacilitiesSlides slide={organizationSlide} setSlide={setOrganizationSlide} config={organizationConfig} setConfig={setOrganizationConfig} />
-              ) : activeSection.id === 14 ? (
-                <PhysicalStructureSlides slide={physicalSlide} setSlide={setPhysicalSlide} config={physicalConfig} setConfig={setPhysicalConfig} />
-              ) : activeSection.id === 15 ? (
-                <SystemDefaultsSlides slide={defaultsSlide} setSlide={setDefaultsSlide} config={defaultsConfig} setConfig={setDefaultsConfig} />
-              ) : activeSection.id === 16 ? (
-                <NumberingIdentifiersSlides slide={numberingSlide} setSlide={setNumberingSlide} config={numberingConfig} setConfig={setNumberingConfig} />
-              ) : activeSection.id === 17 ? (
-                <ClinicalConfigurationSlides slide={clinicalSlide} setSlide={setClinicalSlide} config={clinicalConfig} setConfig={setClinicalConfig} />
-              ) : activeSection.id === 18 ? (
-                <MasterDataSlides slide={masterDataSlide} setSlide={setMasterDataSlide} config={masterDataConfig} setConfig={setMasterDataConfig} />
-              ) : activeSection.id === 19 ? (
-                <DocumentsTemplatesSlides slide={documentsSlide} setSlide={setDocumentsSlide} config={documentsConfig} setConfig={setDocumentsConfig} logo={values.primaryLogo} seal={values.officialSeal} hospitalName={values.shortName || values.facilityName || values.legalName || "Hospital Name"} />
-              ) : activeSection.id === 20 ? (
-                <ModuleActivationSlides slide={activationSlide} setSlide={setActivationSlide} config={activationConfig} setConfig={setActivationConfig} />
-              ) : activeSection.id === 21 ? (
-                <DependencyChangeControlSlides slide={changeSlide} setSlide={setChangeSlide} config={changeConfig} setConfig={setChangeConfig} />
-              ) : activeSection.id === 22 ? (
-                <BackupTestingRecoverySlides slide={backupSlide} setSlide={setBackupSlide} config={backupConfig} setConfig={setBackupConfig} />
-              ) : (
-                <div className="fss-form-grid">{activeSection.fields.map(renderField)}</div>
-              )}
-              </div>
-              <div className="fss-form-footer">
-                <button type="button" className="fss-cancel-btn" onClick={() => setActiveSection(null)} disabled={saving}>
-                  Cancel
-                </button>
-                <button type="submit" style={{ background: activeSection.accent }} disabled={saving}>
-                  <CheckCircle2 size={16} />
-                  {saving ? <> <LoadingSpinner size="sm" variant="white" /> Saving...</> : `Save ${activeSection.title}`}
-                </button>
-              </div>
-            </form>
+      <StagedFormModal
+        open={Boolean(activeSection)}
+        onClose={() => setActiveSection(null)}
+        moduleTitle="Full System Setup"
+        moduleSubtitle={activeSection ? `${activeSection.id}. ${activeSection.title}` : "Enterprise configuration"}
+        stages={
+          activeSection
+            ? activeSection.subsections.map((subsection, idx) => ({
+                key: String(idx),
+                title: subsection,
+                subtitle: `Step ${idx + 1} of ${activeSection.subsections.length}`,
+                completed: idx < boundedSlide,
+              }))
+            : [{ key: "0", title: "Configuration", subtitle: "Step 1 of 1" }]
+        }
+        activeStage={String(boundedSlide)}
+        onStageChange={(key) => {
+          const next = Number(key);
+          if (Number.isFinite(next)) setActiveSlide(next);
+        }}
+        banner={
+          activeSection
+            ? {
+                label: activeSection.mandatory ? "MANDATORY SECTION" : "OPTIONAL SECTION",
+                title: `${activeSection.id}. ${activeSection.title}`,
+                line: `${sectionProgress.get(activeSection.id) || 0}% complete`,
+                chip: (sectionProgress.get(activeSection.id) || 0) >= 100 ? "READY" : "IN PROGRESS",
+                chipTone: (sectionProgress.get(activeSection.id) || 0) >= 100 ? "ok" : "warn",
+              }
+            : undefined
+        }
+        heading={activeSection ? `${activeSection.id}. ${activeSection.title}` : "Full System Setup"}
+        description={activeSection?.subtitle}
+        onSubmit={submitSection}
+        submitLabel={saving ? "Saving..." : activeSection ? `Save ${activeSection.title}` : "Save Section"}
+        saving={saving}
+        maxWidthClass="max-w-5xl"
+        footerExtra={
+          activeSection && activeSubsectionCount > 1 && !sectionSlideState[activeSection.id] ? (
+            <small style={{ color: "var(--ml-text-muted, #64748b)", fontSize: "12px" }}>
+              Reviewing step {boundedSlide + 1} of {activeSubsectionCount}
+            </small>
+          ) : null
+        }
+      >
+        {activeSection ? (
+          <div className="fss-form-body fss-in-staged-modal" style={{ padding: 0 }}>
+            <style>{`
+              .fss-in-staged-modal .fss-subsection-strip,
+              .fss-in-staged-modal .fss-slide-tabs,
+              .fss-in-staged-modal .fss-slide-navigation {
+                display: none !important;
+              }
+              .fss-in-staged-modal .fss-structure-slides {
+                padding: 0;
+              }
+              .fss-in-staged-modal .fss-slide-card {
+                border: none;
+                box-shadow: none;
+                padding: 0;
+                background: transparent;
+              }
+            `}</style>
+            {activeSection.id === 1 ? (
+              <FacilityIdentitySlides slide={identitySlide} setSlide={setIdentitySlide} values={values} setValues={setValues} />
+            ) : activeSection.id === 5 ? (
+              <FacilityStructureSlides
+                slide={structureSlide}
+                setSlide={setStructureSlide}
+                departments={structureDepartments}
+                setDepartments={setStructureDepartments}
+                wards={structureWards}
+                setWards={setStructureWards}
+                theatres={structureTheatres}
+                setTheatres={setStructureTheatres}
+                specialisedAreas={structureSpecialisedAreas}
+                setSpecialisedAreas={setStructureSpecialisedAreas}
+              />
+            ) : activeSection.id === 6 ? (
+              <FinancialConfigurationSlides slide={financialSlide} setSlide={setFinancialSlide} bankAccounts={bankAccounts} setBankAccounts={setBankAccounts} paymentMethods={paymentMethods} setPaymentMethods={setPaymentMethods} controls={financialControls} setControls={setFinancialControls} meta={financialMeta} setMeta={setFinancialMeta} />
+            ) : activeSection.id === 7 ? (
+              <ChargeMasterSlides slide={chargeSlide} setSlide={setChargeSlide} items={chargeItems} setItems={setChargeItems} meta={chargeMeta} setMeta={setChargeMeta} />
+            ) : activeSection.id === 8 ? (
+              <InsuranceSchemeSlides slide={insuranceSlide} setSlide={setInsuranceSlide} insurers={insurers} setInsurers={setInsurers} meta={insuranceMeta} setMeta={setInsuranceMeta} />
+            ) : activeSection.id === 9 ? (
+              <StaffManagementSlides slide={staffSlide} setSlide={setStaffSlide} staff={setupStaff} setStaff={setSetupStaff} roles={setupRoles} setRoles={setSetupRoles} admin={staffAdmin} setAdmin={setStaffAdmin} security={staffSecurity} setSecurity={setStaffSecurity} />
+            ) : activeSection.id === 10 ? (
+              <NotificationsCommsSlides slide={notificationSlide} setSlide={setNotificationSlide} config={notificationConfig} setConfig={setNotificationConfig} />
+            ) : activeSection.id === 11 ? (
+              <IntegrationsSlides slide={integrationSlide} setSlide={setIntegrationSlide} config={integrationConfig} setConfig={setIntegrationConfig} />
+            ) : activeSection.id === 12 ? (
+              <GoLiveReadinessSlides slide={readinessSlide} setSlide={setReadinessSlide} config={readinessConfig} setConfig={setReadinessConfig} />
+            ) : activeSection.id === 13 ? (
+              <OrganizationFacilitiesSlides slide={organizationSlide} setSlide={setOrganizationSlide} config={organizationConfig} setConfig={setOrganizationConfig} />
+            ) : activeSection.id === 14 ? (
+              <PhysicalStructureSlides slide={physicalSlide} setSlide={setPhysicalSlide} config={physicalConfig} setConfig={setPhysicalConfig} />
+            ) : activeSection.id === 15 ? (
+              <SystemDefaultsSlides slide={defaultsSlide} setSlide={setDefaultsSlide} config={defaultsConfig} setConfig={setDefaultsConfig} />
+            ) : activeSection.id === 16 ? (
+              <NumberingIdentifiersSlides slide={numberingSlide} setSlide={setNumberingSlide} config={numberingConfig} setConfig={setNumberingConfig} />
+            ) : activeSection.id === 17 ? (
+              <ClinicalConfigurationSlides slide={clinicalSlide} setSlide={setClinicalSlide} config={clinicalConfig} setConfig={setClinicalConfig} />
+            ) : activeSection.id === 18 ? (
+              <MasterDataSlides slide={masterDataSlide} setSlide={setMasterDataSlide} config={masterDataConfig} setConfig={setMasterDataConfig} />
+            ) : activeSection.id === 19 ? (
+              <DocumentsTemplatesSlides slide={documentsSlide} setSlide={setDocumentsSlide} config={documentsConfig} setConfig={setDocumentsConfig} logo={values.primaryLogo} seal={values.officialSeal} hospitalName={values.shortName || values.facilityName || values.legalName || "Hospital Name"} />
+            ) : activeSection.id === 20 ? (
+              <ModuleActivationSlides slide={activationSlide} setSlide={setActivationSlide} config={activationConfig} setConfig={setActivationConfig} />
+            ) : activeSection.id === 21 ? (
+              <DependencyChangeControlSlides slide={changeSlide} setSlide={setChangeSlide} config={changeConfig} setConfig={setChangeConfig} />
+            ) : activeSection.id === 22 ? (
+              <BackupTestingRecoverySlides slide={backupSlide} setSlide={setBackupSlide} config={backupConfig} setConfig={setBackupConfig} />
+            ) : (
+              <div className="fss-form-grid">{activeSection.fields.map(renderField)}</div>
+            )}
           </div>
-        </div>
-      )}
+        ) : null}
+      </StagedFormModal>
     </div>
   );
 }

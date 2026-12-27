@@ -132,13 +132,54 @@ export default function IpdView() {
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [checkedInPatient, setCheckedInPatient] = useState<any>({});
+  const [patients, setPatients] = useState<any[]>([]);
+  const [admissionPatientId, setAdmissionPatientId] = useState("");
+  const [waitingTokens, setWaitingTokens] = useState<any[]>([]);
+  const [waitingLoading, setWaitingLoading] = useState(false);
   const loadInFlight = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 2600);
+    const tone = noticeTone(notice);
+    const delay = tone === "error" || tone === "warning" ? 6000 : 3200;
+    const timer = window.setTimeout(() => setNotice(""), delay);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  const loadPatientsList = async () => {
+    try {
+      const res = await api.get("/patients", { params: { limit: 200 } });
+      const payload = res.data;
+      const rows = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.data?.items)
+          ? payload.data.items
+          : Array.isArray(payload?.data)
+            ? payload.data
+            : Array.isArray(payload?.items)
+              ? payload.items
+              : [];
+      setPatients(rows);
+    } catch {
+      // keep existing list
+    }
+  };
+
+  const loadWaitingQueue = async () => {
+    setWaitingLoading(true);
+    try {
+      const res = await api.get("/opd/queue/board", {
+        params: { departmentId: "INPATIENT" },
+      });
+      const payload = res.data?.data || res.data || {};
+      const tokens = Array.isArray(payload?.tokens) ? payload.tokens : [];
+      setWaitingTokens(tokens);
+    } catch {
+      setWaitingTokens([]);
+    } finally {
+      setWaitingLoading(false);
+    }
+  };
 
   const loadData = async () => {
     if (loadInFlight.current) return loadInFlight.current;
@@ -235,8 +276,19 @@ export default function IpdView() {
       }
     };
 
+    const handleWaitingListOpen = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleKey?: string; departmentId?: string }>).detail || {};
+      if (detail.moduleKey !== "ipd" && String(detail.departmentId || "").toUpperCase() !== "INPATIENT") return;
+      setModal("waiting");
+      void loadWaitingQueue();
+    };
+
     window.addEventListener("hmis:ipd-sidebar-action", handleSidebarAction);
-    return () => window.removeEventListener("hmis:ipd-sidebar-action", handleSidebarAction);
+    window.addEventListener("hmis:open-module-waiting-list", handleWaitingListOpen);
+    return () => {
+      window.removeEventListener("hmis:ipd-sidebar-action", handleSidebarAction);
+      window.removeEventListener("hmis:open-module-waiting-list", handleWaitingListOpen);
+    };
   }, [activeAdmissions, selectedAdmission]);
 
   const availableBeds = useMemo(
@@ -266,33 +318,60 @@ export default function IpdView() {
     onOverview: () => {
       setModal(null);
     },
-    onAction: (action) => {
+      onAction: (action) => {
       if (action === "admission") {
         startAdmission();
       } else if (action === "allocate") {
-        const target = activeAdmissions.find((row: any) => !row?.currentBed) || activeAdmissions[0];
+        const target = activeAdmissions.find((row: any) => !row?.currentBed) || activeAdmissions[0] || null;
         if (target) openAdmissionAction("allocate", target);
-        else setNotice("No active admission is waiting for bed allocation.");
+        else {
+          setSelectedAdmission(null);
+          setModal("allocate");
+        }
+      } else if (action === "chart") {
+        const target = selectedAdmission || activeAdmissions[0] || null;
+        if (target) openAdmissionAction("chart", target);
+        else setNotice("No active inpatient is available for ward round.");
+      } else if (action === "charge") {
+        const target = selectedAdmission || activeAdmissions[0] || null;
+        if (target) openAdmissionAction("charge", target);
+        else setNotice("No active admission available for daily charge.");
+      } else if (action === "plan-discharge") {
+        const target = selectedAdmission || activeAdmissions[0] || null;
+        if (target) void requestDischarge(target);
+        else setNotice("No active admission available for discharge planning.");
       } else if (action === "transfer") {
         if (activeAdmissions[0]) openAdmissionAction("transfer", activeAdmissions[0]);
-        else setNotice("No active admission is available for transfer.");
+        else {
+          setSelectedAdmission(null);
+          setModal("transfer");
+        }
       } else if (action === "discharge") {
         if (activeAdmissions[0]) openAdmissionAction("discharge", activeAdmissions[0]);
-        else setNotice("No active admission is available for discharge planning.");
+        else {
+          setSelectedAdmission(null);
+          setModal("discharge");
+        }
       }
     },
   });
   const pendingDischarges = activeAdmissions.filter((row: any) => String(row?.status || "").toUpperCase() === "DISCHARGE_REQUESTED").length;
 
-  const startAdmission = () => {
-    const patientId = String(checkedInPatient?.patientId || checkedInPatient?.id || "").trim();
-    if (!patientId) {
-      setNotice("Check in a patient first before creating an inpatient admission.");
-      return;
-    }
+  const startAdmission = (prefill?: { patientId?: string; diagnosis?: string }) => {
+    const patientId = String(
+      prefill?.patientId || checkedInPatient?.patientId || checkedInPatient?.id || "",
+    ).trim();
+    setAdmissionPatientId(patientId);
+    if (patients.length === 0) void loadPatientsList();
     setAdmissionForm((previous) => ({
       ...previous,
-      initialDiagnosis: String(checkedInPatient?.diagnosis || checkedInPatient?.admittingDiagnosis || previous.initialDiagnosis || "").trim(),
+      initialDiagnosis: String(
+        prefill?.diagnosis ||
+          checkedInPatient?.diagnosis ||
+          checkedInPatient?.admittingDiagnosis ||
+          previous.initialDiagnosis ||
+          "",
+      ).trim(),
     }));
     setSelectedAdmission(null);
     setModal("admission");
@@ -322,16 +401,22 @@ export default function IpdView() {
   };
 
   const submitAdmission = async () => {
-    const patientId = String(checkedInPatient?.patientId || checkedInPatient?.id || "").trim();
+    const patientId = String(
+      admissionPatientId || checkedInPatient?.patientId || checkedInPatient?.id || "",
+    ).trim();
     if (!patientId) {
-      setNotice("Check in a patient first before creating an inpatient admission.");
+      setNotice("Select a patient before creating an inpatient admission.");
       return;
     }
     setSaving(true);
     try {
+      const matchesCheckedIn =
+        patientId === String(checkedInPatient?.patientId || checkedInPatient?.id || "");
       await api.post("/ipd/admit", {
         patientId,
-        visitId: checkedInPatient?.visitId || checkedInPatient?.activeVisitId,
+        visitId: matchesCheckedIn
+          ? checkedInPatient?.visitId || checkedInPatient?.activeVisitId
+          : undefined,
         admissionType: admissionForm.admissionType,
         admissionSource: admissionForm.admissionSource,
         admissionSeverity: admissionForm.admissionSeverity,
@@ -659,7 +744,7 @@ export default function IpdView() {
             >
               <Layers size={14} /> Orders Worklist
             </button>
-            <button className="ipd-workflow-btn is-admit" onClick={startAdmission} type="button">
+            <button className="ipd-workflow-btn is-admit" onClick={() => startAdmission()} type="button">
               <ModuleIcon name="add_circle" /> Admission Order
             </button>
             <button
@@ -693,6 +778,9 @@ export default function IpdView() {
         onStageChange={(stage) => {
           if (stage === "admission") {
             startAdmission();
+          } else if (stage === "waiting") {
+            setModal("waiting");
+            void loadWaitingQueue();
           } else if (stage === "chart" || stage === "allocate" || stage === "transfer" || stage === "charge" || stage === "discharge") {
             const target = selectedAdmission || activeAdmissions[0] || null;
             if (target) {
@@ -709,6 +797,23 @@ export default function IpdView() {
         selectedAdmission={selectedAdmission}
         activeAdmissions={activeAdmissions}
         availableBeds={availableBeds}
+        patients={patients}
+        admissionPatientId={admissionPatientId}
+        onAdmissionPatientIdChange={setAdmissionPatientId}
+        onSelectAdmission={(admission) => {
+          if (modal) openAdmissionAction(modal, admission);
+          else setSelectedAdmission(admission);
+        }}
+        onRequestDischarge={(admission) => void requestDischarge(admission)}
+        waitingTokens={waitingTokens}
+        waitingLoading={waitingLoading}
+        onRefreshWaiting={() => void loadWaitingQueue()}
+        onAdmitWaitingToken={(token) => {
+          startAdmission({
+            patientId: String(token?.patientId || token?.id || ""),
+            diagnosis: String(token?.statusReason || token?.notes || ""),
+          });
+        }}
         patientNameFn={patientName}
         admissionBedLabelFn={admissionBedLabel}
         losLabelFn={losLabel}

@@ -25,9 +25,11 @@ import {
 } from "lucide-react";
 import { OrderInbox } from "../components/layout/OrderInbox";
 import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { api } from "../lib/api";
 import { parseApiFailure } from "../components/workspace/WorkspaceUi";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
 
 const unwrapRows = (value: any) => {
@@ -804,6 +806,46 @@ export default function OtView() {
     setModal(name);
   };
 
+  useWorkspaceSectionSync({
+    moduleId: 11,
+    onOverview: () => {
+      setModal("");
+      setWaitingListOpen(false);
+      setShowOrdersWorklist(false);
+      setQueueDialogOpen(false);
+    },
+    onAction: (action) => {
+      setWaitingListOpen(false);
+      setShowOrdersWorklist(false);
+      setQueueDialogOpen(false);
+      const normalized = action === "counts" ? "count" : action;
+      const validOtModals = new Set([
+        "booking",
+        "theatres",
+        "team",
+        "preop",
+        "checklist",
+        "intraop",
+        "anesthesia",
+        "count",
+        "implant",
+        "actualproc",
+        "consume",
+        "postop",
+        "charge",
+        "complication",
+        "workflow",
+        "opreport",
+        "movement",
+        "reschedule",
+        "complete",
+      ]);
+      if (validOtModals.has(normalized)) {
+        openModal(normalized);
+      }
+    },
+  });
+
   const modalTitle: Record<string, string> = {
     booking: "Book Surgery",
     preop: "Pre-operative Clearance",
@@ -842,7 +884,7 @@ export default function OtView() {
           >
             <Layers size={15} /> Theatre Orders Worklist
           </button>
-          <button className="ot-btn is-neutral" style={{ borderRadius: "0px" }} type="button" onClick={() => openModal("theatres")}><Gauge size={15} /> Theatre Config</button>
+          <button className="ot-btn is-neutral" type="button" onClick={() => openModal("theatres")}><Gauge size={15} /> Theatre Config</button>
           <button className="ot-btn is-neutral" type="button" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
           <button className="ot-btn is-primary" type="button" onClick={() => openModal("booking")}><Plus size={15} /> Book Surgery</button>
           <button className="ot-btn is-danger" type="button" onClick={() => {
@@ -935,12 +977,12 @@ export default function OtView() {
             <button type="button" onClick={() => openModal("workflow")}><ClipboardList size={16} /> Specimen / Handover</button>
             <button type="button" onClick={() => updateStatus("IN_PROGRESS")}><Scissors size={16} /> Start Case</button>
             <button type="button" onClick={() => openModal("complete")}><FileSignature size={16} /> Complete Case</button>
-            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("actualproc")}><Scissors size={16} /> Actual Procedure</button>
-            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("opreport")}><FileSignature size={16} /> Operative Report</button>
-            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("consume")}><PackageCheck size={16} /> Consume Supplies</button>
-            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("charge")}><ClipboardList size={16} /> Capture Charge</button>
-            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("movement")}><Activity size={16} /> Patient Transfer</button>
-            <button type="button" style={{ borderRadius: "0px" }} onClick={() => openModal("reschedule")}><CalendarClock size={16} /> Reschedule Case</button>
+            <button type="button" onClick={() => openModal("actualproc")}><Scissors size={16} /> Actual Procedure</button>
+            <button type="button" onClick={() => openModal("opreport")}><FileSignature size={16} /> Operative Report</button>
+            <button type="button" onClick={() => openModal("consume")}><PackageCheck size={16} /> Consume Supplies</button>
+            <button type="button" onClick={() => openModal("charge")}><ClipboardList size={16} /> Capture Charge</button>
+            <button type="button" onClick={() => openModal("movement")}><Activity size={16} /> Patient Transfer</button>
+            <button type="button" onClick={() => openModal("reschedule")}><CalendarClock size={16} /> Reschedule Case</button>
           </div>
           <div className="ot-safety-strip">
             <div><span>WHO phase</span><strong>{selected?.checklist?.phase?.replace("_", " ") || "Not started"}</strong></div>
@@ -966,13 +1008,47 @@ export default function OtView() {
       </div>
 
       {modal ? (
-        <div className="module-form-overlay" role="dialog" aria-modal="true">
-          <div className="module-form-panel module-form-modal ot-modal">
-            <div className="module-form-header">
-              <div className="module-form-icon"><Stethoscope size={20} /></div>
-              <div><p className="module-form-kicker">Operating Theatre</p><h3 className="module-form-title">{modalTitle[modal]}</h3></div>
-              <button type="button" className="module-form-close" onClick={() => setModal("")}><X size={18} /></button>
-            </div>
+        <StagedFormModal
+          open={Boolean(modal)}
+          onClose={() => setModal("")}
+          moduleTitle="Operating Theatre"
+          moduleSubtitle="Perioperative workflow stages"
+          stages={[
+            { key: "theatres", title: "Theatre Config", subtitle: "Rooms & turnover" },
+            { key: "booking", title: "Book Surgery", subtitle: "Schedule case" },
+            { key: "preop", title: "Pre-Op Clear", subtitle: "Readiness checklist", disabled: !selectedId, requiresSelection: true },
+            { key: "team", title: "Assign Team", subtitle: "Surgeon & nurses", disabled: !selectedId, requiresSelection: true },
+            { key: "checklist", title: "WHO Checklist", subtitle: "Sign In / Out", disabled: !selectedId, requiresSelection: true },
+            { key: "intraop", title: "Intra-Op", subtitle: "Times & blood loss", disabled: !selectedId, requiresSelection: true },
+            { key: "anesthesia", title: "Anaesthesia", subtitle: "Agents & vitals", disabled: !selectedId, requiresSelection: true },
+            { key: "count", title: "Count Check", subtitle: "Swabs & needles", disabled: !selectedId, requiresSelection: true },
+            { key: "implant", title: "Implant Log", subtitle: "Lot / UDI trace", disabled: !selectedId, requiresSelection: true },
+            { key: "actualproc", title: "Actual Procedure", subtitle: "Findings & outcome", disabled: !selectedId, requiresSelection: true },
+            { key: "consume", title: "Supplies", subtitle: "Stock deduction", disabled: !selectedId, requiresSelection: true },
+            { key: "charge", title: "Charges", subtitle: "Billing capture", disabled: !selectedId, requiresSelection: true },
+            { key: "postop", title: "Post-Op", subtitle: "PACU recovery", disabled: !selectedId, requiresSelection: true },
+            { key: "complication", title: "Complication", subtitle: "Safety event", disabled: !selectedId, requiresSelection: true },
+            { key: "workflow", title: "Handover / Spec.", subtitle: "ISBAR & specimen", disabled: !selectedId, requiresSelection: true },
+            { key: "opreport", title: "Operative Report", subtitle: "Draft / Sign / Amend", disabled: !selectedId, requiresSelection: true },
+            { key: "movement", title: "Transfer", subtitle: "Ward / ICU move", disabled: !selectedId, requiresSelection: true },
+            { key: "reschedule", title: "Reschedule", subtitle: "Move date/room", disabled: !selectedId, requiresSelection: true },
+            { key: "complete", title: "Complete Case", subtitle: "Final signoff", disabled: !selectedId, requiresSelection: true },
+          ]}
+          activeStage={modal}
+          onStageChange={(stage) => openModal(stage)}
+          heading={modalTitle[modal]}
+          description="Follow the perioperative sequence carefully; WHO Sign Out and counts are enforced before case completion."
+          banner={{
+            label: selected ? `CASE · ${selected.otRoom || "THEATRE"}` : "THEATRE OPERATIONS",
+            title: selected ? patientName(selected) : "No Case Selected",
+            line: selected ? (selected.procedure || "Surgical booking") : `${theatres.length} configured theatres`,
+            chip: selected ? String(selected.status || "BOOKED").replace(/_/g, " ") : "READY",
+            chipTone: selected?.priority === "EMERGENCY" ? "bad" : selected ? "ok" : "mid",
+          }}
+          saving={Boolean(saving)}
+          hideFooter
+        >
+          <div>
 
             {modal === "booking" ? (
               <form className="module-form-body ot-form-grid" onSubmit={saveBooking}>
@@ -1163,98 +1239,98 @@ export default function OtView() {
             ) : null}
 
             {modal === "actualproc" ? (
-              <form className="module-form-body ot-form-grid" onSubmit={saveActualProcedure} style={{ borderRadius: "0px" }}>
-                <div className="module-form-alert is-warning" style={{ borderRadius: "0px" }}>
+              <form className="module-form-body ot-form-grid" onSubmit={saveActualProcedure}>
+                <div className="module-form-alert is-warning">
                   Planned procedure: <strong>{selected?.procedure || "-"}</strong>. If the actual procedure differs, a documented change reason is required. Both planned and actual records are preserved.
                 </div>
-                <label className="module-form-field"><span>Actual procedure performed</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={actualProcForm.actualProcedure} onChange={(e) => setActualProcForm({ ...actualProcForm, actualProcedure: e.target.value })} /></label>
-                <label className="module-form-field"><span>Outcome</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={actualProcForm.outcome} onChange={(e) => setActualProcForm({ ...actualProcForm, outcome: e.target.value })}><option>COMPLETED</option><option>PARTIALLY_COMPLETED</option><option>CHANGED</option><option>ABORTED</option></select></label>
-                <label className="module-form-field"><span>Authorizing clinician</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={actualProcForm.authorizingClinician} onChange={(e) => setActualProcForm({ ...actualProcForm, authorizingClinician: e.target.value })}><option value="">Current clinician</option>{surgeons.map((row) => <option key={row.id} value={row.id}>{staffName(row)}</option>)}</select></label>
-                <label className="module-form-field is-wide"><span>Reason for change (required if altered)</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required={Boolean(selected && actualProcForm.actualProcedure.trim().toLowerCase() !== String(selected.procedure || "").trim().toLowerCase())} value={actualProcForm.changeReason} onChange={(e) => setActualProcForm({ ...actualProcForm, changeReason: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Intra-operative findings</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={actualProcForm.findings} onChange={(e) => setActualProcForm({ ...actualProcForm, findings: e.target.value })} /></label>
-                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><Scissors size={16} /> Record Actual Procedure</button></div>
+                <label className="module-form-field"><span>Actual procedure performed</span><input className="module-form-input" required value={actualProcForm.actualProcedure} onChange={(e) => setActualProcForm({ ...actualProcForm, actualProcedure: e.target.value })} /></label>
+                <label className="module-form-field"><span>Outcome</span><select className="module-form-input" value={actualProcForm.outcome} onChange={(e) => setActualProcForm({ ...actualProcForm, outcome: e.target.value })}><option>COMPLETED</option><option>PARTIALLY_COMPLETED</option><option>CHANGED</option><option>ABORTED</option></select></label>
+                <label className="module-form-field"><span>Authorizing clinician</span><select className="module-form-input" value={actualProcForm.authorizingClinician} onChange={(e) => setActualProcForm({ ...actualProcForm, authorizingClinician: e.target.value })}><option value="">Current clinician</option>{surgeons.map((row) => <option key={row.id} value={row.id}>{staffName(row)}</option>)}</select></label>
+                <label className="module-form-field is-wide"><span>Reason for change (required if altered)</span><textarea className="module-form-input" required={Boolean(selected && actualProcForm.actualProcedure.trim().toLowerCase() !== String(selected.procedure || "").trim().toLowerCase())} value={actualProcForm.changeReason} onChange={(e) => setActualProcForm({ ...actualProcForm, changeReason: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Intra-operative findings</span><textarea className="module-form-input" value={actualProcForm.findings} onChange={(e) => setActualProcForm({ ...actualProcForm, findings: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><Scissors size={16} /> Record Actual Procedure</button></div>
               </form>
             ) : null}
 
             {modal === "opreport" ? (
-              <form className="module-form-body ot-form-grid" onSubmit={saveOpReport} style={{ borderRadius: "0px" }}>
-                <div className="module-form-alert is-warning" style={{ borderRadius: "0px" }}>
+              <form className="module-form-body ot-form-grid" onSubmit={saveOpReport}>
+                <div className="module-form-alert is-warning">
                   Current status: <strong>{selected?.operativeReport?.reportStatus || "NO REPORT"}</strong>. Signed reports are immutable; use AMEND to create an audited addendum.
                 </div>
-                <label className="module-form-field"><span>Action</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.action} onChange={(e) => setOpReportForm({ ...opReportForm, action: e.target.value })}><option value="DRAFT">Save Draft</option><option value="SIGN">Finalize &amp; Sign Report</option><option value="AMEND">Amend Signed Report</option></select></label>
-                <label className="module-form-field"><span>Post-op diagnosis</span><input className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.postOpDiagnosis} onChange={(e) => setOpReportForm({ ...opReportForm, postOpDiagnosis: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Operative narrative</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required={opReportForm.action === "DRAFT"} value={opReportForm.narrative} onChange={(e) => setOpReportForm({ ...opReportForm, narrative: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Complications</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.complications} onChange={(e) => setOpReportForm({ ...opReportForm, complications: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Follow-up plan</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={opReportForm.followUpPlan} onChange={(e) => setOpReportForm({ ...opReportForm, followUpPlan: e.target.value })} /></label>
+                <label className="module-form-field"><span>Action</span><select className="module-form-input" value={opReportForm.action} onChange={(e) => setOpReportForm({ ...opReportForm, action: e.target.value })}><option value="DRAFT">Save Draft</option><option value="SIGN">Finalize &amp; Sign Report</option><option value="AMEND">Amend Signed Report</option></select></label>
+                <label className="module-form-field"><span>Post-op diagnosis</span><input className="module-form-input" value={opReportForm.postOpDiagnosis} onChange={(e) => setOpReportForm({ ...opReportForm, postOpDiagnosis: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Operative narrative</span><textarea className="module-form-input" required={opReportForm.action === "DRAFT"} value={opReportForm.narrative} onChange={(e) => setOpReportForm({ ...opReportForm, narrative: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Complications</span><textarea className="module-form-input" value={opReportForm.complications} onChange={(e) => setOpReportForm({ ...opReportForm, complications: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Follow-up plan</span><textarea className="module-form-input" value={opReportForm.followUpPlan} onChange={(e) => setOpReportForm({ ...opReportForm, followUpPlan: e.target.value })} /></label>
                 {opReportForm.action === "AMEND" ? (
-                  <label className="module-form-field is-wide"><span>Amendment reason</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required value={opReportForm.amendReason} onChange={(e) => setOpReportForm({ ...opReportForm, amendReason: e.target.value })} /></label>
+                  <label className="module-form-field is-wide"><span>Amendment reason</span><textarea className="module-form-input" required value={opReportForm.amendReason} onChange={(e) => setOpReportForm({ ...opReportForm, amendReason: e.target.value })} /></label>
                 ) : null}
-                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><FileSignature size={16} /> Submit Report Action</button></div>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><FileSignature size={16} /> Submit Report Action</button></div>
               </form>
             ) : null}
 
             {modal === "consume" ? (
-              <form className="module-form-body ot-form-grid" onSubmit={saveInventoryConsume} style={{ borderRadius: "0px" }}>
-                <label className="module-form-field"><span>Inventory stock item</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={consumeForm.inventoryItemId} onChange={(e) => { const found = inventoryItems.find((item) => item.id === e.target.value); setConsumeForm({ ...consumeForm, inventoryItemId: e.target.value, itemName: found ? found.name : consumeForm.itemName }); }}><option value="">Custom / unlinked item</option>{inventoryItems.map((item) => <option key={item.id} value={item.id}>{item.name} (Stock: {item.quantity})</option>)}</select></label>
-                <label className="module-form-field"><span>Item / Supply name</span><input className="module-form-input" style={{ borderRadius: "0px" }} required={!consumeForm.inventoryItemId} value={consumeForm.itemName} onChange={(e) => setConsumeForm({ ...consumeForm, itemName: e.target.value })} /></label>
-                <label className="module-form-field"><span>Quantity used</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="1" required value={consumeForm.quantityUsed} onChange={(e) => setConsumeForm({ ...consumeForm, quantityUsed: e.target.value })} /></label>
-                <label className="module-form-field"><span>Batch / Lot number</span><input className="module-form-input" style={{ borderRadius: "0px" }} value={consumeForm.lotNumber} onChange={(e) => setConsumeForm({ ...consumeForm, lotNumber: e.target.value })} /></label>
-                <label className="module-form-field"><span>Batch expiry date</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="date" value={consumeForm.expiryDate} onChange={(e) => setConsumeForm({ ...consumeForm, expiryDate: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Notes</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={consumeForm.notes} onChange={(e) => setConsumeForm({ ...consumeForm, notes: e.target.value })} /></label>
-                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><PackageCheck size={16} /> Deduct Inventory Stock</button></div>
+              <form className="module-form-body ot-form-grid" onSubmit={saveInventoryConsume}>
+                <label className="module-form-field"><span>Inventory stock item</span><select className="module-form-input" value={consumeForm.inventoryItemId} onChange={(e) => { const found = inventoryItems.find((item) => item.id === e.target.value); setConsumeForm({ ...consumeForm, inventoryItemId: e.target.value, itemName: found ? found.name : consumeForm.itemName }); }}><option value="">Custom / unlinked item</option>{inventoryItems.map((item) => <option key={item.id} value={item.id}>{item.name} (Stock: {item.quantity})</option>)}</select></label>
+                <label className="module-form-field"><span>Item / Supply name</span><input className="module-form-input" required={!consumeForm.inventoryItemId} value={consumeForm.itemName} onChange={(e) => setConsumeForm({ ...consumeForm, itemName: e.target.value })} /></label>
+                <label className="module-form-field"><span>Quantity used</span><input className="module-form-input" type="number" min="1" required value={consumeForm.quantityUsed} onChange={(e) => setConsumeForm({ ...consumeForm, quantityUsed: e.target.value })} /></label>
+                <label className="module-form-field"><span>Batch / Lot number</span><input className="module-form-input" value={consumeForm.lotNumber} onChange={(e) => setConsumeForm({ ...consumeForm, lotNumber: e.target.value })} /></label>
+                <label className="module-form-field"><span>Batch expiry date</span><input className="module-form-input" type="date" value={consumeForm.expiryDate} onChange={(e) => setConsumeForm({ ...consumeForm, expiryDate: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Notes</span><textarea className="module-form-input" value={consumeForm.notes} onChange={(e) => setConsumeForm({ ...consumeForm, notes: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><PackageCheck size={16} /> Deduct Inventory Stock</button></div>
               </form>
             ) : null}
 
             {modal === "charge" ? (
-              <form className="module-form-body ot-form-grid" onSubmit={saveChargeCapture} style={{ borderRadius: "0px" }}>
-                <label className="module-form-field"><span>Service code</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={chargeForm.serviceCode} onChange={(e) => setChargeForm({ ...chargeForm, serviceCode: e.target.value })} /></label>
-                <label className="module-form-field"><span>Service name</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={chargeForm.serviceName} onChange={(e) => setChargeForm({ ...chargeForm, serviceName: e.target.value })} /></label>
-                <label className="module-form-field"><span>Charge type</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={chargeForm.chargeType} onChange={(e) => setChargeForm({ ...chargeForm, chargeType: e.target.value })}><option>SURGERY</option><option>THEATRE_USAGE</option><option>ANAESTHESIA</option><option>IMPLANT</option><option>RECOVERY</option></select></label>
-                <label className="module-form-field"><span>Amount (KES)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="1" step="0.01" required value={chargeForm.amount} onChange={(e) => setChargeForm({ ...chargeForm, amount: e.target.value })} /></label>
-                <label className="module-form-field"><span>Quantity</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="1" required value={chargeForm.quantity} onChange={(e) => setChargeForm({ ...chargeForm, quantity: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Description</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={chargeForm.description} onChange={(e) => setChargeForm({ ...chargeForm, description: e.target.value })} /></label>
-                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><ClipboardList size={16} /> Capture Charge</button></div>
+              <form className="module-form-body ot-form-grid" onSubmit={saveChargeCapture}>
+                <label className="module-form-field"><span>Service code</span><input className="module-form-input" required value={chargeForm.serviceCode} onChange={(e) => setChargeForm({ ...chargeForm, serviceCode: e.target.value })} /></label>
+                <label className="module-form-field"><span>Service name</span><input className="module-form-input" required value={chargeForm.serviceName} onChange={(e) => setChargeForm({ ...chargeForm, serviceName: e.target.value })} /></label>
+                <label className="module-form-field"><span>Charge type</span><select className="module-form-input" value={chargeForm.chargeType} onChange={(e) => setChargeForm({ ...chargeForm, chargeType: e.target.value })}><option>SURGERY</option><option>THEATRE_USAGE</option><option>ANAESTHESIA</option><option>IMPLANT</option><option>RECOVERY</option></select></label>
+                <label className="module-form-field"><span>Amount (KES)</span><input className="module-form-input" type="number" min="1" step="0.01" required value={chargeForm.amount} onChange={(e) => setChargeForm({ ...chargeForm, amount: e.target.value })} /></label>
+                <label className="module-form-field"><span>Quantity</span><input className="module-form-input" type="number" min="1" required value={chargeForm.quantity} onChange={(e) => setChargeForm({ ...chargeForm, quantity: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Description</span><textarea className="module-form-input" value={chargeForm.description} onChange={(e) => setChargeForm({ ...chargeForm, description: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><ClipboardList size={16} /> Capture Charge</button></div>
               </form>
             ) : null}
 
             {modal === "movement" ? (
-              <form className="module-form-body ot-form-grid" onSubmit={saveMovementRequest} style={{ borderRadius: "0px" }}>
-                <label className="module-form-field"><span>From location</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={movementForm.fromLocation} onChange={(e) => setMovementForm({ ...movementForm, fromLocation: e.target.value })} /></label>
-                <label className="module-form-field"><span>To destination</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={movementForm.toLocation} onChange={(e) => setMovementForm({ ...movementForm, toLocation: e.target.value })}><option value="PACU-RECOVERY">PACU Recovery</option><option value="ICU">Intensive Care (ICU)</option><option value="SURGICAL-WARD">Surgical Ward</option><option value="HDU">High Dependency (HDU)</option><option value="THEATRE-1">Theatre 1</option><option value="THEATRE-2">Theatre 2</option></select></label>
-                <label className="module-form-field"><span>Movement type</span><input className="module-form-input" style={{ borderRadius: "0px" }} value={movementForm.movementType} onChange={(e) => setMovementForm({ ...movementForm, movementType: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Transfer reason</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={movementForm.reason} onChange={(e) => setMovementForm({ ...movementForm, reason: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Handover notes</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} /></label>
-                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><Activity size={16} /> Request Patient Movement</button></div>
+              <form className="module-form-body ot-form-grid" onSubmit={saveMovementRequest}>
+                <label className="module-form-field"><span>From location</span><input className="module-form-input" required value={movementForm.fromLocation} onChange={(e) => setMovementForm({ ...movementForm, fromLocation: e.target.value })} /></label>
+                <label className="module-form-field"><span>To destination</span><select className="module-form-input" value={movementForm.toLocation} onChange={(e) => setMovementForm({ ...movementForm, toLocation: e.target.value })}><option value="PACU-RECOVERY">PACU Recovery</option><option value="ICU">Intensive Care (ICU)</option><option value="SURGICAL-WARD">Surgical Ward</option><option value="HDU">High Dependency (HDU)</option><option value="THEATRE-1">Theatre 1</option><option value="THEATRE-2">Theatre 2</option></select></label>
+                <label className="module-form-field"><span>Movement type</span><input className="module-form-input" value={movementForm.movementType} onChange={(e) => setMovementForm({ ...movementForm, movementType: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Transfer reason</span><input className="module-form-input" required value={movementForm.reason} onChange={(e) => setMovementForm({ ...movementForm, reason: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Handover notes</span><textarea className="module-form-input" value={movementForm.notes} onChange={(e) => setMovementForm({ ...movementForm, notes: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><Activity size={16} /> Request Patient Movement</button></div>
               </form>
             ) : null}
 
             {modal === "reschedule" ? (
-              <form className="module-form-body ot-form-grid" onSubmit={saveReschedule} style={{ borderRadius: "0px" }}>
-                <label className="module-form-field"><span>New date</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="date" required value={rescheduleForm.scheduledDate} onChange={(e) => setRescheduleForm({ ...rescheduleForm, scheduledDate: e.target.value })} /></label>
-                <label className="module-form-field"><span>New start time</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="time" required value={rescheduleForm.scheduledTime} onChange={(e) => setRescheduleForm({ ...rescheduleForm, scheduledTime: e.target.value })} /></label>
-                <label className="module-form-field"><span>Theatre</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={rescheduleForm.otRoom} onChange={(e) => setRescheduleForm({ ...rescheduleForm, otRoom: e.target.value })}>{theatreOptions.map((room) => <option key={room}>{room}</option>)}</select></label>
-                <label className="module-form-field"><span>Estimated duration (min)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="30" step="15" value={rescheduleForm.estimatedDurationMinutes} onChange={(e) => setRescheduleForm({ ...rescheduleForm, estimatedDurationMinutes: e.target.value })} /></label>
-                <label className="module-form-field is-wide"><span>Reschedule reason</span><textarea className="module-form-input" style={{ borderRadius: "0px" }} required value={rescheduleForm.reason} onChange={(e) => setRescheduleForm({ ...rescheduleForm, reason: e.target.value })} /></label>
-                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><CalendarClock size={16} /> Reschedule Case</button></div>
+              <form className="module-form-body ot-form-grid" onSubmit={saveReschedule}>
+                <label className="module-form-field"><span>New date</span><input className="module-form-input" type="date" required value={rescheduleForm.scheduledDate} onChange={(e) => setRescheduleForm({ ...rescheduleForm, scheduledDate: e.target.value })} /></label>
+                <label className="module-form-field"><span>New start time</span><input className="module-form-input" type="time" required value={rescheduleForm.scheduledTime} onChange={(e) => setRescheduleForm({ ...rescheduleForm, scheduledTime: e.target.value })} /></label>
+                <label className="module-form-field"><span>Theatre</span><select className="module-form-input" value={rescheduleForm.otRoom} onChange={(e) => setRescheduleForm({ ...rescheduleForm, otRoom: e.target.value })}>{theatreOptions.map((room) => <option key={room}>{room}</option>)}</select></label>
+                <label className="module-form-field"><span>Estimated duration (min)</span><input className="module-form-input" type="number" min="30" step="15" value={rescheduleForm.estimatedDurationMinutes} onChange={(e) => setRescheduleForm({ ...rescheduleForm, estimatedDurationMinutes: e.target.value })} /></label>
+                <label className="module-form-field is-wide"><span>Reschedule reason</span><textarea className="module-form-input" required value={rescheduleForm.reason} onChange={(e) => setRescheduleForm({ ...rescheduleForm, reason: e.target.value })} /></label>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><CalendarClock size={16} /> Reschedule Case</button></div>
               </form>
             ) : null}
 
             {modal === "theatres" ? (
-              <form className="module-form-body ot-form-grid" onSubmit={saveTheatreConfig} style={{ borderRadius: "0px" }}>
-                <div className="module-form-alert is-warning" style={{ borderRadius: "0px" }}>
+              <form className="module-form-body ot-form-grid" onSubmit={saveTheatreConfig}>
+                <div className="module-form-alert is-warning">
                   Configured rooms ({theatres.length}): {theatres.map((t) => `${t.name} (${t.turnoverMinutes}m turnover / ${t.operatingDayMinutes}m day)`).join(", ") || "Using default facility policy (30m turnover / 480m day)"}
                 </div>
-                <label className="module-form-field"><span>Theatre room name</span><input className="module-form-input" style={{ borderRadius: "0px" }} required value={theatreConfigForm.name} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, name: e.target.value })} /></label>
-                <label className="module-form-field"><span>Theatre type</span><select className="module-form-input" style={{ borderRadius: "0px" }} value={theatreConfigForm.theatreType} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, theatreType: e.target.value })}><option>GENERAL</option><option>EMERGENCY</option><option>ORTHOPAEDIC</option><option>CARDIOTHORACIC</option><option>MINOR</option></select></label>
-                <label className="module-form-field"><span>Turnover buffer (min)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="5" value={theatreConfigForm.turnoverMinutes} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, turnoverMinutes: e.target.value })} /></label>
-                <label className="module-form-field"><span>Operating day (min)</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="60" value={theatreConfigForm.operatingDayMinutes} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, operatingDayMinutes: e.target.value })} /></label>
-                <label className="module-form-field"><span>Recovery bay capacity</span><input className="module-form-input" style={{ borderRadius: "0px" }} type="number" min="0" value={theatreConfigForm.recoveryCapacity} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, recoveryCapacity: e.target.value })} /></label>
+                <label className="module-form-field"><span>Theatre room name</span><input className="module-form-input" required value={theatreConfigForm.name} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, name: e.target.value })} /></label>
+                <label className="module-form-field"><span>Theatre type</span><select className="module-form-input" value={theatreConfigForm.theatreType} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, theatreType: e.target.value })}><option>GENERAL</option><option>EMERGENCY</option><option>ORTHOPAEDIC</option><option>CARDIOTHORACIC</option><option>MINOR</option></select></label>
+                <label className="module-form-field"><span>Turnover buffer (min)</span><input className="module-form-input" type="number" min="5" value={theatreConfigForm.turnoverMinutes} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, turnoverMinutes: e.target.value })} /></label>
+                <label className="module-form-field"><span>Operating day (min)</span><input className="module-form-input" type="number" min="60" value={theatreConfigForm.operatingDayMinutes} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, operatingDayMinutes: e.target.value })} /></label>
+                <label className="module-form-field"><span>Recovery bay capacity</span><input className="module-form-input" type="number" min="0" value={theatreConfigForm.recoveryCapacity} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, recoveryCapacity: e.target.value })} /></label>
                 <label className="ot-check"><input type="checkbox" checked={theatreConfigForm.isLaminarFlow} onChange={(e) => setTheatreConfigForm({ ...theatreConfigForm, isLaminarFlow: e.target.checked })} /> Laminar airflow equipped</label>
-                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" style={{ borderRadius: "0px" }} onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" style={{ borderRadius: "0px" }} disabled={Boolean(saving)}><Gauge size={16} /> Save Theatre Config</button></div>
+                <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setModal("")}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={Boolean(saving)}><Gauge size={16} /> Save Theatre Config</button></div>
               </form>
             ) : null}
           </div>
-        </div>
+        </StagedFormModal>
       ) : null}
 
       {showOrdersWorklist && (

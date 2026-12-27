@@ -31,6 +31,7 @@ import {
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -60,8 +61,40 @@ export default function BloodBankView() {
   useWorkspaceSectionSync<"stock" | "donors" | "testing" | "requests" | "transfusion" | "quality">({
     moduleId: 12,
     validTabs: ["stock", "donors", "testing", "requests", "transfusion", "quality"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("stock"),
+    onTab: (next) => {
+      setModal("");
+      setWaitingListOpen(false);
+      setShowOrdersWorklist(false);
+      setActiveTab(next);
+    },
+    onOverview: () => {
+      setModal("");
+      setWaitingListOpen(false);
+      setShowOrdersWorklist(false);
+      setActiveTab("stock");
+    },
+    onAction: (actionId, modalKey) => {
+      setWaitingListOpen(false);
+      setShowOrdersWorklist(false);
+      const key = modalKey || actionId;
+      if (key === "emergencyRelease" || key === "reaction" || key === "config") {
+        setModal(key);
+        return;
+      }
+      if (key === "mass-casualty") {
+        setMassCasualtyActive((prev) => {
+          const nextState = !prev;
+          void api
+            .post("/blood-bank/mass-casualty", { active: nextState })
+            .then(() => showToast(nextState ? "Disaster Mass Casualty protocol ACTIVATED." : "Mass Casualty deactivated."))
+            .catch(() => {
+              setMassCasualtyActive(prev);
+              showToast("Failed to toggle Mass Casualty mode.");
+            });
+          return nextState;
+        });
+      }
+    },
   });
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState<any>(null);
@@ -81,6 +114,36 @@ export default function BloodBankView() {
   const [saving, setSaving] = useState(false);
   const [massCasualtyActive, setMassCasualtyActive] = useState(false);
   const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
+  const [waitingListOpen, setWaitingListOpen] = useState(false);
+  const [waitingListLoading, setWaitingListLoading] = useState(false);
+  const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
+
+  const loadWaitingList = async () => {
+    setWaitingListLoading(true);
+    try {
+      const response = await api.get("/opd/queue/board", { params: { departmentId: "BLOOD_BANK" } });
+      const payload = response.data?.data || response.data || {};
+      setWaitingListRows(Array.isArray(payload?.tokens) ? payload.tokens : Array.isArray(payload) ? payload : []);
+    } catch {
+      setWaitingListRows([]);
+      showToast("Blood Bank waiting list could not be loaded.");
+    } finally {
+      setWaitingListLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const onWaiting = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleKey?: string; departmentId?: string }>).detail || {};
+      if (detail.moduleKey !== "blood-bank" && detail.departmentId !== "BLOOD_BANK") return;
+      setModal("");
+      setShowOrdersWorklist(false);
+      setWaitingListOpen(true);
+      void loadWaitingList();
+    };
+    window.addEventListener("hmis:open-module-waiting-list", onWaiting);
+    return () => window.removeEventListener("hmis:open-module-waiting-list", onWaiting);
+  }, []);
 
   const [testingForm, setTestingForm] = useState({
     donationId: "",
@@ -745,14 +808,16 @@ export default function BloodBankView() {
           </p>
         </div>
         <div className="nursing-header-actions">
-          <button
-            type="button"
-            className="nursing-secondary-btn"
-            style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
-            onClick={() => setShowOrdersWorklist(true)}
-          >
-            <Layers size={14} /> Blood Bank Orders Worklist
-          </button>
+          {!inWorkspace ? (
+            <button
+              type="button"
+              className="nursing-secondary-btn"
+              style={{ background: '#059669', color: 'white', borderColor: '#059669' }}
+              onClick={() => setShowOrdersWorklist(true)}
+            >
+              <Layers size={14} /> Blood Bank Orders Worklist
+            </button>
+          ) : null}
           <button type="button" className="nursing-secondary-btn" onClick={loadData}>
             <RefreshCw size={14} /> Refresh
           </button>
@@ -778,13 +843,9 @@ export default function BloodBankView() {
           <button
             type="button"
             className="nursing-secondary-btn"
-            style={{ borderRadius: "0px" }}
             onClick={() => setModal("config")}
           >
-            ⚙ Policy Config {config?.bloodBankName ? "(Active)" : ""}
-          </button>
-          <button type="button" className="nursing-action-btn" onClick={() => setModal("registerDonor")}>
-            <UserPlus size={14} /> Register Donor
+            Policy Config {config?.bloodBankName ? "(Active)" : ""}
           </button>
         </div>
       </div>
@@ -839,7 +900,6 @@ export default function BloodBankView() {
         </button>
         <button
           type="button"
-          style={{ borderRadius: "0px" }}
           className={`px-3 py-1.5 text-sm font-medium ${activeTab === "testing" ? "bg-primary text-white" : "bg-muted"}`}
           onClick={() => setActiveTab("testing")}
         >
@@ -896,10 +956,10 @@ export default function BloodBankView() {
               const units = Number(row?.unitsAvailable || 0);
               const isLow = units < 3;
               return (
-                <div key={grp.code} style={{ borderRadius: "0px" }} className={`p-3 border text-center shadow-sm ${isLow ? "bg-red-50 border-red-300" : "bg-white border-border"}`}>
+                <div key={grp.code} className={`p-3 border text-center shadow-sm ${isLow ? "bg-red-50 border-red-300" : "bg-white border-border"}`}>
                   <p className="text-xs font-bold text-muted-foreground">{grp.label}</p>
                   <p className={`text-2xl font-bold my-1 ${isLow ? "text-red-600" : "text-foreground"}`}>{units}</p>
-                  <span style={{ borderRadius: "0px" }} className={`pv-badge ${isLow ? "is-danger" : "is-success"}`}>
+                  <span className={`pv-badge ${isLow ? "is-danger" : "is-success"}`}>
                     {isLow ? "LOW STOCK (<3)" : "ADEQUATE"}
                   </span>
                 </div>
@@ -935,7 +995,7 @@ export default function BloodBankView() {
                       </td>
                       <td>{t.minAllowed}°C – {t.maxAllowed}°C</td>
                       <td>
-                        <span style={{ borderRadius: "0px" }} className={`pv-badge ${t.isExcursion ? "is-danger" : "is-success"}`}>
+                        <span className={`pv-badge ${t.isExcursion ? "is-danger" : "is-success"}`}>
                           {t.isExcursion ? `EXCURSION ALERT (${t.quarantinedCount || 0} quarantined)` : "NORMAL"}
                         </span>
                       </td>
@@ -1036,13 +1096,13 @@ export default function BloodBankView() {
           <div className="flex justify-between items-center mb-3">
             <h3 className="font-semibold text-base">Laboratory Screening, Component Processing & Release Queue</h3>
             <div className="flex gap-2">
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-action-btn" onClick={() => setModal("donationTesting")}>
+              <button type="button" className="nursing-action-btn" onClick={() => setModal("donationTesting")}>
                 <CheckCircle2 size={14} /> Record Donation Testing
               </button>
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-secondary-btn" onClick={() => setModal("splitComponents")}>
+              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("splitComponents")}>
                 <Layers size={14} /> Process Components
               </button>
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-secondary-btn text-red-700 border-red-300" onClick={() => setModal("recallProducts")}>
+              <button type="button" className="nursing-secondary-btn text-red-700 border-red-300" onClick={() => setModal("recallProducts")}>
                 <ShieldAlert size={14} /> Recall Products
               </button>
             </div>
@@ -1077,7 +1137,7 @@ export default function BloodBankView() {
                       <td>{c.storageLocation || "FRIDGE_01"}</td>
                       <td>{formatDate(c.expiryDate)}</td>
                       <td>
-                        <span style={{ borderRadius: "0px" }} className={`pv-badge ${isBlocked ? "is-danger" : st === "AVAILABLE" ? "is-success" : "is-warning"}`}>
+                        <span className={`pv-badge ${isBlocked ? "is-danger" : st === "AVAILABLE" ? "is-success" : "is-warning"}`}>
                           [{st}]
                         </span>
                       </td>
@@ -1085,7 +1145,6 @@ export default function BloodBankView() {
                         {(st === "AWAITING_TESTING" || st === "AWAITING_RELEASE") && (
                           <button
                             type="button"
-                            style={{ borderRadius: "0px" }}
                             className="nursing-secondary-btn"
                             onClick={async () => {
                               try {
@@ -1103,7 +1162,6 @@ export default function BloodBankView() {
                         {st === "RETURNED_PENDING_ASSESSMENT" && (
                           <button
                             type="button"
-                            style={{ borderRadius: "0px" }}
                             className="nursing-action-btn"
                             onClick={async () => {
                               try {
@@ -1126,7 +1184,6 @@ export default function BloodBankView() {
                         {!["DISCARDED", "TRANSFUSED", "RECALLED"].includes(st) && (
                           <button
                             type="button"
-                            style={{ borderRadius: "0px" }}
                             className="nursing-secondary-btn text-red-700"
                             onClick={async () => {
                               try {
@@ -1167,7 +1224,7 @@ export default function BloodBankView() {
               <button type="button" className="nursing-action-btn bg-purple-700 hover:bg-purple-800" onClick={() => setModal("crossmatch")}>
                 <Award size={14} /> Perform Crossmatch
               </button>
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-secondary-btn" onClick={() => setModal("reserveProduct")}>
+              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("reserveProduct")}>
                 <ShieldCheck size={14} /> Reserve Product ({reservations.filter((r) => r.status === "RESERVED").length})
               </button>
             </div>
@@ -1216,7 +1273,6 @@ export default function BloodBankView() {
                       </button>
                       <button
                         type="button"
-                        style={{ borderRadius: "0px" }}
                         className="nursing-secondary-btn"
                         onClick={() => {
                           setReserveForm((f) => ({
@@ -1248,13 +1304,13 @@ export default function BloodBankView() {
               <button type="button" className="nursing-action-btn" onClick={() => setModal("issueBlood")}>
                 <Barcode size={14} /> Issue Blood
               </button>
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-secondary-btn" onClick={() => setModal("verifyTransfusion")}>
+              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("verifyTransfusion")}>
                 <ShieldCheck size={14} /> 2-Person Verify
               </button>
               <button type="button" className="nursing-action-btn" onClick={() => setModal("transfusion")}>
                 <Heart size={14} /> Start Transfusion
               </button>
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-secondary-btn" onClick={() => setModal("returnBlood")}>
+              <button type="button" className="nursing-secondary-btn" onClick={() => setModal("returnBlood")}>
                 ↩ Return Unused Unit
               </button>
               <button type="button" className="nursing-action-btn bg-red-700 hover:bg-red-800" onClick={() => setModal("reaction")}>
@@ -1316,12 +1372,11 @@ export default function BloodBankView() {
                       <td>{formatDateTime(tr.startedAt)}</td>
                       <td>{tr.bpStart ? `BP: ${tr.bpStart} | T: ${tr.temperatureStart}°C` : "Vitals tracked"}</td>
                       <td className="flex flex-wrap items-center gap-1">
-                        <span style={{ borderRadius: "0px" }} className="pv-badge is-success">[{tr.status || "STARTED"}]</span>
+                        <span className="pv-badge is-success">[{tr.status || "STARTED"}]</span>
                         {tr.transfusionId && tr.status !== "COMPLETED" && (
                           <>
                             <button
                               type="button"
-                              style={{ borderRadius: "0px" }}
                               className="nursing-secondary-btn"
                               onClick={() => {
                                 setObsForm((f) => ({ ...f, transfusionId: tr.transfusionId }));
@@ -1332,7 +1387,6 @@ export default function BloodBankView() {
                             </button>
                             <button
                               type="button"
-                              style={{ borderRadius: "0px" }}
                               className="nursing-action-btn"
                               onClick={async () => {
                                 await api.patch(`/blood-bank/transfusion/${tr.transfusionId}/status`, { status: "COMPLETED" });
@@ -1389,11 +1443,10 @@ export default function BloodBankView() {
                     <td>{formatDateTime(rx.onsetTime)}</td>
                     <td>{rx.symptoms} — {rx.treatmentGiven || rx.actionTaken}</td>
                     <td className="flex items-center gap-1">
-                      <span style={{ borderRadius: "0px" }} className="pv-badge is-warning">[{rx.investigationStatus || rx.outcome || "INVESTIGATING"}]</span>
+                      <span className="pv-badge is-warning">[{rx.investigationStatus || rx.outcome || "INVESTIGATING"}]</span>
                       {rx.reactionId && rx.investigationStatus !== "COMPLETED" && (
                         <button
                           type="button"
-                          style={{ borderRadius: "0px" }}
                           className="nursing-secondary-btn"
                           onClick={() => {
                             setInvestigateForm({
@@ -1426,27 +1479,25 @@ export default function BloodBankView() {
             <div className="flex flex-wrap gap-2 mb-3">
               <input
                 className="border border-border px-3 py-1.5 text-sm w-60"
-                style={{ borderRadius: "0px" }}
                 placeholder="Donor ID..."
                 value={lookbackQuery.donorId}
                 onChange={(e) => setLookbackQuery({ ...lookbackQuery, donorId: e.target.value })}
               />
               <input
                 className="border border-border px-3 py-1.5 text-sm w-60"
-                style={{ borderRadius: "0px" }}
                 placeholder="Component / Unit Barcode..."
                 value={lookbackQuery.bloodGroup}
                 onChange={(e) => setLookbackQuery({ ...lookbackQuery, bloodGroup: e.target.value })}
               />
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-action-btn" onClick={executeLookback}>
+              <button type="button" className="nursing-action-btn" onClick={executeLookback}>
                 Trace Forward / Reverse Lineage
               </button>
-              <button type="button" style={{ borderRadius: "0px" }} className="nursing-secondary-btn text-red-700" onClick={() => setModal("recallProducts")}>
+              <button type="button" className="nursing-secondary-btn text-red-700" onClick={() => setModal("recallProducts")}>
                 Initiate Recall
               </button>
             </div>
             {lookbackResult && (
-              <div style={{ borderRadius: "0px" }} className="text-xs bg-white p-3 border border-border space-y-1">
+              <div className="text-xs bg-white p-3 border border-border space-y-1">
                 <p><strong>Donations Traced:</strong> {lookbackResult.donations?.length ?? 0} · <strong>Components:</strong> {lookbackResult.components?.length ?? 0}</p>
                 <p><strong>Issues Traced:</strong> {lookbackResult.issues?.length ?? 0} · <strong>Transfusions:</strong> {lookbackResult.transfusions?.length ?? 0} · <strong>Reactions:</strong> {lookbackResult.reactions?.length ?? 0}</p>
                 <p><strong>Recalls Matching Scope:</strong> {lookbackResult.recalls?.length ?? 0}</p>
@@ -1457,13 +1508,67 @@ export default function BloodBankView() {
       )}
 
       {/* MODALS */}
+      {modal ? (
+        <StagedFormModal
+          open={Boolean(modal)}
+          onClose={() => setModal("")}
+          moduleTitle="Blood Bank"
+          moduleSubtitle="Vein-to-vein safety workflow"
+          stages={[
+            { key: "registerDonor", title: "Register Donor", subtitle: "Screening & vitals" },
+            { key: "recordDonation", title: "Donation", subtitle: "Collect & barcode" },
+            { key: "deferral", title: "Deferral", subtitle: "Temporary / perm." },
+            { key: "donationTesting", title: "TTI Testing", subtitle: "Grouping & ELISA" },
+            { key: "splitComponents", title: "Split Units", subtitle: "RBC / FFP / PLT" },
+            { key: "temperature", title: "Cold Chain", subtitle: "Fridge temp log" },
+            { key: "newRequest", title: "Blood Request", subtitle: "Clinical order" },
+            { key: "crossmatch", title: "Crossmatch", subtitle: "Compatibility" },
+            { key: "reserveProduct", title: "Reserve Unit", subtitle: "Hold window" },
+            { key: "emergencyRelease", title: "STAT Release", subtitle: "Uncrossmatched O-" },
+            { key: "issueBlood", title: "Issue Blood", subtitle: "Release unit" },
+            { key: "verifyTransfusion", title: "Bedside Check", subtitle: "Dual verifier" },
+            { key: "transfusion", title: "Transfusion", subtitle: "Start / track" },
+            { key: "transfusionObs", title: "Vitals Obs", subtitle: "15-min checks" },
+            { key: "returnBlood", title: "Return Unit", subtitle: "Unused blood" },
+            { key: "reaction", title: "Reaction", subtitle: "Adverse event" },
+            { key: "investigateReaction", title: "Investigation", subtitle: "Haemovigilance" },
+            { key: "recallProducts", title: "Product Recall", subtitle: "Quarantine lot" },
+            { key: "config", title: "Policy Config", subtitle: "SLAs & tariffs" },
+          ]}
+          activeStage={modal}
+          onStageChange={(stage) => setModal(stage)}
+          heading={
+            modal === "registerDonor" ? "Register Blood Donor"
+              : modal === "recordDonation" ? "Record Donation Session"
+              : modal === "newRequest" ? "New Blood Request"
+              : modal === "crossmatch" ? "Compatibility Crossmatch"
+              : modal === "issueBlood" ? "Issue Blood Component"
+              : modal === "temperature" ? "Cold-Chain Temperature Log"
+              : modal === "emergencyRelease" ? "Emergency Uncrossmatched Release (STAT)"
+              : modal === "deferral" ? "Donor Deferral"
+              : modal === "transfusion" ? "Start Transfusion"
+              : modal === "reaction" ? "Report Transfusion Reaction"
+              : modal === "donationTesting" ? "Infectious Disease & Grouping Testing"
+              : modal === "splitComponents" ? "Component Separation"
+              : modal === "reserveProduct" ? "Reserve Compatible Product"
+              : modal === "verifyTransfusion" ? "Bedside Pre-Transfusion Verification"
+              : modal === "transfusionObs" ? "Transfusion Monitoring Observation"
+              : modal === "returnBlood" ? "Return Unused Blood Product"
+              : modal === "recallProducts" ? "Recall Blood Products"
+              : modal === "investigateReaction" ? "Investigate Adverse Reaction"
+              : "Blood Bank Policy & SLAs"
+          }
+          banner={{
+            label: "BLOOD BANK",
+            title: massCasualtyActive ? "MASS CASUALTY ACTIVE" : `${stats.totalUnits} units in stock`,
+            line: `${stats.statReqs} STAT/Urgent requests`,
+            chip: modal === "emergencyRelease" || modal === "reaction" || modal === "recallProducts" ? "URGENT" : "READY",
+            chipTone: modal === "emergencyRelease" || modal === "reaction" || modal === "recallProducts" ? "bad" : "ok",
+          }}
+          hideFooter
+        >
       {modal === "registerDonor" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleRegisterDonor}>
-            <div className="module-modal-header">
-              <h3>Register Blood Donor</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleRegisterDonor}>
             <div className="nursing-form-grid">
               <label><span>First Name</span><input required value={donorForm.firstName} onChange={(e) => setDonorForm({ ...donorForm, firstName: e.target.value })} /></label>
               <label><span>Last Name</span><input required value={donorForm.lastName} onChange={(e) => setDonorForm({ ...donorForm, lastName: e.target.value })} /></label>
@@ -1486,16 +1591,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Saving..." : "Save Donor"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "recordDonation" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleRecordDonation}>
-            <div className="module-modal-header">
-              <h3>Record Donation Session</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleRecordDonation}>
             <div className="nursing-form-grid">
               <label className="wide"><span>Registered Donor</span>
                 <select required value={donationForm.donorId} onChange={(e) => setDonationForm({ ...donationForm, donorId: e.target.value })}>
@@ -1526,16 +1625,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Saving..." : "Record Donation"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "newRequest" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleCreateRequest}>
-            <div className="module-modal-header">
-              <h3>Create Clinical Blood Request</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleCreateRequest}>
             <div className="nursing-form-grid">
               <label><span>Patient ID / MRN</span><input required value={requestForm.patientId} onChange={(e) => setRequestForm({ ...requestForm, patientId: e.target.value })} /></label>
               <label><span>Urgency</span>
@@ -1563,16 +1656,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Submitting..." : "Submit Request"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "crossmatch" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleCrossmatch}>
-            <div className="module-modal-header">
-              <h3>Perform Compatibility & Crossmatch</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleCrossmatch}>
             <div className="nursing-form-grid">
               <label><span>Patient ID</span><input required value={crossmatchForm.patientId} onChange={(e) => setCrossmatchForm({ ...crossmatchForm, patientId: e.target.value })} /></label>
               <label><span>Unit Barcode</span><input required value={crossmatchForm.unitNumber} onChange={(e) => setCrossmatchForm({ ...crossmatchForm, unitNumber: e.target.value })} placeholder="BAG-0091" /></label>
@@ -1596,16 +1683,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Saving..." : "Save Crossmatch"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "issueBlood" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleIssueBlood}>
-            <div className="module-modal-header">
-              <h3>Issue Blood (Dual-Scan Verification)</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleIssueBlood}>
             <div className="nursing-form-grid">
               <label><span>Patient ID / Barcode</span><input required value={issueForm.patientId} onChange={(e) => setIssueForm({ ...issueForm, patientId: e.target.value })} /></label>
               <label><span>Unit Barcode Scan</span><input required value={issueForm.unitBarcode} onChange={(e) => setIssueForm({ ...issueForm, unitBarcode: e.target.value })} placeholder="Scan unit barcode" /></label>
@@ -1624,16 +1705,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Issuing..." : "Confirm & Issue"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "temperature" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleTemperature}>
-            <div className="module-modal-header">
-              <h3>Log Cold-Chain Temperature Reading</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleTemperature}>
             <div className="nursing-form-grid">
               <label><span>Equipment</span><input value={temperatureForm.equipmentName} onChange={(e) => setTemperatureForm({ ...temperatureForm, equipmentName: e.target.value })} /></label>
               <label><span>Temperature Reading (°C)</span><input type="number" step="0.1" required value={temperatureForm.temperatureCelsius} onChange={(e) => setTemperatureForm({ ...temperatureForm, temperatureCelsius: e.target.value })} /></label>
@@ -1646,16 +1721,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Saving..." : "Save Reading"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "emergencyRelease" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleEmergencyRelease}>
-            <div className="module-modal-header" style={{ background: "#fef2f2", borderBottom: "2px solid #dc2626" }}>
-              <h3 className="text-red-700">⚠️ STAT Emergency Uncrossmatched Release</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleEmergencyRelease}>
             <div className="nursing-form-grid">
               <label><span>Patient ID</span><input required value={emergencyReleaseForm.patientId} onChange={(e) => setEmergencyReleaseForm({ ...emergencyReleaseForm, patientId: e.target.value })} /></label>
               <label><span>Blood Group</span>
@@ -1673,16 +1742,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" style={{ background: "#dc2626" }} disabled={saving}>{saving ? "Releasing..." : "Authorize Emergency Release"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "deferral" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleDonorDeferral}>
-            <div className="module-modal-header">
-              <h3>Record Donor Deferral</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleDonorDeferral}>
             <div className="nursing-form-grid">
               <label className="wide"><span>Donor</span>
                 <select required value={deferralForm.donorId} onChange={(e) => setDeferralForm({ ...deferralForm, donorId: e.target.value })}>
@@ -1706,16 +1769,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Saving..." : "Record Deferral"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "transfusion" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleTransfusion}>
-            <div className="module-modal-header">
-              <h3>Document Bedside Transfusion</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleTransfusion}>
             <div className="nursing-form-grid">
               <label><span>Patient ID</span><input required value={transfusionForm.patientId} onChange={(e) => setTransfusionForm({ ...transfusionForm, patientId: e.target.value })} /></label>
               <label><span>Unit Number</span><input required value={transfusionForm.unitNumber} onChange={(e) => setTransfusionForm({ ...transfusionForm, unitNumber: e.target.value })} /></label>
@@ -1728,16 +1785,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>{saving ? "Saving..." : "Save Transfusion"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "reaction" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" onSubmit={handleReaction}>
-            <div className="module-modal-header" style={{ background: "#fef2f2" }}>
-              <h3 className="text-red-700">Report Transfusion Adverse Reaction</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleReaction}>
             <div className="nursing-form-grid">
               <label><span>Patient ID</span><input required value={reactionForm.patientId} onChange={(e) => setReactionForm({ ...reactionForm, patientId: e.target.value })} /></label>
               <label><span>Unit Number</span><input required value={reactionForm.unitNumber} onChange={(e) => setReactionForm({ ...reactionForm, unitNumber: e.target.value })} /></label>
@@ -1766,16 +1817,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" style={{ background: "#dc2626" }} disabled={saving}>{saving ? "Submitting..." : "Submit Reaction Report"}</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "donationTesting" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleRecordTesting}>
-            <div className="module-modal-header">
-              <h3>Record Donation Infectious Screening & Blood Grouping</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleRecordTesting}>
             <div className="nursing-form-grid">
               <label><span>Donation ID *</span><input required value={testingForm.donationId} onChange={(e) => setTestingForm({ ...testingForm, donationId: e.target.value })} /></label>
               <label><span>Confirmed ABO/Rh</span>
@@ -1797,16 +1842,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Save Testing</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "splitComponents" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleProcessComponents}>
-            <div className="module-modal-header">
-              <h3>Process Component From Donation</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleProcessComponents}>
             <div className="nursing-form-grid">
               <label><span>Source Donation ID *</span><input required value={splitForm.donationId} onChange={(e) => setSplitForm({ ...splitForm, donationId: e.target.value })} /></label>
               <label><span>Component Category</span>
@@ -1826,16 +1865,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Create Component</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "reserveProduct" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleReserveProduct}>
-            <div className="module-modal-header">
-              <h3>Reserve Blood Product (Concurrency Locked)</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleReserveProduct}>
             <div className="nursing-form-grid">
               <label><span>Request ID</span><input value={reserveForm.requestId} onChange={(e) => setReserveForm({ ...reserveForm, requestId: e.target.value })} /></label>
               <label><span>Patient ID *</span><input required value={reserveForm.patientId} onChange={(e) => setReserveForm({ ...reserveForm, patientId: e.target.value })} /></label>
@@ -1851,16 +1884,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Reserve Unit</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "verifyTransfusion" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handlePreTransfusionVerify}>
-            <div className="module-modal-header">
-              <h3>Two-Person Pre-Transfusion Bedside Verification</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handlePreTransfusionVerify}>
             <div className="nursing-form-grid">
               <label><span>Patient ID *</span><input required value={verifyForm.patientId} onChange={(e) => setVerifyForm({ ...verifyForm, patientId: e.target.value })} /></label>
               <label><span>Component / Unit Number *</span><input required value={verifyForm.componentId} onChange={(e) => setVerifyForm({ ...verifyForm, componentId: e.target.value })} /></label>
@@ -1872,16 +1899,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Confirm Dual Verification</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "transfusionObs" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleAddObservation}>
-            <div className="module-modal-header">
-              <h3>Record Bedside Transfusion Observation</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleAddObservation}>
             <div className="nursing-form-grid">
               <label><span>Stage</span>
                 <select value={obsForm.stage} onChange={(e) => setObsForm({ ...obsForm, stage: e.target.value })}>
@@ -1902,16 +1923,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Append Observation</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "returnBlood" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleReturnProduct}>
-            <div className="module-modal-header">
-              <h3>Return Unused Blood Product (Requires QA Re-Entry Assessment)</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleReturnProduct}>
             <div className="nursing-form-grid">
               <label><span>Component / Unit Number *</span><input required value={returnForm.componentId} onChange={(e) => setReturnForm({ ...returnForm, componentId: e.target.value })} /></label>
               <label><span>Returning Dept</span><input value={returnForm.returningDepartment} onChange={(e) => setReturnForm({ ...returnForm, returningDepartment: e.target.value })} /></label>
@@ -1922,16 +1937,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Submit Return (Pending QA)</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "recallProducts" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleRecallProducts}>
-            <div className="module-modal-header" style={{ background: "#fef2f2" }}>
-              <h3 className="text-red-700">Initiate Blood Product Recall & Safety Block</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleRecallProducts}>
             <div className="nursing-form-grid">
               <label><span>Component / Unit ID</span><input value={recallForm.componentId} onChange={(e) => setRecallForm({ ...recallForm, componentId: e.target.value })} /></label>
               <label><span>Donation ID</span><input value={recallForm.donationId} onChange={(e) => setRecallForm({ ...recallForm, donationId: e.target.value })} /></label>
@@ -1943,16 +1952,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" style={{ background: "#dc2626" }} disabled={saving}>Execute Recall & Block Issue</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "investigateReaction" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleInvestigateReaction}>
-            <div className="module-modal-header">
-              <h3>Complete Reaction Haemovigilance Investigation</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleInvestigateReaction}>
             <div className="nursing-form-grid">
               <label><span>Final Classification</span><input required value={investigateForm.finalClassification} onChange={(e) => setInvestigateForm({ ...investigateForm, finalClassification: e.target.value })} /></label>
               <label><span>Outcome</span><input required value={investigateForm.outcome} onChange={(e) => setInvestigateForm({ ...investigateForm, outcome: e.target.value })} /></label>
@@ -1963,16 +1966,10 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Finalize Investigation</button>
             </div>
           </form>
-        </div>
       )}
 
       {modal === "config" && (
-        <div className="module-modal-backdrop">
-          <form className="module-modal" style={{ borderRadius: "0px" }} onSubmit={handleSaveConfig}>
-            <div className="module-modal-header">
-              <h3>Blood Bank Institutional Policy & SLAs</h3>
-              <button type="button" className="module-modal-close" onClick={() => setModal("")}>×</button>
-            </div>
+        <form className="bloodbank-staged-form" onSubmit={handleSaveConfig}>
             <div className="nursing-form-grid">
               <label><span>Default Reservation Hours</span><input type="number" value={configForm.defaultReservationHours} onChange={(e) => setConfigForm({ ...configForm, defaultReservationHours: e.target.value })} /></label>
               <label><span>Crossmatch Validity Hours</span><input type="number" value={configForm.crossmatchValidityHours} onChange={(e) => setConfigForm({ ...configForm, crossmatchValidityHours: e.target.value })} /></label>
@@ -1992,9 +1989,53 @@ export default function BloodBankView() {
               <button type="submit" className="nursing-action-btn" disabled={saving}>Save Policy Config</button>
             </div>
           </form>
-        </div>
       )}
 
+        </StagedFormModal>
+      ) : null}
+
+      {waitingListOpen ? (
+        <div className="module-form-overlay" role="dialog" aria-modal="true" aria-labelledby="bloodbank-waiting-title">
+          <section className="module-form-panel module-form-modal">
+            <div className="module-form-header">
+              <div>
+                <p className="module-form-kicker">BLOOD BANK QUEUE</p>
+                <h3 id="bloodbank-waiting-title" className="module-form-title">Waiting List</h3>
+              </div>
+              <button type="button" className="module-form-close" onClick={() => setWaitingListOpen(false)} aria-label="Close waiting list">×</button>
+            </div>
+            <div className="module-form-body">
+              <p className="pv-subtitle">Patients currently queued for Blood Bank services.</p>
+              <div className="pv-table-wrap">
+                <table className="pv-table">
+                  <thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {waitingListLoading ? (
+                      <tr><td colSpan={5} className="pv-empty">Loading Blood Bank waiting list...</td></tr>
+                    ) : waitingListRows.length === 0 ? (
+                      <tr><td colSpan={5} className="pv-empty">No patients are waiting in the Blood Bank queue.</td></tr>
+                    ) : (
+                      waitingListRows.map((row, index) => (
+                        <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}>
+                          <td>{row.tokenNumber || "-"}</td>
+                          <td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td>
+                          <td>{row.priority || "ROUTINE"}</td>
+                          <td>{row.issuedAt ? formatDateTime(row.issuedAt) : "-"}</td>
+                          <td>{row.status || "WAITING"}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="module-form-footer">
+              <button type="button" className="form-btn form-btn-cancel" onClick={() => setWaitingListOpen(false)}>Close</button>
+              <button type="button" className="form-btn form-btn-primary" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>Refresh</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
       {showOrdersWorklist && (
         <OrderInbox
           destinationModule="BLOOD_BANK"

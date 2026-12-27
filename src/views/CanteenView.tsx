@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type KitchenPatient = {
   inpatientId: string;
@@ -65,6 +68,7 @@ const toastTone = (message: string) => {
 };
 
 export default function CanteenView() {
+  const { inWorkspace } = useWorkspaceShell();
   const [dashboard, setDashboard] = useState<any>(null);
   const [patients, setPatients] = useState<KitchenPatient[]>([]);
   const [consumptionLogs, setConsumptionLogs] = useState<ConsumptionLog[]>([]);
@@ -147,6 +151,16 @@ export default function CanteenView() {
   }, []);
 
   useLiveRefresh(loadData, { intervalMs: 30000 });
+
+  useWorkspaceSectionSync({
+    moduleId: 30,
+    onOverview: () => setActiveForm(null),
+    onAction: (action) => {
+      if (action === "diet") setActiveForm("diet");
+      else if (action === "intake" || action === "consumption") setActiveForm("consumption");
+      else if (action === "operations" || action === "operational") setActiveForm("operational");
+    },
+  });
 
   const selectPatient = (patient: KitchenPatient) => {
     setDietForm((current) => ({ ...current, patientId: patient.patientId, inpatientId: patient.inpatientId }));
@@ -238,10 +252,14 @@ export default function CanteenView() {
           <p>Clinical diets, kitchen routing, meal delivery, and nutritional intake follow-up.</p>
         </div>
         <div className="canteen-header-actions">
-          <button className="canteen-refresh" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="canteen-action-btn" onClick={() => setActiveForm("diet")}><ClipboardList size={16} /> Diet Order</button>
-          <button className="canteen-action-btn" onClick={() => setActiveForm("consumption")}><CookingPot size={16} /> Record Intake</button>
-          <button className="canteen-action-btn" onClick={() => setActiveForm("operational")}><Utensils size={16} /> Operations</button>
+          <button type="button" className="canteen-refresh" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="canteen-action-btn" onClick={() => setActiveForm("diet")}><ClipboardList size={16} /> Diet Order</button>
+              <button type="button" className="canteen-action-btn" onClick={() => setActiveForm("consumption")}><CookingPot size={16} /> Record Intake</button>
+              <button type="button" className="canteen-action-btn" onClick={() => setActiveForm("operational")}><Utensils size={16} /> Operations</button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -259,10 +277,70 @@ export default function CanteenView() {
         })}
       </section>
 
+      <ChartRow>
+        <DonutChartCard
+          title="Patients by Diet Type"
+          subtitle="Active inpatient meal orders and NPO flags"
+          centerLabel="Patients"
+          data={Object.entries(
+            patients.reduce((acc: Record<string, number>, p) => {
+              const dt = pretty(p.currentDietType || "REGULAR");
+              acc[dt] = (acc[dt] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /npo/i.test(label) ? "#dc2626" : ["#16a34a", "#2563eb", "#0d9488", "#f59e0b", "#7c3aed"][idx % 5],
+          }))}
+          emptyText="No admitted patients on the kitchen board yet."
+        />
+        <BarChartCard
+          title="Meal Consumption Levels"
+          subtitle="Intake distribution from recent nursing logs"
+          data={CONSUMPTION_LEVELS.map((level, idx) => ({
+            label: pretty(level),
+            value: consumptionLogs.filter((c) => String(c.consumption || "").toUpperCase() === level).length,
+            color: ["#16a34a", "#22c55e", "#f59e0b", "#f97316", "#dc2626", "#991b1b"][idx],
+          }))}
+          emptyText="No meal consumption records logged yet."
+        />
+      </ChartRow>
+
       <section className="canteen-panel">
         <div className="canteen-panel-title"><CookingPot size={18} /><div><h2>Production & Delivery Control</h2><p>Track production plans, tray dispatch, delivery exceptions, and replacements.</p></div></div>
         <div className="canteen-table-wrap"><table className="canteen-table"><thead><tr><th>Record</th><th>Patient / Ward</th><th>Meal</th><th>Status</th><th>Updated</th></tr></thead><tbody>{[...productionPlans, ...deliveries].length ? [...productionPlans, ...deliveries].slice(0, 100).map((row: any) => <tr key={`${row.module}-${row.id}`}><td>{row.trayId || row.planId || row.id}</td><td>{row.patientName || row.ward || row.patientId || "Production plan"}</td><td>{pretty(row.mealType || row.mealPeriod || "—")}</td><td><span className={String(row.status).includes("FAILED") || String(row.status).includes("MISSED") ? "intake-low" : "intake-ok"}>{pretty(row.status || "DRAFT")}</span></td><td>{formatDateTime(row.updatedAt || row.recordedAt || row.createdAt)}</td></tr>) : <tr><td colSpan={5}>No production or delivery records yet.</td></tr>}</tbody></table></div>
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Patients by Diet Type"
+          subtitle="Active inpatient meal orders and NPO flags"
+          centerLabel="Patients"
+          data={Object.entries(
+            patients.reduce((acc: Record<string, number>, p) => {
+              const dt = pretty(p.currentDietType || "REGULAR");
+              acc[dt] = (acc[dt] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /npo/i.test(label) ? "#dc2626" : ["#16a34a", "#2563eb", "#0d9488", "#f59e0b", "#7c3aed"][idx % 5],
+          }))}
+          emptyText="No admitted patients on the kitchen board yet."
+        />
+        <BarChartCard
+          title="Meal Consumption Levels"
+          subtitle="Intake distribution from recent nursing logs"
+          data={CONSUMPTION_LEVELS.map((level, idx) => ({
+            label: pretty(level),
+            value: consumptionLogs.filter((c) => String(c.consumption || "").toUpperCase() === level).length,
+            color: ["#16a34a", "#22c55e", "#f59e0b", "#f97316", "#dc2626", "#991b1b"][idx],
+          }))}
+          emptyText="No meal consumption records logged yet."
+        />
+      </ChartRow>
 
       <section className="canteen-panel">
         <div className="canteen-toolbar">
@@ -333,88 +411,55 @@ export default function CanteenView() {
         </div>
       </section>
 
-      {activeForm === "diet" ? (
-        <div className="module-form-overlay" onClick={() => setActiveForm(null)}>
-          <form className="module-form-panel modal-panel canteen-modal" onSubmit={postDietOrder} onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header" style={{ background: "linear-gradient(180deg, #000 0%, #111 32%, #222 68%, #333 100%)" }}>
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ClipboardList size={20} /></div>
-                <div><div className="module-form-kicker">Canteen</div><h2 className="module-form-title">Clinical Diet Order</h2></div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setActiveForm(null)} aria-label="Close diet order form">×</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field"><span>Admission ID</span><input className="module-form-input" value={dietForm.inpatientId} onChange={(event) => setDietForm({ ...dietForm, inpatientId: event.target.value })} placeholder="Inpatient/admission ID" /></label>
-                <label className="module-form-field"><span>Patient ID</span><input className="module-form-input" value={dietForm.patientId} onChange={(event) => setDietForm({ ...dietForm, patientId: event.target.value })} placeholder="Patient ID" /></label>
-                <label className="module-form-field"><span>Diet Type</span><select className="module-form-input" value={dietForm.dietType} onChange={(event) => setDietForm({ ...dietForm, dietType: event.target.value })}>{(configuration?.dietTypes || DIET_TYPES).map((diet: string) => <option key={diet} value={diet}>{pretty(diet)}</option>)}</select></label>
-                <label className="module-form-field"><span>Source</span><select className="module-form-input" value={dietForm.source} onChange={(event) => setDietForm({ ...dietForm, source: event.target.value })}><option value="EMR">EMR</option><option value="DOCTOR">Doctor</option><option value="NUTRITION">Nutrition</option></select></label>
-                <label className="module-form-field is-wide"><span>Clinical Note</span><textarea className="module-form-input" value={dietForm.note} onChange={(event) => setDietForm({ ...dietForm, note: event.target.value })} placeholder="Diet change reason or instruction" /></label>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveForm(null)}>Cancel</button>
-                <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving === "diet"}><Send size={16} /> {saving === "diet" ? "Posting..." : "Post Diet Order"}</button>
-              </div>
-            </div>
-          </form>
-        </div>
-      ) : null}
-
-      {activeForm === "consumption" ? (
-        <div className="module-form-overlay" onClick={() => setActiveForm(null)}>
-          <form className="module-form-panel modal-panel canteen-modal" onSubmit={recordConsumption} onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header" style={{ background: "linear-gradient(180deg, #000 0%, #111 32%, #222 68%, #333 100%)" }}>
-              <div className="module-form-heading">
-                <div className="module-form-icon"><CookingPot size={20} /></div>
-                <div><div className="module-form-kicker">Canteen</div><h2 className="module-form-title">Meal Consumption</h2></div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setActiveForm(null)} aria-label="Close consumption form">×</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field"><span>Admission ID</span><input className="module-form-input" value={mealForm.inpatientId} onChange={(event) => setMealForm({ ...mealForm, inpatientId: event.target.value })} placeholder="Inpatient/admission ID" /></label>
-                <label className="module-form-field"><span>Patient ID</span><input className="module-form-input" value={mealForm.patientId} onChange={(event) => setMealForm({ ...mealForm, patientId: event.target.value })} placeholder="Patient ID" /></label>
-                <label className="module-form-field"><span>Meal</span><select className="module-form-input" value={mealForm.mealType} onChange={(event) => setMealForm({ ...mealForm, mealType: event.target.value })}>{(configuration?.mealTypes || MEAL_TYPES).map((meal: string) => <option key={meal} value={meal}>{pretty(meal)}</option>)}</select></label>
-                <label className="module-form-field"><span>Consumed</span><select className="module-form-input" value={mealForm.consumption} onChange={(event) => setMealForm({ ...mealForm, consumption: event.target.value })}>{(configuration?.consumptionLevels || CONSUMPTION_LEVELS).map((level: string) => <option key={level} value={level}>{pretty(level)}</option>)}</select></label>
-                <label className="module-form-field is-wide"><span>Notes</span><textarea className="module-form-input" value={mealForm.notes} onChange={(event) => setMealForm({ ...mealForm, notes: event.target.value })} placeholder="Ward note" /></label>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveForm(null)}>Cancel</button>
-                <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving === "meal"}><Send size={16} /> {saving === "meal" ? "Saving..." : "Record Consumption"}</button>
-              </div>
-            </div>
-          </form>
-        </div>
-      ) : null}
-
-      {activeForm === "operational" ? (
-        <div className="module-form-overlay" onClick={() => setActiveForm(null)}>
-          <form className="module-form-panel modal-panel canteen-modal" onSubmit={createOperational} onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header" style={{ background: "linear-gradient(180deg, #000 0%, #111 32%, #222 68%, #333 100%)" }}>
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ClipboardList size={20} /></div>
-                <div><div className="module-form-kicker">Canteen</div><h2 className="module-form-title">Operational Control Record</h2></div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setActiveForm(null)} aria-label="Close operational form">×</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field"><span>Record type</span><select className="module-form-input" value={operationalKind} onChange={(event) => setOperationalKind(event.target.value)}>{['MENU', 'RECIPE', 'SCHEDULE', 'PRODUCTION', 'DELIVERY', 'WASTE', 'FOOD_SAFETY', 'HYGIENE', 'FORECAST'].map((kind) => <option key={kind} value={kind}>{pretty(kind)}</option>)}</select></label>
-                <label className="module-form-field"><span>Record name / ID</span><input className="module-form-input" value={operationalForm.name} onChange={(event) => setOperationalForm({ ...operationalForm, name: event.target.value })} placeholder="e.g. LUNCH-2026-10-24-001" /></label>
-                <label className="module-form-field"><span>Meal period</span><select className="module-form-input" value={operationalForm.mealType} onChange={(event) => setOperationalForm({ ...operationalForm, mealType: event.target.value })}>{(configuration?.mealTypes || MEAL_TYPES).map((meal: string) => <option key={meal} value={meal}>{pretty(meal)}</option>)}</select></label>
-                <label className="module-form-field"><span>Status</span><select className="module-form-input" value={operationalForm.status} onChange={(event) => setOperationalForm({ ...operationalForm, status: event.target.value })}><option value="DRAFT">Draft</option><option value="IN_PROGRESS">In progress</option><option value="READY_FOR_DISPATCH">Ready for dispatch</option><option value="DELIVERED">Delivered</option><option value="OPEN">Open</option><option value="PASSED">Passed</option><option value="FAILED">Failed</option></select></label>
-                <label className="module-form-field"><span>Ward / location</span><input className="module-form-input" value={operationalForm.ward} onChange={(event) => setOperationalForm({ ...operationalForm, ward: event.target.value })} placeholder="Kitchen, ward, or storage location" /></label>
-                <label className="module-form-field"><span>Diet or restriction</span><select className="module-form-input" value={operationalForm.dietType} onChange={(event) => setOperationalForm({ ...operationalForm, dietType: event.target.value })}>{(configuration?.dietTypes || DIET_TYPES).map((diet: string) => <option key={diet} value={diet}>{pretty(diet)}</option>)}</select></label>
-                <label className="module-form-field is-wide"><span>Notes / safety findings</span><textarea className="module-form-input" value={operationalForm.notes} onChange={(event) => setOperationalForm({ ...operationalForm, notes: event.target.value })} placeholder="Add quantities, temperature, allergens, corrective action, or delivery notes" /></label>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveForm(null)}>Cancel</button>
-                <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving === "operational"}><Send size={16} /> {saving === "operational" ? "Saving..." : "Save Operational Record"}</button>
-              </div>
-            </div>
-          </form>
-        </div>
-      ) : null}
+      <StagedFormModal
+        open={Boolean(activeForm)}
+        onClose={() => setActiveForm(null)}
+        moduleTitle="Canteen Operations"
+        moduleSubtitle="Clinical diets, intake & kitchen control"
+        stages={[
+          { key: "diet", title: "Diet Order", subtitle: "Assign or flag NPO" },
+          { key: "consumption", title: "Meal Intake", subtitle: "Log ward consumption" },
+          { key: "operational", title: "Operations", subtitle: "Production & delivery" },
+        ]}
+        activeStage={activeForm || "diet"}
+        onStageChange={(stage) => setActiveForm(stage as "diet" | "consumption" | "operational")}
+        heading={activeForm === "diet" ? "Clinical Diet Order" : activeForm === "consumption" ? "Meal Consumption" : "Operational Control Record"}
+        description={activeForm === "diet" ? "Post an updated clinical diet or red NPO restriction directly to the kitchen board." : activeForm === "consumption" ? "Record ward meal intake to trigger automatic dietitian alerts below 50%." : "Log menu, recipe, production, delivery, waste, or food safety controls."}
+        onSubmit={activeForm === "diet" ? postDietOrder : activeForm === "consumption" ? recordConsumption : createOperational}
+        submitLabel={saving ? "Saving..." : activeForm === "diet" ? "Post Diet Order" : activeForm === "consumption" ? "Record Consumption" : "Save Operational Record"}
+        saving={Boolean(saving)}
+        hidePrevNext
+      >
+        {activeForm === "diet" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>Admission ID</span><input className="module-form-input" value={dietForm.inpatientId} onChange={(event) => setDietForm({ ...dietForm, inpatientId: event.target.value })} placeholder="Inpatient/admission ID" /></label>
+            <label className="module-form-field"><span>Patient ID</span><input className="module-form-input" value={dietForm.patientId} onChange={(event) => setDietForm({ ...dietForm, patientId: event.target.value })} placeholder="Patient ID" /></label>
+            <label className="module-form-field"><span>Diet Type</span><select className="module-form-input" value={dietForm.dietType} onChange={(event) => setDietForm({ ...dietForm, dietType: event.target.value })}>{(configuration?.dietTypes || DIET_TYPES).map((diet: string) => <option key={diet} value={diet}>{pretty(diet)}</option>)}</select></label>
+            <label className="module-form-field"><span>Source</span><select className="module-form-input" value={dietForm.source} onChange={(event) => setDietForm({ ...dietForm, source: event.target.value })}><option value="EMR">EMR</option><option value="DOCTOR">Doctor</option><option value="NUTRITION">Nutrition</option></select></label>
+            <label className="module-form-field is-wide"><span>Clinical Note</span><textarea className="module-form-input" value={dietForm.note} onChange={(event) => setDietForm({ ...dietForm, note: event.target.value })} placeholder="Diet change reason or instruction" /></label>
+          </div>
+        ) : null}
+        {activeForm === "consumption" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>Admission ID</span><input className="module-form-input" value={mealForm.inpatientId} onChange={(event) => setMealForm({ ...mealForm, inpatientId: event.target.value })} placeholder="Inpatient/admission ID" /></label>
+            <label className="module-form-field"><span>Patient ID</span><input className="module-form-input" value={mealForm.patientId} onChange={(event) => setMealForm({ ...mealForm, patientId: event.target.value })} placeholder="Patient ID" /></label>
+            <label className="module-form-field"><span>Meal</span><select className="module-form-input" value={mealForm.mealType} onChange={(event) => setMealForm({ ...mealForm, mealType: event.target.value })}>{(configuration?.mealTypes || MEAL_TYPES).map((meal: string) => <option key={meal} value={meal}>{pretty(meal)}</option>)}</select></label>
+            <label className="module-form-field"><span>Consumed</span><select className="module-form-input" value={mealForm.consumption} onChange={(event) => setMealForm({ ...mealForm, consumption: event.target.value })}>{(configuration?.consumptionLevels || CONSUMPTION_LEVELS).map((level: string) => <option key={level} value={level}>{pretty(level)}</option>)}</select></label>
+            <label className="module-form-field is-wide"><span>Notes</span><textarea className="module-form-input" value={mealForm.notes} onChange={(event) => setMealForm({ ...mealForm, notes: event.target.value })} placeholder="Ward note" /></label>
+          </div>
+        ) : null}
+        {activeForm === "operational" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>Record type</span><select className="module-form-input" value={operationalKind} onChange={(event) => setOperationalKind(event.target.value)}>{["MENU", "RECIPE", "SCHEDULE", "PRODUCTION", "DELIVERY", "WASTE", "FOOD_SAFETY", "HYGIENE", "FORECAST"].map((kind) => <option key={kind} value={kind}>{pretty(kind)}</option>)}</select></label>
+            <label className="module-form-field"><span>Record name / ID</span><input className="module-form-input" value={operationalForm.name} onChange={(event) => setOperationalForm({ ...operationalForm, name: event.target.value })} placeholder="e.g. LUNCH-2026-10-24-001" /></label>
+            <label className="module-form-field"><span>Meal period</span><select className="module-form-input" value={operationalForm.mealType} onChange={(event) => setOperationalForm({ ...operationalForm, mealType: event.target.value })}>{(configuration?.mealTypes || MEAL_TYPES).map((meal: string) => <option key={meal} value={meal}>{pretty(meal)}</option>)}</select></label>
+            <label className="module-form-field"><span>Status</span><select className="module-form-input" value={operationalForm.status} onChange={(event) => setOperationalForm({ ...operationalForm, status: event.target.value })}><option value="DRAFT">Draft</option><option value="IN_PROGRESS">In progress</option><option value="READY_FOR_DISPATCH">Ready for dispatch</option><option value="DELIVERED">Delivered</option><option value="OPEN">Open</option><option value="PASSED">Passed</option><option value="FAILED">Failed</option></select></label>
+            <label className="module-form-field"><span>Ward / location</span><input className="module-form-input" value={operationalForm.ward} onChange={(event) => setOperationalForm({ ...operationalForm, ward: event.target.value })} placeholder="Kitchen, ward, or storage location" /></label>
+            <label className="module-form-field"><span>Diet or restriction</span><select className="module-form-input" value={operationalForm.dietType} onChange={(event) => setOperationalForm({ ...operationalForm, dietType: event.target.value })}>{(configuration?.dietTypes || DIET_TYPES).map((diet: string) => <option key={diet} value={diet}>{pretty(diet)}</option>)}</select></label>
+            <label className="module-form-field is-wide"><span>Notes / safety findings</span><textarea className="module-form-input" value={operationalForm.notes} onChange={(event) => setOperationalForm({ ...operationalForm, notes: event.target.value })} placeholder="Add quantities, temperature, allergens, corrective action, or delivery notes" /></label>
+          </div>
+        ) : null}
+      </StagedFormModal>
 
     </main>
   );

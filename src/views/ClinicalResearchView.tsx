@@ -3,9 +3,10 @@ import type { FormEvent, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardCheck, FileCheck2, FileText, FlaskConical, Plus, RefreshCw, Search, ShieldCheck, TimerReset, UserPlus, X } from "lucide-react";
 import { api } from "../lib/api";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const unwrapRows = (value: any) => {
   const data = value?.data ?? value;
@@ -61,6 +62,7 @@ export default function ClinicalResearchView() {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
+  const { inWorkspace } = useWorkspaceShell();
 
   const [protocolForm, setProtocolForm] = useState({
     title: "", description: "", principalInvestigator: "", coInvestigators: "", sponsor: "", studyType: "OBSERVATIONAL", targetEnrolment: "50",
@@ -212,11 +214,22 @@ export default function ClinicalResearchView() {
   useWorkspaceSectionSync({
     moduleId: 32,
     onOverview: () => setModal(""),
-    onAction: (action) => {
+    onAction: (actionId, modalKey) => {
+      const action = modalKey || actionId;
       if (action === "protocol") setModal("protocol");
       else if (action === "enroll") openEnroll();
-      else if (action === "ae") openAe();
+      else if (action === "visit") openVisit();
+      else if (action === "template") { if (requireProtocol()) setModal("template"); }
       else if (action === "crf") openCrf();
+      else if (action === "ae") openAe();
+      else if (action === "deviation") openDeviation();
+      else if (action === "query") { if (requireProtocol()) setModal("query"); }
+      else if (action === "delegation") { if (requireProtocol()) setModal("delegation"); }
+      else if (action === "dispense") { if (requireProtocol()) setModal("dispense"); }
+      else if (action === "return") { if (requireProtocol()) setModal("return"); }
+      else if (action === "export") {
+        if (requireProtocol()) exportDeidentified();
+      }
     },
   });
 
@@ -450,6 +463,16 @@ export default function ClinicalResearchView() {
       .finally(() => setSaving(""));
   };
 
+  const handleStageSwitch = (stage: string) => {
+    if (stage === "protocol") setModal("protocol");
+    else if (stage === "enroll") openEnroll();
+    else if (stage === "ae") openAe();
+    else if (stage === "crf") openCrf();
+    else if (stage === "deviation") openDeviation();
+    else if (stage === "visit") openVisit();
+    else if (requireProtocol()) setModal(stage);
+  };
+
   return (
     <div className="nursing-view research-view">
       <div className="pv-header">
@@ -459,9 +482,13 @@ export default function ClinicalResearchView() {
         </div>
         <div className="pv-header-actions">
           <button type="button" className="nursing-action-btn is-muted" onClick={load}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="nursing-action-btn is-primary" onClick={() => setModal("protocol")}><Plus size={15} /> New Protocol</button>
-          <button type="button" className="nursing-action-btn is-success" onClick={openEnroll}><UserPlus size={15} /> Screen & Enrol</button>
-          <button type="button" className="nursing-action-btn is-danger" onClick={openAe}><AlertTriangle size={15} /> Report AE</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="nursing-action-btn is-primary" onClick={() => setModal("protocol")}><Plus size={15} /> New Protocol</button>
+              <button type="button" className="nursing-action-btn is-success" onClick={openEnroll}><UserPlus size={15} /> Screen & Enrol</button>
+              <button type="button" className="nursing-action-btn is-danger" onClick={openAe}><AlertTriangle size={15} /> Report AE</button>
+            </>
+          ) : null}
           <button type="button" className="nursing-action-btn is-purple" onClick={exportDeidentified} disabled={saving === "export"}><FlaskConical size={15} /> De-ID Export</button>
         </div>
       </div>
@@ -682,7 +709,7 @@ export default function ClinicalResearchView() {
       </div>
 
       {modal === "protocol" ? (
-        <ResearchModal title="Register Protocol" icon={<BookOpenCheck size={18} />} tone="blue" className="research-protocol-modal" onClose={() => setModal("")}>
+        <ResearchModal title="Register Protocol" icon={<BookOpenCheck size={18} />} tone="blue" className="research-protocol-modal" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveProtocol}>
             <div className="research-form-intro">
               <strong>Protocol and ethics registration</strong>
@@ -711,7 +738,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "enroll" ? (
-        <ResearchModal title="Screen and Enrol Participant" icon={<UserPlus size={18} />} tone="green" onClose={() => setModal("")}>
+        <ResearchModal title="Screen and Enrol Participant" icon={<UserPlus size={18} />} tone="green" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveEnrollment}>
             <div className="research-form-grid">
               <Field label="Patient"><select value={enrolForm.patientId} onChange={(e) => setEnrolForm({ ...enrolForm, patientId: e.target.value })} required><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn}</option>)}</select></Field>
@@ -736,7 +763,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "ae" ? (
-        <ResearchModal title="Adverse Event Report" icon={<AlertTriangle size={18} />} tone="red" onClose={() => setModal("")}>
+        <ResearchModal title="Adverse Event Report" icon={<AlertTriangle size={18} />} tone="red" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveAe}>
             <div className="research-form-grid">
               <Field label="Participant"><select value={aeForm.participantId} onChange={(e) => setAeForm({ ...aeForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
@@ -755,7 +782,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "template" ? (
-        <ResearchModal title="Create CRF Template" icon={<FileText size={18} />} tone="blue" onClose={() => setModal("")}>
+        <ResearchModal title="Create CRF Template" icon={<FileText size={18} />} tone="blue" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveTemplate}>
             <div className="research-form-grid">
               <Field label="CRF name"><input value={templateForm.name} onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })} required /></Field>
@@ -768,7 +795,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "crf" ? (
-        <ResearchModal title="Submit Case Report Form" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")}>
+        <ResearchModal title="Submit Case Report Form" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveCrf}>
             <div className="research-form-grid">
               <Field label="Participant"><select value={crfForm.participantId} onChange={(e) => setCrfForm({ ...crfForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
@@ -783,7 +810,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "deviation" ? (
-        <ResearchModal title="Protocol Deviation" icon={<Activity size={18} />} tone="orange" onClose={() => setModal("")}>
+        <ResearchModal title="Protocol Deviation" icon={<Activity size={18} />} tone="orange" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveDeviation}>
             <div className="research-form-grid">
               <Field label="Participant"><select value={deviationForm.participantId} onChange={(e) => setDeviationForm({ ...deviationForm, participantId: e.target.value })}><option value="">Protocol-level deviation</option>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
@@ -799,7 +826,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "visit" ? (
-        <ResearchModal title="Record Study Visit" icon={<CalendarClock size={18} />} tone="blue" onClose={() => setModal("")}>
+        <ResearchModal title="Record Study Visit" icon={<CalendarClock size={18} />} tone="blue" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveVisit}>
             <div className="research-form-grid">
               <Field label="Participant"><select value={visitForm.participantId} onChange={(e) => setVisitForm({ ...visitForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
@@ -814,7 +841,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "query" ? (
-        <ResearchModal title="Open EDC Data Query" icon={<Activity size={18} />} tone="blue" onClose={() => setModal("")}>
+        <ResearchModal title="Open EDC Data Query" icon={<Activity size={18} />} tone="blue" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveQuery}>
             <div className="research-form-grid">
               <Field label="Participant"><select value={queryForm.participantId} onChange={(e) => setQueryForm({ ...queryForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
@@ -828,7 +855,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "respondQuery" ? (
-        <ResearchModal title="Respond to Data Query" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")}>
+        <ResearchModal title="Respond to Data Query" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveRespondQuery}>
             <Field label="Response / Source Document Justification"><textarea value={respondQueryForm.queryResponse} onChange={(e) => setRespondQueryForm({ ...respondQueryForm, queryResponse: e.target.value })} placeholder="State source document reference or correction..." required /></Field>
             <button type="submit" className="research-submit is-purple" disabled={saving === "respondQuery"}><ClipboardCheck size={15} /> Submit Query Response</button>
@@ -837,7 +864,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "delegation" ? (
-        <ResearchModal title="Add to Delegation Log" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")}>
+        <ResearchModal title="Add to Delegation Log" icon={<ClipboardCheck size={18} />} tone="purple" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveDelegation}>
             <div className="research-form-grid">
               <Field label="Staff Member Name"><input value={delegationForm.staffName} onChange={(e) => setDelegationForm({ ...delegationForm, staffName: e.target.value })} required /></Field>
@@ -852,7 +879,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "dispense" ? (
-        <ResearchModal title="Investigational Product Dispense" icon={<CheckCircle2 size={18} />} tone="green" onClose={() => setModal("")}>
+        <ResearchModal title="Investigational Product Dispense" icon={<CheckCircle2 size={18} />} tone="green" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveDispense}>
             <div className="research-form-grid">
               <Field label="Participant"><select value={dispenseForm.participantId} onChange={(e) => setDispenseForm({ ...dispenseForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
@@ -869,7 +896,7 @@ export default function ClinicalResearchView() {
       ) : null}
 
       {modal === "return" ? (
-        <ResearchModal title="Investigational Product Return & Accountability" icon={<TimerReset size={18} />} tone="orange" onClose={() => setModal("")}>
+        <ResearchModal title="Investigational Product Return & Accountability" icon={<TimerReset size={18} />} tone="orange" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="research-form" onSubmit={saveReturn}>
             <div className="research-form-grid">
               <Field label="Participant"><select value={returnForm.participantId} onChange={(e) => setReturnForm({ ...returnForm, participantId: e.target.value })} required>{participants.map((row) => <option key={row.id} value={row.id}>{row.participantId} | {patientLabel(row.patientId)}</option>)}</select></Field>
@@ -915,21 +942,51 @@ function DataPanel({ title, children }: { title: string; children: ReactNode }) 
   );
 }
 
-function ResearchModal({ title, icon, tone, className = "", onClose, children }: { title: string; icon: ReactNode; tone: string; className?: string; onClose: () => void; children: ReactNode }) {
+function ResearchModal({ title, icon, tone, className = "", onClose, onStageChange, children }: { title: string; icon: ReactNode; tone: string; className?: string; onClose: () => void; onStageChange?: (stage: string) => void; children: ReactNode }) {
+  void icon;
+  void className;
+  const stageKey =
+    title.includes("Protocol") && !title.includes("Deviation") ? "protocol"
+      : title.includes("Enrol") ? "enroll"
+      : title.includes("Adverse") ? "ae"
+      : title.includes("Template") ? "template"
+      : title.includes("Case Report") ? "crf"
+      : title.includes("Deviation") ? "deviation"
+      : title.includes("Visit") ? "visit"
+      : title.includes("Respond") ? "respondQuery"
+      : title.includes("Query") ? "query"
+      : title.includes("Delegation") ? "delegation"
+      : title.includes("Dispense") ? "dispense"
+      : "return";
+  const chipTone = tone === "red" ? "bad" : tone === "orange" ? "warn" : "ok";
   return (
-    <div className="module-modal-backdrop research-modal-backdrop">
-      <div className={`module-modal research-modal is-${tone} ${className}`}>
-        <div className="module-modal-header research-modal-header">
-          <div className="research-modal-heading">{icon}<div><span className="research-modal-kicker">Clinical Research</span><h2>{title}</h2></div></div>
-          <div className="research-rail-steps" aria-hidden="true">
-            <div className="research-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div>
-            <div className="research-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div>
-          </div>
-          <div className="research-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
-          <button type="button" className="module-modal-close research-modal-close" onClick={onClose} aria-label="Close form"><X size={18} /></button>
-        </div>
-        <div className="research-modal-body">{children}</div>
-      </div>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Clinical Research"
+      moduleSubtitle="GCP & ethics workflow"
+      stages={[
+        { key: "protocol", title: "Protocol", subtitle: "IRB & ethics" },
+        { key: "enroll", title: "Screen & Enrol", subtitle: "Consent & eligibility" },
+        { key: "visit", title: "Study Visit", subtitle: "Schedule & billing" },
+        { key: "template", title: "CRF Template", subtitle: "Schema setup" },
+        { key: "crf", title: "Submit CRF", subtitle: "eCRF capture" },
+        { key: "ae", title: "AE / SAE", subtitle: "Safety reporting" },
+        { key: "deviation", title: "Deviation", subtitle: "CAPA log" },
+        { key: "query", title: "Open Query", subtitle: "EDC discrepancy" },
+        { key: "respondQuery", title: "Answer Query", subtitle: "Source verify" },
+        { key: "delegation", title: "Delegation Log", subtitle: "PI authority" },
+        { key: "dispense", title: "IP Dispense", subtitle: "Kit issue" },
+        { key: "return", title: "IP Return", subtitle: "Accountability" },
+      ]}
+      activeStage={stageKey}
+      onStageChange={onStageChange}
+      heading={title}
+      description="Record GCP-compliant study information. All submissions are audit-logged against the active protocol."
+      banner={{ label: "CLINICAL RESEARCH", title, chip: tone === "red" ? "SAFETY" : "ACTIVE", chipTone }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }

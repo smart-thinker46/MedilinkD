@@ -2,9 +2,11 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, ClipboardCheck, FileText, HeartPulse, Maximize2, Minimize2, Plus, RefreshCw, ShieldAlert, Stethoscope, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { FormDialog } from "../components/workspace/FormDialog";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 import { ActionOverflowMenu } from "../components/workspace/WorkspaceUi";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrap = (value: any) => value?.data ?? value;
 const rows = (value: any) => { const data = unwrap(value); return Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []; };
@@ -19,6 +21,7 @@ const actions = [
 ] as const;
 
 export default function MedicalDirectorView() {
+  const { inWorkspace } = useWorkspaceShell();
   const [dashboard, setDashboard] = useState<any>({});
   const [metrics, setMetrics] = useState<any>({});
   const [collections, setCollections] = useState<Record<string, any[]>>({});
@@ -58,6 +61,7 @@ export default function MedicalDirectorView() {
   useEffect(() => {
     void load();
   }, []);
+  useLiveRefresh(() => void load(), { intervalMs: 30000 });
 
   useWorkspaceSectionSync({
     moduleId: 43,
@@ -92,10 +96,41 @@ export default function MedicalDirectorView() {
   };
 
   return <main className="medical-director-page">
-    <header className="medical-director-header"><div><span>Clinical Governance</span><h1>Medical Director Dashboard</h1><p>Patient safety, clinical performance, governance actions, and medical leadership oversight.</p></div><div className="medical-director-actions"><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()} disabled={loading}><RefreshCw size={15} /> Refresh</button><button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => setModal({ label: "Mortality Review", endpoint: "mortality-reviews" })}><Plus size={15} /> Mortality Review</button><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal({ label: "Clinical Protocol", endpoint: "clinical-protocols" })}><Plus size={15} /> Clinical Protocol</button></div></header>
+    <header className="medical-director-header"><div><span>Clinical Governance</span><h1>Medical Director Dashboard</h1><p>Patient safety, clinical performance, governance actions, and medical leadership oversight.</p></div><div className="medical-director-actions"><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()} disabled={loading}><RefreshCw size={15} /> Refresh</button>{!inWorkspace ? <><button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => setModal({ label: "Mortality Review", endpoint: "mortality-reviews" })}><Plus size={15} /> Mortality Review</button><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal({ label: "Clinical Protocol", endpoint: "clinical-protocols" })}><Plus size={15} /> Clinical Protocol</button></> : null}</div></header>
     {notice ? <div className="medical-director-notice">{notice}</div> : null}
     <div>
     <section className="medical-director-stats">{stats.map(([label, value, Icon, tone]) => <article className={`md-stat ${tone}`} key={label}><div><span>{label}</span><strong>{value}</strong></div><Icon size={22} /></article>)}</section>
+    <ChartRow>
+      <DonutChartCard
+        title="Clinical Risk Alert Severity"
+        subtitle="Open risk alerts grouped by clinical severity"
+        centerLabel="Alerts"
+        data={Object.entries(
+          (collections["clinical-risk-alerts"] || []).reduce((acc: Record<string, number>, r: any) => {
+            const sev = pretty(r.severity || "MEDIUM");
+            acc[sev] = (acc[sev] || 0) + 1;
+            return acc;
+          }, {} as Record<string, number>),
+        ).map(([label, value], idx) => ({
+          label,
+          value: Number(value),
+          color: /critical/i.test(label) ? "#dc2626" : /high/i.test(label) ? "#f97316" : /low/i.test(label) ? "#16a34a" : ["#f59e0b", "#2563eb"][idx % 2],
+        }))}
+        emptyText="No active clinical risk alerts."
+      />
+      <BarChartCard
+        title="Governance Records Overview"
+        subtitle="Counts across protocols, reviews, complications & meetings"
+        data={[
+          { label: "Doctors", value: (collections["doctor-profiles"] || []).length, color: "#2563eb" },
+          { label: "Protocols", value: (collections["clinical-protocols"] || []).length, color: "#7c3aed" },
+          { label: "Mortality", value: (collections["mortality-reviews"] || []).length, color: "#dc2626" },
+          { label: "Complications", value: (collections["complication-reports"] || []).length, color: "#f97316" },
+          { label: "Drug Approvals", value: (collections["restricted-drug-approvals"] || []).length, color: "#059669" },
+          { label: "M&M Meetings", value: (collections["mmr-meetings"] || []).length, color: "#0d9488" },
+        ]}
+      />
+    </ChartRow>
     <section className="medical-director-toolbar">
       <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search governance records..." />
       <ActionOverflowMenu
@@ -110,7 +145,7 @@ export default function MedicalDirectorView() {
           }))}
       />
     </section>
-    <section className="medical-director-grid"><article className="md-panel"><header><h2>Patient Safety Alerts</h2><span>{collections["clinical-risk-alerts"]?.length || 0} records</span></header><div className="md-list">{(collections["clinical-risk-alerts"] || []).slice(0, 8).map((row) => <button key={row.id} className="md-list-row"><strong>{pretty(row.alertType || row.title || "Clinical risk")}</strong><span>{pretty(row.severity)} · {pretty(row.status)}</span><small>{row.patient?.patientCode || row.patientId || "Protected patient"} · {dateText(row.detectedAt)}</small></button>)}{!collections["clinical-risk-alerts"]?.length ? <p className="md-empty">No clinical risk alerts.</p> : null}</div></article><article className="md-panel"><header><h2>Mortality & Complication Reviews</h2><span>{(collections["mortality-reviews"]?.length || 0) + (collections["complication-reports"]?.length || 0)} records</span></header><div className="md-list">{[...(collections["mortality-reviews"] || []), ...(collections["complication-reports"] || [])].slice(0, 8).map((row, index) => <button key={row.id || index} className="md-list-row"><strong>{pretty(row.reviewType || row.complicationType || "Clinical review")}</strong><span>{pretty(row.reviewStatus || row.status)}</span><small>{dateText(row.createdAt || row.reportedAt)}</small></button>)}{!collections["mortality-reviews"]?.length && !collections["complication-reports"]?.length ? <p className="md-empty">No mortality or complication reviews.</p> : null}</div></article></section>
+    <section className="medical-director-grid"><article className="md-panel"><header><h2>Patient Safety Alerts</h2><span>{collections["clinical-risk-alerts"]?.length || 0} records</span></header><div className="md-list">{(collections["clinical-risk-alerts"] || []).slice(0, 8).map((row) => <button type="button" key={row.id} className="md-list-row" onClick={() => setModal({ label: "Risk Alert", endpoint: "clinical-risk-alerts" })}><strong>{pretty(row.alertType || row.title || "Clinical risk")}</strong><span>{pretty(row.severity)} · {pretty(row.status)}</span><small>{row.patient?.patientCode || row.patientId || "Protected patient"} · {dateText(row.detectedAt)}</small></button>)}{!collections["clinical-risk-alerts"]?.length ? <p className="md-empty">No clinical risk alerts.</p> : null}</div></article><article className="md-panel"><header><h2>Mortality & Complication Reviews</h2><span>{(collections["mortality-reviews"]?.length || 0) + (collections["complication-reports"]?.length || 0)} records</span></header><div className="md-list">{[...(collections["mortality-reviews"] || []), ...(collections["complication-reports"] || [])].slice(0, 8).map((row, index) => <button type="button" key={row.id || index} className="md-list-row" onClick={() => setModal({ label: row.complicationType ? "Complication Report" : "Mortality Review", endpoint: row.complicationType ? "complication-reports" : "mortality-reviews" })}><strong>{pretty(row.reviewType || row.complicationType || "Clinical review")}</strong><span>{pretty(row.reviewStatus || row.status)}</span><small>{dateText(row.createdAt || row.reportedAt)}</small></button>)}{!collections["mortality-reviews"]?.length && !collections["complication-reports"]?.length ? <p className="md-empty">No mortality or complication reviews.</p> : null}</div></article></section>
     <section className={`md-panel md-performance ${expandedPerformance ? "is-expanded" : ""}`}><header><div><h2>Doctor Performance Scores</h2><p>Read-only performance visibility from authoritative clinical governance records.</p></div><button type="button" className="md-expand-btn" onClick={() => setExpandedPerformance((current) => !current)} aria-label={expandedPerformance ? "Collapse performance table" : "Expand performance table"}>{expandedPerformance ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></header><div className="md-table-wrap"><table><thead><tr><th>Doctor</th><th>Score</th><th>Risk</th><th>Metric date</th></tr></thead><tbody>{performance.length ? performance.map((row, index) => <tr key={row.id || index}><td>{[row.doctorProfile?.staff?.firstName, row.doctorProfile?.staff?.lastName].filter(Boolean).join(" ") || row.doctorName || "Doctor"}</td><td>{row.overallScore ?? row.score ?? "-"}</td><td>{pretty(row.riskFlag || row.risk || "-")}</td><td>{dateText(row.metricDate || row.createdAt)}</td></tr>) : <tr><td colSpan={4}>No performance scores recorded.</td></tr>}</tbody></table></div></section>
     </div>
     <FormDialog
@@ -119,7 +154,15 @@ export default function MedicalDirectorView() {
       title={modal?.label || "Medical Governance Record"}
       subtitle="Record an item in the authoritative clinical governance workflow."
       kicker="Medical Governance"
-      size="md"
+      railTitle="Director Oversight"
+      railSubtitle="Clinical governance actions"
+      stages={actions.map(([label, endpoint]) => ({ key: endpoint, title: label }))}
+      activeStage={modal?.endpoint || "mortality-reviews"}
+      onStageChange={(endpoint) => {
+        const found = actions.find(([, ep]) => ep === endpoint);
+        if (found) setModal({ label: found[0], endpoint: found[1] });
+      }}
+      size="lg"
       onSubmit={createRecord}
       submitLabel="Save record"
     >

@@ -18,6 +18,10 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const emptyWorkflow = {
   name: "Critical inpatient lab result communication",
@@ -99,7 +103,23 @@ const unwrap = (value: any) => value?.data?.data ?? value?.data ?? value;
 export default function OrchestrationView() {
   const [dashboard, setDashboard] = useState<any>(null);
   const [query, setQuery] = useState("");
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"" | "workflow" | "task" | "escalation" | "event" | "chain" | "detail">("");
+
+  useWorkspaceSectionSync({
+    moduleId: 47,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "workflow") openNewWorkflow();
+      else if (action === "seed") void seedDefaults();
+      else if (action === "process-pending") void processPendingEvents();
+      else {
+        const valid = ["task", "chain", "escalation", "event"] as const;
+        const matched = valid.find((k) => k === action);
+        if (matched) setModal(matched);
+      }
+    },
+  });
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
   const [selectedTaskCode, setSelectedTaskCode] = useState<string | null>(null);
@@ -133,6 +153,7 @@ export default function OrchestrationView() {
   useEffect(() => {
     void loadDashboard();
   }, []);
+  useLiveRefresh(() => void loadDashboard(), { intervalMs: 30000 });
 
   const stats = dashboard?.stats || {};
   const workflows = Array.isArray(dashboard?.workflows) ? dashboard.workflows : [];
@@ -409,15 +430,19 @@ export default function OrchestrationView() {
           <button className="orch-btn subtle" type="button" onClick={() => void loadDashboard()} disabled={loading}>
             <RefreshCw size={16} /> Refresh
           </button>
-          <button className="orch-btn blue" type="button" onClick={() => void seedDefaults()} disabled={saving === "seed"}>
-            <Settings2 size={16} /> Load Defaults
-          </button>
-          <button className="orch-btn green" type="button" onClick={openNewWorkflow}>
-            <GitBranch size={16} /> New Workflow
-          </button>
-          <button className="orch-btn orange" type="button" onClick={() => void processPendingEvents()} disabled={saving === "pending"}>
-            <Route size={16} /> {saving === "pending" ? "Processing..." : "Process Pending"}
-          </button>
+          {!inWorkspace ? (
+            <>
+              <button className="orch-btn blue" type="button" onClick={() => void seedDefaults()} disabled={saving === "seed"}>
+                <Settings2 size={16} /> Load Defaults
+              </button>
+              <button className="orch-btn green" type="button" onClick={openNewWorkflow}>
+                <GitBranch size={16} /> New Workflow
+              </button>
+              <button className="orch-btn orange" type="button" onClick={() => void processPendingEvents()} disabled={saving === "pending"}>
+                <Route size={16} /> {saving === "pending" ? "Processing..." : "Process Pending"}
+              </button>
+            </>
+          ) : null}
         </div>
       </section>
 
@@ -436,6 +461,33 @@ export default function OrchestrationView() {
         <Stat icon={AlertTriangle} label="Stuck / Attention" value={stats.stuckWorkflows || 0} tone="red" />
         <Stat icon={Route} label="Dead-Lettered" value={stats.deadLetteredExecutions || 0} tone="teal" />
       </section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Workflow Execution Health"
+          subtitle="Running, waiting, completed today & stuck/dead-lettered"
+          centerLabel="Flows"
+          data={[
+            { label: "Running", value: Number(stats.runningWorkflows || 0), color: "#2563eb" },
+            { label: "Waiting", value: Number(stats.waitingWorkflows || 0), color: "#f59e0b" },
+            { label: "Completed Today", value: Number(stats.completedToday || 0), color: "#16a34a" },
+            { label: "Stuck / Attention", value: Number(stats.stuckWorkflows || 0), color: "#dc2626" },
+            { label: "Dead-Lettered", value: Number(stats.deadLetteredExecutions || 0), color: "#7c3aed" },
+          ]}
+          emptyText="No active workflow executions recorded yet."
+        />
+        <BarChartCard
+          title="Automation Control Totals"
+          subtitle="Active rules, tasks, events & open escalations"
+          data={[
+            { label: "Active Workflows", value: Number(stats.activeWorkflows || 0), color: "#2563eb" },
+            { label: "Scheduled Tasks", value: Number(stats.scheduledTasks || 0), color: "#16a34a" },
+            { label: "Pending Events", value: Number(stats.pendingEvents || 0), color: "#0d9488" },
+            { label: "Open Escalations", value: Number(stats.openEscalations || 0), color: "#ea580c" },
+            { label: "Failed Tasks", value: Number(stats.failedTasks || 0), color: "#dc2626" },
+          ]}
+        />
+      </ChartRow>
 
       <section className="orch-toolbar">
         <div className="orch-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search workflows, triggers, actions..." /></div>
@@ -650,11 +702,31 @@ function DataTable({ rows, columns, onAction, onRowClick }: { rows: any[]; colum
 
 function OrchModal({ title, tone, onClose, children }: { title: string; tone: "green" | "blue" | "red"; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="orch-modal-backdrop" role="dialog" aria-modal="true">
-      <section className={`orch-modal ${tone}`}>
-        <header><div><span className="orch-modal-mark" /><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button></header>
-        {children}
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Orchestration & Automation"
+      moduleSubtitle="Cross-module rules, tasks, events & escalation chains"
+      stages={[
+        { key: "workflow", title: "Workflow Rule", subtitle: "Trigger & actions" },
+        { key: "task", title: "Scheduled Task", subtitle: "Cron / job" },
+        { key: "chain", title: "Approval Chain", subtitle: "Chain definition" },
+        { key: "escalation", title: "Escalation", subtitle: "Start escalation" },
+        { key: "event", title: "Domain Event", subtitle: "Publish signal" },
+      ]}
+      activeStage={title.includes("Task") ? "task" : title.includes("Chain") ? "chain" : title.includes("Escalation") ? "escalation" : title.includes("Event") ? "event" : "workflow"}
+      heading={title}
+      banner={{
+        label: "ORCHESTRATION",
+        title,
+        line: "Automated cross-module execution & audit logging.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "red" ? "bad" : tone === "green" ? "ok" : "mid",
+      }}
+      hideFooter
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
   );
 }

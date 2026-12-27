@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -184,6 +186,30 @@ export default function PaediatricsView() {
   const [workflowLoading, setWorkflowLoading] = useState(false);
   const [queuePatientId, setQueuePatientId] = useState("");
   const [waitingCheckInDate, setWaitingCheckInDate] = useState(today);
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync({
+    moduleId: 59,
+    onOverview: () => {
+      setModal("");
+      setWorkflowPopup("");
+    },
+    onAction: (actionId, modalKey) => {
+      const action = modalKey || actionId;
+      setWorkflowPopup("");
+      if (action === "imci") setModal("imci");
+      else if (action === "resus") setModal("resus");
+      else if (action === "growth") setModal("growth");
+      else if (action === "development") setModal("development");
+      else if (action === "immunisation") setModal("immunisation");
+      else if (action === "tracker") {
+        void loadTracker();
+      } else if (action === "aefi") setModal("aefi");
+      else if (action === "dose") setModal("dose");
+      else if (action === "safeguard") setModal("safeguard");
+      else if (action === "education") setModal("education");
+    },
+  });
 
   const showNotice = (text: string, tone: "success" | "warning" | "error" = "success") => {
     setNotice({ tone, text });
@@ -239,8 +265,8 @@ export default function PaediatricsView() {
       if (action === "queue-patient") setWorkflowPopup("queue");
     };
     const handleWaitingList = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleKey?: string }>).detail;
-      if (detail?.moduleKey !== "paediatrics") return;
+      const detail = (event as CustomEvent<{ moduleKey?: string; departmentId?: string }>).detail;
+      if (detail?.moduleKey !== "paediatrics" && detail?.departmentId !== "PAEDIATRICS") return;
       setWorkflowPopup("waiting");
       setWorkflowLoading(true);
       api.get("/opd/queue/board", { params: { departmentId: "PAEDIATRICS" } })
@@ -250,7 +276,15 @@ export default function PaediatricsView() {
     };
     window.addEventListener("hmis:paediatrics-sidebar-action", handleSidebarAction);
     window.addEventListener("hmis:open-module-waiting-list", handleWaitingList);
-    return () => {
+    const handleStageSwitch = (stage: string) => {
+    if (stage === "tracker") {
+      void loadTracker();
+      return;
+    }
+    setModal(stage as typeof modal);
+  };
+
+  return () => {
       window.removeEventListener("hmis:paediatrics-sidebar-action", handleSidebarAction);
       window.removeEventListener("hmis:open-module-waiting-list", handleWaitingList);
     };
@@ -503,6 +537,14 @@ export default function PaediatricsView() {
     }
   };
 
+  const handleStageSwitch = (stage: string) => {
+    if (stage === "tracker") {
+      void loadTracker();
+      return;
+    }
+    setModal(stage as typeof modal);
+  };
+
   return (
     <main className="paeds-page">
       <section className="paeds-header">
@@ -514,8 +556,12 @@ export default function PaediatricsView() {
         <div className="paeds-actions">
           <button type="button" className="paeds-btn is-muted" onClick={() => void load()} disabled={loading}><RefreshCw size={15} /> Refresh</button>
           <button type="button" className="paeds-btn is-red" onClick={() => setModal("resus")}><HeartPulse size={15} /> Resus</button>
-          <button type="button" className="paeds-btn is-blue" onClick={() => setModal("imci")}><Activity size={15} /> IMCI</button>
-          <button type="button" className="paeds-btn is-green" onClick={() => setModal("dose")}><Calculator size={15} /> Dose Check</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="paeds-btn is-blue" onClick={() => setModal("imci")}><Activity size={15} /> IMCI</button>
+              <button type="button" className="paeds-btn is-green" onClick={() => setModal("dose")}><Calculator size={15} /> Dose Check</button>
+            </>
+          ) : null}
         </div>
       </section>
 
@@ -548,8 +594,12 @@ export default function PaediatricsView() {
       <section className="paeds-toolbar">
         <label><Search size={16} /><input placeholder="Search patient, growth status, encounter..." value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <button type="button" className="paeds-btn is-muted" onClick={() => void load()}>Apply Search</button>
-        <button type="button" className="paeds-btn is-blue" onClick={() => setModal("growth")}><ChartNoAxesCombined size={15} /> Plot Growth</button>
-        <button type="button" className="paeds-btn is-green" onClick={() => setModal("immunisation")}><Syringe size={15} /> Record Vaccine</button>
+        {!inWorkspace ? (
+          <>
+            <button type="button" className="paeds-btn is-blue" onClick={() => setModal("growth")}><ChartNoAxesCombined size={15} /> Plot Growth</button>
+            <button type="button" className="paeds-btn is-green" onClick={() => setModal("immunisation")}><Syringe size={15} /> Record Vaccine</button>
+          </>
+        ) : null}
         <button type="button" className="paeds-btn is-blue" onClick={() => setModal("development")}><Activity size={15} /> Milestones</button>
         <button type="button" className="paeds-btn is-red" onClick={() => setModal("aefi")}><AlertTriangle size={15} /> AEFI Reaction</button>
         <button type="button" className="paeds-btn is-red" onClick={() => setModal("safeguard")}><HeartPulse size={15} /> Safeguarding</button>
@@ -615,7 +665,7 @@ export default function PaediatricsView() {
       </section>
 
       {modal === "dose" ? (
-        <PaedsModal tone="green" title="Weight-Based Dose Check" onClose={() => setModal("")}>
+        <PaedsModal tone="green" title="Weight-Based Dose Check" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={checkDose}>
             <Field label="Patient ID"><input list="paeds-patients" required value={doseForm.patientId} onChange={(event) => setDoseForm({ ...doseForm, patientId: event.target.value })} /></Field>
             <Field label="Drug"><select value={doseForm.drug} onChange={(event) => setDoseForm({ ...doseForm, drug: event.target.value })}>{doseTable.map((row) => <option key={row.drug}>{row.drug}</option>)}</select></Field>
@@ -627,7 +677,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "resus" ? (
-        <PaedsModal tone="red" title="Resuscitation Calculator" onClose={() => setModal("")}>
+        <PaedsModal tone="red" title="Resuscitation Calculator" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={calculateResus}>
             <Field label="Patient ID"><input list="paeds-patients" value={resusForm.patientId} onChange={(event) => setResusForm({ ...resusForm, patientId: event.target.value })} /></Field>
             <Field label="Weight Kg"><input type="number" step="0.1" required value={resusForm.weightKg} onChange={(event) => setResusForm({ ...resusForm, weightKg: event.target.value })} /></Field>
@@ -638,7 +688,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "imci" ? (
-        <PaedsModal tone="blue" title="IMCI Assessment" onClose={() => setModal("")}>
+        <PaedsModal tone="blue" title="IMCI Assessment" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={saveImci}>
             <Field label="Patient ID"><input list="paeds-patients" required value={imciForm.patientId} onChange={(event) => setImciForm({ ...imciForm, patientId: event.target.value })} /></Field>
             <Field label="Encounter ID"><input value={imciForm.encounterId} onChange={(event) => setImciForm({ ...imciForm, encounterId: event.target.value })} /></Field>
@@ -658,7 +708,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "growth" ? (
-        <PaedsModal tone="green" title="Plot WHO Growth Measurement" onClose={() => setModal("")}>
+        <PaedsModal tone="green" title="Plot WHO Growth Measurement" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={saveGrowth}>
             <Field label="Patient ID"><input list="paeds-patients" required value={growthForm.patientId} onChange={(event) => setGrowthForm({ ...growthForm, patientId: event.target.value })} /></Field>
             <Field label="Encounter ID"><input value={growthForm.encounterId} onChange={(event) => setGrowthForm({ ...growthForm, encounterId: event.target.value })} /></Field>
@@ -674,7 +724,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "immunisation" ? (
-        <PaedsModal tone="green" title="Record Vaccine Administration" onClose={() => setModal("")}>
+        <PaedsModal tone="green" title="Record Vaccine Administration" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={saveImmunisation}>
             <Field label="Patient ID"><input list="paeds-patients" required value={immunisationForm.patientId} onChange={(event) => setImmunisationForm({ ...immunisationForm, patientId: event.target.value })} /></Field>
             <Field label="Vaccine"><select value={immunisationForm.vaccineName} onChange={(event) => setImmunisationForm({ ...immunisationForm, vaccineName: event.target.value })}>{["BCG", "OPV", "Hepatitis B Birth Dose", "DPT-HepB-Hib", "PCV10", "Rotavirus", "IPV", "Vitamin A", "Measles-Rubella", "Yellow Fever"].map((name) => <option key={name}>{name}</option>)}</select></Field>
@@ -691,7 +741,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "tracker" ? (
-        <PaedsModal tone="blue" title="Kenya EPI Immunisation Tracker" onClose={() => setModal("")}>
+        <PaedsModal tone="blue" title="Kenya EPI Immunisation Tracker" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <div className="paeds-tracker-heading"><div><strong>{tracker?.patient ? patientName(tracker.patient) : "Selected child"}</strong><small>{tracker?.patient?.patientCode || tracker?.patient?.mrn || tracker?.patient?.id || immunisationForm.patientId}</small></div><div className="paeds-tracker-counts"><span>{tracker?.dueCount ?? 0} due</span><span>{tracker?.overdueCount ?? 0} overdue</span><span>{tracker?.items?.filter((item: any) => String(item.status).startsWith("GIVEN")).length ?? 0} given</span></div></div>
           <div className="paeds-tracker">
             {(tracker?.items || []).map((item: any) => <article key={`${item.vaccineName}-${item.doseNumber}`} className={`paeds-vaccine ${String(item.status).toLowerCase()}`}><strong>{item.vaccineName} {item.doseNumber}</strong><small>Scheduled {fmtDate(item.scheduledDate)} · {pretty(item.status)}</small>{item.administeredDate ? <small>Given {fmtDate(item.administeredDate)} · {item.route || "Route not recorded"} · {item.site || "Site not recorded"}</small> : null}{item.batchNumber ? <small>Batch {item.batchNumber}{item.expiryDate ? ` · Expires ${fmtDate(item.expiryDate)}` : ""}</small> : null}</article>)}
@@ -703,7 +753,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "development" ? (
-        <PaedsModal tone="blue" title="Developmental Milestone Assessment" onClose={() => setModal("")}>
+        <PaedsModal tone="blue" title="Developmental Milestone Assessment" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={saveDevelopment}>
             <Field label="Patient ID"><input list="paeds-patients" required value={developmentForm.patientId} onChange={(event) => setDevelopmentForm({ ...developmentForm, patientId: event.target.value })} /></Field>
             <Field label="Age (Months)"><input type="number" min="0" value={developmentForm.ageMonths} onChange={(event) => setDevelopmentForm({ ...developmentForm, ageMonths: event.target.value })} /></Field>
@@ -721,7 +771,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "aefi" ? (
-        <PaedsModal tone="red" title="Adverse Event Following Immunisation (AEFI)" onClose={() => setModal("")}>
+        <PaedsModal tone="red" title="Adverse Event Following Immunisation (AEFI)" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={saveAefi}>
             <Field label="Patient ID"><input list="paeds-patients" required value={aefiForm.patientId} onChange={(event) => setAefiForm({ ...aefiForm, patientId: event.target.value })} /></Field>
             <Field label="Vaccine Name"><input required value={aefiForm.vaccineName} onChange={(event) => setAefiForm({ ...aefiForm, vaccineName: event.target.value })} /></Field>
@@ -739,7 +789,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "safeguard" ? (
-        <PaedsModal tone="red" title="Child Safeguarding Concern (Restricted)" onClose={() => setModal("")}>
+        <PaedsModal tone="red" title="Child Safeguarding Concern (Restricted)" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={saveSafeguard}>
             <Field label="Patient ID"><input list="paeds-patients" required value={safeguardForm.patientId} onChange={(event) => setSafeguardForm({ ...safeguardForm, patientId: event.target.value })} /></Field>
             <Field label="Concern Type"><select value={safeguardForm.concernType} onChange={(event) => setSafeguardForm({ ...safeguardForm, concernType: event.target.value })}><option>UNEXPLAINED_INJURY</option><option>SUSPECTED_PHYSICAL_ABUSE</option><option>NEGLECT</option><option>INCONSISTENT_HISTORY</option><option>UNSAFE_CAREGIVER</option><option>EXPLOITATION</option></select></Field>
@@ -754,7 +804,7 @@ export default function PaediatricsView() {
       ) : null}
 
       {modal === "education" ? (
-        <PaedsModal tone="green" title="Caregiver Health Education" onClose={() => setModal("")}>
+        <PaedsModal tone="green" title="Caregiver Health Education" onClose={() => setModal("")} onStageChange={handleStageSwitch}>
           <form className="paeds-form" onSubmit={saveEducation}>
             <Field label="Patient ID"><input list="paeds-patients" required value={educationForm.patientId} onChange={(event) => setEducationForm({ ...educationForm, patientId: event.target.value })} /></Field>
             <Field label="Caregiver Name"><input required placeholder="Name of parent or guardian" value={educationForm.caregiverName} onChange={(event) => setEducationForm({ ...educationForm, caregiverName: event.target.value })} /></Field>
@@ -810,19 +860,45 @@ function GrowthTrend({ rows, patientLabel }: { rows: any[]; patientLabel: string
   return <div className="paeds-growth-chart"><div className="paeds-growth-chart-heading"><div><strong>Growth trend</strong><span>{patientLabel || "Selected child"}</span></div><div className="paeds-growth-legend"><span className="weight">Weight (kg)</span><span className="height">Height (cm)</span></div></div><div className="paeds-growth-chart-scroll"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Weight and height growth trend"><line x1={left} y1={top} x2={left} y2={height - bottom} stroke="#cbd5e1" /><line x1={left} y1={height - bottom} x2={width - right} y2={height - bottom} stroke="#cbd5e1" />{[0, 1, 2, 3].map((line) => { const y = top + (line / 3) * chartHeight; return <line key={line} x1={left} y1={y} x2={width - right} y2={y} stroke="#e2e8f0" strokeDasharray="3 4" />; })}<path d={path(weightPoints)} fill="none" stroke="#16a34a" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{weightPoints.map((item, index) => <circle key={`weight-${index}`} cx={item.x} cy={item.y} r="4" fill="#16a34a" stroke="#fff" strokeWidth="2"><title>{`${rows[index].weightKg} kg · ${fmtDate(rows[index].measurementDate)}`}</title></circle>)}<path d={path(heightPoints)} fill="none" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{heightPoints.map((item, index) => <circle key={`height-${index}`} cx={item.x} cy={item.y} r="4" fill="#2563eb" stroke="#fff" strokeWidth="2"><title>{`${rows[index].heightCm} cm · ${fmtDate(rows[index].measurementDate)}`}</title></circle>)}{rows.map((row, index) => <text key={`date-${index}`} x={left + (rows.length === 1 ? chartWidth / 2 : (index / (rows.length - 1)) * chartWidth)} y={height - 11} textAnchor="middle" fill="#64748b" fontSize="10">{new Date(String(row.measurementDate || "")).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text>)}</svg></div></div>;
 }
 
-function PaedsModal({ title, tone, onClose, children }: { title: string; tone: "green" | "blue" | "red"; onClose: () => void; children: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+function PaedsModal({ title, tone, onClose, onStageChange, children }: { title: string; tone: "green" | "blue" | "red"; onClose: () => void; onStageChange?: (stage: string) => void; children: ReactNode }) {
+  const stageKey =
+    title.includes("Dose Check") ? "dose"
+      : title.includes("Resuscitation") ? "resus"
+      : title.includes("IMCI") ? "imci"
+      : title.includes("Growth") ? "growth"
+      : title.includes("Tracker") ? "tracker"
+      : title.includes("Vaccine") ? "immunisation"
+      : title.includes("Milestone") ? "development"
+      : title.includes("AEFI") ? "aefi"
+      : title.includes("Safeguarding") ? "safeguard"
+      : "education";
+  const chipTone = tone === "red" ? "bad" : tone === "blue" ? "mid" : "ok";
   return (
-    <div className="paeds-modal-backdrop" role="presentation" onClick={onClose}>
-      <section className={`paeds-modal ${tone}${expanded ? " is-expanded" : ""}`} onClick={(event) => event.stopPropagation()}>
-        <header>
-          <div><span>Paediatrics</span><h2>{title}</h2></div>
-          <div className="paeds-rail-steps" aria-hidden="true"><div className="paeds-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="paeds-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div>
-          <div className="paeds-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
-          <div className="paeds-modal-tools"><button type="button" className="paeds-modal-expand" onClick={() => setExpanded((current) => !current)} aria-label={expanded ? "Restore form" : "Expand form"}>{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
-        </header>
-        {children}
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Paediatrics"
+      moduleSubtitle="Child health & IMCI safety"
+      stages={[
+        { key: "imci", title: "IMCI Triage", subtitle: "Pink / Yellow / Green" },
+        { key: "dose", title: "Dose Check", subtitle: "Weight-based mg/kg" },
+        { key: "resus", title: "Resus Calc.", subtitle: "Emergency sizing" },
+        { key: "growth", title: "WHO Growth", subtitle: "Z-scores & MUAC" },
+        { key: "immunisation", title: "Immunisation", subtitle: "Kenya EPI log" },
+        { key: "tracker", title: "EPI Tracker", subtitle: "Card & schedule" },
+        { key: "development", title: "Milestones", subtitle: "Development" },
+        { key: "aefi", title: "AEFI Report", subtitle: "Vaccine reaction" },
+        { key: "safeguard", title: "Safeguarding", subtitle: "Confidential" },
+        { key: "education", title: "Caregiver Edu", subtitle: "Counsel & verify" },
+      ]}
+      activeStage={stageKey}
+      onStageChange={onStageChange}
+      heading={title}
+      description="Complete child-safety clinical inputs below before saving."
+      banner={{ label: "PAEDIATRICS", title, chip: tone === "red" ? "URGENT" : "SAFE CARE", chipTone }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }

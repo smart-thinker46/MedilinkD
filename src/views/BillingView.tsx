@@ -14,6 +14,9 @@ import { useLiveRefresh } from "../lib/liveRefresh";
 import { decSum, formatMoneyExact } from "../lib/decimalMoney";
 import { hmisAlert, hmisConfirm, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type BillingStat = {
   label: string;
@@ -1034,29 +1037,40 @@ export default function BillingView() {
     }
   };
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onSection = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
-      if (detail?.moduleId !== 13) return;
-      if (detail.itemId === "overview") {
-        setSelectedInvoice(null);
-        setPaymentModal(null);
-        setActiveForm(null);
-      } else if (detail.itemId === "audit") {
+  const { inWorkspace } = useWorkspaceShell();
+
+  useWorkspaceSectionSync({
+    moduleId: 13,
+    onOverview: () => {
+      setSelectedInvoice(null);
+      setPaymentModal(null);
+      setActiveForm(null);
+    },
+    onAction: (action) => {
+      if (action === "audit") {
         void runMissedChargeAudit();
-      } else if (detail.itemId === "shift") {
+      } else if (action === "shift") {
         void handleCashierShift();
-      } else if (detail.itemId === "deposit") {
+      } else if (action === "deposit") {
         void handleRecordDeposit();
-      } else if (detail.itemId === "clearance") {
+      } else if (action === "clearance") {
         void handleFinancialClearance();
-      } else if (detail.itemId === "bed-bill") {
+      } else if (action === "bed-bill") {
         void runBedBilling();
+      } else if (action === "form-invoice" || action === "form-payment" || action === "form-chargemaster" || action === "form-adjustment") {
+        const matchKey =
+          action === "form-invoice" ? "invoice"
+            : action === "form-payment" ? "payment"
+              : action === "form-chargemaster" ? "charge"
+                : "adjustment";
+        const found = billingForms.find((f) => f.name.toLowerCase().includes(matchKey));
+        if (found) {
+          setSelectedInvoice(null);
+          setPaymentModal(null);
+          openBillingForm(found);
+        }
       }
-    };
-    window.addEventListener("hmis:workspace-section-select", onSection);
-    return () => window.removeEventListener("hmis:workspace-section-select", onSection);
+    },
   });
 
   return (
@@ -1078,42 +1092,46 @@ export default function BillingView() {
           >
             Refresh
           </button>
-          <button
-            type="button"
-            className="ml-btn ml-btn-secondary ml-btn-sm"
-            onClick={runMissedChargeAudit}
-            disabled={runningAudit}
-          >
-            {runningAudit ? "Auditing..." : "Missed Charge Audit"}
-          </button>
-          <button
-            type="button"
-            className="ml-btn ml-btn-secondary ml-btn-sm"
-            onClick={() => void handleCashierShift()}
-          >
-            Cashier Shift
-          </button>
-          <button
-            type="button"
-            className="ml-btn ml-btn-primary ml-btn-sm"
-            onClick={() => void handleRecordDeposit()}
-          >
-            Record Deposit
-          </button>
-          {billingForms.map((form) => (
-            <button
-              key={form.name}
-              type="button"
-              className="ml-btn ml-btn-secondary ml-btn-sm"
-              onClick={() => {
-                setSelectedInvoice(null);
-                setPaymentModal(null);
-                openBillingForm(form);
-              }}
-            >
-              {cleanFormName(form.name)}
-            </button>
-          ))}
+          {!inWorkspace && (
+            <>
+              <button
+                type="button"
+                className="ml-btn ml-btn-secondary ml-btn-sm"
+                onClick={runMissedChargeAudit}
+                disabled={runningAudit}
+              >
+                {runningAudit ? "Auditing..." : "Missed Charge Audit"}
+              </button>
+              <button
+                type="button"
+                className="ml-btn ml-btn-secondary ml-btn-sm"
+                onClick={() => void handleCashierShift()}
+              >
+                Cashier Shift
+              </button>
+              <button
+                type="button"
+                className="ml-btn ml-btn-primary ml-btn-sm"
+                onClick={() => void handleRecordDeposit()}
+              >
+                Record Deposit
+              </button>
+              {billingForms.map((form) => (
+                <button
+                  key={form.name}
+                  type="button"
+                  className="ml-btn ml-btn-secondary ml-btn-sm"
+                  onClick={() => {
+                    setSelectedInvoice(null);
+                    setPaymentModal(null);
+                    openBillingForm(form);
+                  }}
+                >
+                  {cleanFormName(form.name)}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       </div>
 
@@ -1189,6 +1207,51 @@ export default function BillingView() {
       <div className="billing-supporting-metrics" aria-label="Additional billing metrics">
         {stats.slice(6).map((stat) => <div key={stat.label}><span>{stat.label}</span><strong>{stat.value}</strong></div>)}
       </div>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Invoice Status Breakdown"
+          subtitle="Live distribution of loaded patient invoices"
+          centerLabel="Invoices"
+          data={Object.entries(
+            bills.reduce<Record<string, number>>((acc, bill) => {
+              const key = String(bill?.status || "OPEN").toUpperCase();
+              acc[key] = (acc[key] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value]) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color:
+              label === "PAID"
+                ? "#16a34a"
+                : label === "PARTIAL" || label === "PARTIALLY_PAID"
+                  ? "#f59e0b"
+                  : label === "WRITTEN_OFF" || label === "VOID"
+                    ? "#64748b"
+                    : "#2563eb",
+          }))}
+        />
+        <BarChartCard
+          title="Outstanding Balance by Status"
+          subtitle="Uncollected KES amounts grouped by invoice state"
+          formatValue={(v) => formatKes(v)}
+          data={Object.entries(
+            bills.reduce<Record<string, number>>((acc, bill) => {
+              const key = String(bill?.status || "OPEN").toUpperCase();
+              const out = asNumber(bill?.outstanding ?? bill?.balance);
+              if (out > 0) acc[key] = (acc[key] || 0) + out;
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label: label.replace(/_/g, " "),
+              value,
+              color: ["#dc2626", "#f59e0b", "#2563eb", "#7c3aed", "#0d9488"][idx % 5],
+            }))}
+        />
+      </ChartRow>
 
       <section className="billing-trend-panel">
         <div>
@@ -1406,7 +1469,11 @@ export default function BillingView() {
         title="Process Payment"
         kicker={paymentModal ? `Billing & Payments · Invoice ${invoiceNumber(paymentModal)}` : "Billing & Payments"}
         subtitle={paymentModal ? `Outstanding Balance: ${formatKes(paymentModal.outstanding || paymentModal.balance || 0)}` : undefined}
-        size="md"
+        railTitle="Billing Cashier"
+        railSubtitle="Invoice settlement"
+        stages={[{ key: "payment", title: "Payment Settlement", subtitle: "Amount, method & reference" }]}
+        activeStage="payment"
+        size="lg"
         saving={processingPayment}
         onSubmit={handleProcessPayment}
         submitLabel="Confirm Payment"
@@ -1611,13 +1678,34 @@ export default function BillingView() {
         </section>
       ) : null}
 
-      <FormDialog
+      <StagedFormModal
         open={Boolean(activeForm)}
         onClose={() => setActiveForm(null)}
-        title={activeForm ? cleanFormName(activeForm.name) : "Billing Form"}
-        subtitle={activeForm?.description}
-        kicker={activeForm ? `Billing & Payments · ${getFormIconText(activeForm.name)}` : "Billing & Payments"}
-        size="lg"
+        moduleTitle="Billing & Payments"
+        moduleSubtitle="Invoices, receipts, charge master & adjustments"
+        stages={billingForms.map((form) => ({
+          key: form.name,
+          title: cleanFormName(form.name),
+          subtitle: getFormIconText(form.name),
+        }))}
+        activeStage={activeForm?.name || billingForms[0]?.name || ""}
+        onStageChange={(stageName) => {
+          const target = billingForms.find((f) => f.name === stageName);
+          if (target) openBillingForm(target);
+        }}
+        heading={activeForm ? cleanFormName(activeForm.name) : "Billing Form"}
+        description={activeForm?.description}
+        banner={
+          activeForm
+            ? {
+                label: "BILLING & PAYMENTS",
+                title: cleanFormName(activeForm.name),
+                line: activeForm.description || "Complete required billing details before posting.",
+                chip: getFormIconText(activeForm.name),
+                chipTone: "mid",
+              }
+            : undefined
+        }
         saving={submitting}
         onSubmit={submitBillingForm}
         submitLabel={activeForm ? getSubmitLabel(activeForm.name) : "Save"}
@@ -1641,7 +1729,7 @@ export default function BillingView() {
             ))}
           </div>
         ) : null}
-      </FormDialog>
+      </StagedFormModal>
 
       {toast ? <div className={`module-toast billing-toast is-${toastType}`} role={toastType === "error" ? "alert" : "status"} aria-live={toastType === "error" ? "assertive" : "polite"}><span className="billing-toast-icon" aria-hidden="true">{toastType === "success" ? <CheckCircle2 size={17} /> : toastType === "warning" ? <AlertTriangle size={17} /> : <Info size={17} />}</span><div><strong>Billing & Payments</strong><span>{toast}</span></div><button type="button" className="billing-toast-close" aria-label="Dismiss Billing notification" onClick={() => setToast("")}><X size={16} /></button></div> : null}
     </div>

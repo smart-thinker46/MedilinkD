@@ -3,12 +3,9 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
-  CalendarClock,
   CheckCircle2,
   CloudCog,
   DatabaseBackup,
-  FileWarning,
-  HardDrive,
   LockKeyhole,
   MonitorCog,
   RefreshCw,
@@ -16,11 +13,12 @@ import {
   Server,
   ShieldAlert,
   Siren,
-  Wrench,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 const rowsOf = (value: any) => {
   const data = value?.data ?? value;
@@ -64,13 +62,19 @@ export default function IctView() {
   const [saving, setSaving] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("HEALTH");
+  const [activeForm, setActiveForm] = useState<"" | "health" | "backup" | "siem" | "vuln" | "dr" | "dr-plan" | "asset" | "incident" | "restore" | "license">("");
   const { inWorkspace } = useWorkspaceShell();
 
   useWorkspaceSectionSync<string>({
     moduleId: 41,
     validTabs: ["HEALTH", "ASSETS", "BACKUPS", "RESTORE", "SIEM", "SECURITY", "VULNS", "RISK", "INCIDENTS", "LICENSES", "CERTIFICATES", "PATCHES", "PENTEST", "MAINTENANCE", "DOWNTIME", "DR"],
-    onTab: (next) => setTab(next),
-    onOverview: () => setTab("HEALTH"),
+    onTab: (next) => { setActiveForm(""); setTab(next); },
+    onAction: (action) => {
+      if (["health", "backup", "siem", "vuln", "dr", "dr-plan", "asset", "incident", "restore", "license"].includes(action)) {
+        setActiveForm(action as typeof activeForm);
+      }
+    },
+    onOverview: () => { setActiveForm(""); setTab("HEALTH"); },
   });
 
   const [healthForm, setHealthForm] = useState({ serverName: "postgres-primary", cpuUsagePercent: "42", memoryUsagePercent: "58", diskUsagePercent: "74", bandwidthUsagePercent: "41", dbConnectionCount: "190", dbConnectionMax: "300" });
@@ -87,16 +91,6 @@ export default function IctView() {
   const setToast = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice((current) => (current === message ? "" : current)), 6500);
-  };
-
-  const toggleForm = (event: any) => {
-    const button = event.currentTarget as HTMLButtonElement;
-    const form = button.closest(".ict-card-form") as HTMLElement | null;
-    if (!form) return;
-    const collapsed = form.classList.toggle("is-collapsed");
-    button.textContent = collapsed ? "+" : "−";
-    button.setAttribute("aria-expanded", String(!collapsed));
-    button.setAttribute("aria-label", collapsed ? "Expand form" : "Collapse form");
   };
 
   const load = async () => {
@@ -167,6 +161,7 @@ export default function IctView() {
     try {
       await request;
       setToast(success);
+      setActiveForm("");
       await load();
     } catch (error: any) {
       setToast(error?.response?.data?.message || "Operation failed.");
@@ -271,6 +266,17 @@ export default function IctView() {
         </div>
         <div className="ict-module-actions">
           <button className="ict-module-btn ghost" type="button" onClick={() => void load()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
+          <button className="ict-module-btn primary" type="button" onClick={() => setActiveForm(
+            tab === "ASSETS" ? "asset"
+            : tab === "BACKUPS" ? "backup"
+            : tab === "RESTORE" ? "restore"
+            : tab === "SIEM" || tab === "SECURITY" ? "siem"
+            : tab === "VULNS" || tab === "RISK" ? "vuln"
+            : tab === "INCIDENTS" || tab === "DOWNTIME" ? "incident"
+            : tab === "LICENSES" || tab === "CERTIFICATES" ? "license"
+            : tab === "DR" ? "dr"
+            : "health"
+          )}><Send size={15} /> Log ICT Action</button>
         </div>
       </header>
 
@@ -289,13 +295,47 @@ export default function IctView() {
         })}
       </section>
 
+      <ChartRow>
+        <DonutChartCard
+          title="Active Tab Status Mix"
+          subtitle={`Health posture across ${pretty(tab)} records`}
+          centerLabel="Records"
+          data={Object.entries(
+            (currentRows as any[]).reduce((acc: Record<string, number>, r: any) => {
+              const st = pretty(r.status || "OPEN");
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /critical|failed|overdue|breach|danger/i.test(label)
+              ? "#dc2626"
+              : /active|healthy|ok|pass|complete|resolved/i.test(label)
+                ? "#16a34a"
+                : ["#2563eb", "#f59e0b", "#7c3aed", "#0d9488"][idx % 4],
+          }))}
+          emptyText="No records in this ICT operations view yet."
+        />
+        <BarChartCard
+          title="ICT Operations Summary"
+          subtitle="Key KPI counts across infrastructure, security & continuity"
+          data={stats.map((s) => ({
+            label: s.label,
+            value: Number(String(s.value).replace(/[^\d.]/g, "")) || 0,
+            color: s.color,
+          }))}
+          emptyText="No ICT summary counters available yet."
+        />
+      </ChartRow>
+
       {!inWorkspace ? (
       <section className="ict-tabs">
         {["HEALTH", "ASSETS", "BACKUPS", "RESTORE", "SIEM", "SECURITY", "VULNS", "RISK", "INCIDENTS", "LICENSES", "CERTIFICATES", "PATCHES", "PENTEST", "MAINTENANCE", "DOWNTIME", "DR"].map((item) => <button type="button" className={tab === item ? "active" : ""} key={item} onClick={() => setTab(item)}>{pretty(item)}</button>)}
       </section>
       ) : null}
 
-      <section className="ict-grid">
+      <section className="ict-grid" style={{ gridTemplateColumns: "1fr" }}>
         <div className="ict-panel">
           <div className="ict-title"><CloudCog size={18} /><div><h2>{pretty(tab)} Operations</h2><p>{currentRows.length} records in view.</p></div></div>
           <div className="ict-list">
@@ -308,104 +348,149 @@ export default function IctView() {
             )) : <div className="ict-empty">No ICT operations records yet.</div>}
           </div>
         </div>
-
-        <div className="ict-side">
-          <form className="ict-card-form is-collapsed" onSubmit={submitHealth}>
-            <h2><HardDrive size={17} /> Health Snapshot <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <label>Server<input value={healthForm.serverName} onChange={(e) => setHealthForm({ ...healthForm, serverName: e.target.value })} /></label>
-            <div className="ict-form-row">
-              <label>CPU %<input value={healthForm.cpuUsagePercent} onChange={(e) => setHealthForm({ ...healthForm, cpuUsagePercent: e.target.value })} /></label>
-              <label>Disk %<input value={healthForm.diskUsagePercent} onChange={(e) => setHealthForm({ ...healthForm, diskUsagePercent: e.target.value })} /></label>
-            </div>
-            <label>DB Connections<input value={healthForm.dbConnectionCount} onChange={(e) => setHealthForm({ ...healthForm, dbConnectionCount: e.target.value })} /></label>
-            <button type="submit" disabled={saving === "health"}><Send size={15} /> Post Health</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitBackup}>
-            <h2><DatabaseBackup size={17} /> Backup Result <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <div className="ict-form-row">
-              <label>Scope<select value={backupForm.backupScope} onChange={(e) => setBackupForm({ ...backupForm, backupScope: e.target.value })}><option>DATABASE</option><option>PACS</option><option>CONFIGURATION</option></select></label>
-              <label>Status<select value={backupForm.backupStatus} onChange={(e) => setBackupForm({ ...backupForm, backupStatus: e.target.value })}><option>SUCCESS</option><option>FAILED</option><option>PARTIAL</option></select></label>
-            </div>
-            <label>Destination<input value={backupForm.backupLocation} onChange={(e) => setBackupForm({ ...backupForm, backupLocation: e.target.value })} /></label>
-            <button type="submit" disabled={saving === "backup"}><Send size={15} /> Post Backup</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitSiem}>
-            <h2><ShieldAlert size={17} /> SIEM Log <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <div className="ict-form-row">
-              <label>Type<select value={siemForm.logType} onChange={(e) => setSiemForm({ ...siemForm, logType: e.target.value })}><option>FAILED_LOGIN</option><option>DATA_DOWNLOAD</option><option>ADMIN_CREATED</option><option>DB_QUERY</option></select></label>
-              <label>IP<input value={siemForm.ipAddress} onChange={(e) => setSiemForm({ ...siemForm, ipAddress: e.target.value })} /></label>
-            </div>
-            <label>User<input value={siemForm.userId} onChange={(e) => setSiemForm({ ...siemForm, userId: e.target.value })} /></label>
-            <button type="submit" disabled={saving === "siem"}><Send size={15} /> Analyse Log</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitVulnerability}>
-            <h2><LockKeyhole size={17} /> Vulnerability <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <label>Title<input value={vulnForm.title} onChange={(e) => setVulnForm({ ...vulnForm, title: e.target.value })} placeholder="CVE or scanner finding" /></label>
-            <div className="ict-form-row">
-              <label>Severity<select value={vulnForm.severity} onChange={(e) => setVulnForm({ ...vulnForm, severity: e.target.value })}><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></label>
-              <label>Asset<input value={vulnForm.assetName} onChange={(e) => setVulnForm({ ...vulnForm, assetName: e.target.value })} /></label>
-            </div>
-            <button type="submit" disabled={saving === "vulnerability"}><Send size={15} /> Record Finding</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitDr}>
-            <h2><Siren size={17} /> DR Test <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <label>Component<input value={drForm.componentName} onChange={(e) => setDrForm({ ...drForm, componentName: e.target.value })} /></label>
-            <div className="ict-form-row">
-              <label>Actual RTO<input value={drForm.actualRecoveryMinutes} onChange={(e) => setDrForm({ ...drForm, actualRecoveryMinutes: e.target.value })} /></label>
-              <label>Actual RPO<input value={drForm.actualDataLossMinutes} onChange={(e) => setDrForm({ ...drForm, actualDataLossMinutes: e.target.value })} /></label>
-            </div>
-            <button type="submit" disabled={saving === "dr"}><CheckCircle2 size={15} /> Record DR Test</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitDrPlan}>
-            <h2><Siren size={17} /> DR Recovery Plan <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <div className="ict-form-row"><label>Component ID<input required value={drPlanForm.componentId} onChange={(e) => setDrPlanForm({ ...drPlanForm, componentId: e.target.value })} /></label><label>Owner<input value={drPlanForm.responsiblePerson} onChange={(e) => setDrPlanForm({ ...drPlanForm, responsiblePerson: e.target.value })} /></label></div>
-            <label>System name<input required value={drPlanForm.componentName} onChange={(e) => setDrPlanForm({ ...drPlanForm, componentName: e.target.value })} /></label>
-            <div className="ict-form-row"><label>Target RTO (min)<input type="number" min="1" value={drPlanForm.rtoMinutes} onChange={(e) => setDrPlanForm({ ...drPlanForm, rtoMinutes: e.target.value })} /></label><label>Target RPO (min)<input type="number" min="0" value={drPlanForm.rpoMinutes} onChange={(e) => setDrPlanForm({ ...drPlanForm, rpoMinutes: e.target.value })} /></label></div>
-            <label>Recovery steps<textarea rows={2} value={drPlanForm.recoverySteps} onChange={(e) => setDrPlanForm({ ...drPlanForm, recoverySteps: e.target.value })} placeholder="One step per line" /></label>
-            <button type="submit" disabled={saving === "dr-plan"}><CheckCircle2 size={15} /> Save DR Plan</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitAsset}>
-            <h2><MonitorCog size={17} /> Asset Inventory <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <label>Asset name<input required value={assetForm.assetName} onChange={(e) => setAssetForm({ ...assetForm, assetName: e.target.value })} placeholder="API server, PACS, gateway..." /></label>
-            <div className="ict-form-row">
-              <label>Type<select value={assetForm.assetType} onChange={(e) => setAssetForm({ ...assetForm, assetType: e.target.value })}><option>APPLICATION_SERVER</option><option>DATABASE_SERVER</option><option>NETWORK_GATEWAY</option><option>STORAGE</option><option>PACS</option><option>EXTERNAL_ENDPOINT</option></select></label>
-              <label>Status<select value={assetForm.status} onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}><option>ACTIVE</option><option>UNDER_MAINTENANCE</option><option>DECOMMISSIONED</option></select></label>
-            </div>
-            <div className="ict-form-row"><label>IP / host<input value={assetForm.ipAddress} onChange={(e) => setAssetForm({ ...assetForm, ipAddress: e.target.value })} /></label><label>Location<input value={assetForm.location} onChange={(e) => setAssetForm({ ...assetForm, location: e.target.value })} /></label></div>
-            <button type="submit" disabled={saving === "asset"}><Send size={15} /> Register Asset</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitIncident}>
-            <h2><AlertTriangle size={17} /> Operational Incident <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <label>Incident title<input required value={incidentForm.incidentTitle} onChange={(e) => setIncidentForm({ ...incidentForm, incidentTitle: e.target.value })} placeholder="Service outage or degradation" /></label>
-            <label>Description<textarea required rows={2} value={incidentForm.description} onChange={(e) => setIncidentForm({ ...incidentForm, description: e.target.value })} /></label>
-            <div className="ict-form-row"><label>Severity<select value={incidentForm.severity} onChange={(e) => setIncidentForm({ ...incidentForm, severity: e.target.value })}><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></label><label>Downtime (min)<input type="number" min="0" value={incidentForm.downtimeMinutes} onChange={(e) => setIncidentForm({ ...incidentForm, downtimeMinutes: e.target.value })} /></label></div>
-            <button type="submit" disabled={saving === "incident"}><Siren size={15} /> Record Incident</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitRestore}>
-            <h2><DatabaseBackup size={17} /> Restore Verification <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <label>Backup job ID<input required value={restoreForm.backupJobId} onChange={(e) => setRestoreForm({ ...restoreForm, backupJobId: e.target.value })} placeholder="Select or enter a backup job" /></label>
-            <div className="ict-form-row"><label>Scope<select value={restoreForm.scope} onChange={(e) => setRestoreForm({ ...restoreForm, scope: e.target.value })}><option>DATABASE</option><option>PACS</option><option>CONFIGURATION</option></select></label><label>Result<select value={restoreForm.success ? "PASSED" : "FAILED"} onChange={(e) => setRestoreForm({ ...restoreForm, success: e.target.value === "PASSED" })}><option value="PASSED">RESTORE VERIFIED</option><option value="FAILED">RESTORE FAILED</option></select></label></div>
-            <label>Duration (minutes)<input type="number" min="0" value={restoreForm.durationMinutes} onChange={(e) => setRestoreForm({ ...restoreForm, durationMinutes: e.target.value })} /></label>
-            <button type="submit" disabled={saving === "restore"}><CheckCircle2 size={15} /> Record Verification</button>
-          </form>
-
-          <form className="ict-card-form is-collapsed" onSubmit={submitLicense}>
-            <h2><CalendarClock size={17} /> Certificate / License <button type="button" className="ict-form-collapse" onClick={toggleForm} aria-expanded="false" aria-label="Expand form">+</button></h2>
-            <div className="ict-form-row"><label>License ID<input required value={licenseForm.licenseId} onChange={(e) => setLicenseForm({ ...licenseForm, licenseId: e.target.value })} /></label><label>Seats<input type="number" min="0" value={licenseForm.totalSeats} onChange={(e) => setLicenseForm({ ...licenseForm, totalSeats: e.target.value })} /></label></div>
-            <label>Software<input required value={licenseForm.softwareName} onChange={(e) => setLicenseForm({ ...licenseForm, softwareName: e.target.value })} /></label>
-            <div className="ict-form-row"><label>Vendor<input value={licenseForm.vendor} onChange={(e) => setLicenseForm({ ...licenseForm, vendor: e.target.value })} /></label><label>Expiry<input type="date" value={licenseForm.expiryDate} onChange={(e) => setLicenseForm({ ...licenseForm, expiryDate: e.target.value })} /></label></div>
-            <button type="submit" disabled={saving === "license"}><Wrench size={15} /> Track License</button>
-          </form>
-        </div>
       </section>
+
+      <StagedFormModal
+        open={Boolean(activeForm)}
+        onClose={() => setActiveForm("")}
+        moduleTitle="ICT & Security Ops"
+        moduleSubtitle="Infrastructure, backups, SIEM & DR"
+        stages={[
+          { key: "health", title: "Health Snapshot", subtitle: "Server telemetry" },
+          { key: "backup", title: "Backup Result", subtitle: "Job status" },
+          { key: "restore", title: "Restore Test", subtitle: "Verification log" },
+          { key: "siem", title: "SIEM Log", subtitle: "Security analysis" },
+          { key: "vuln", title: "Vulnerability", subtitle: "CVE & SLA finding" },
+          { key: "asset", title: "Asset Inventory", subtitle: "Register system" },
+          { key: "incident", title: "Incident", subtitle: "Outage & downtime" },
+          { key: "license", title: "License / Cert", subtitle: "Expiry tracking" },
+          { key: "dr", title: "DR Test", subtitle: "RTO & RPO results" },
+          { key: "dr-plan", title: "DR Recovery Plan", subtitle: "Recovery steps" },
+        ]}
+        activeStage={activeForm || "health"}
+        onStageChange={(stage) => setActiveForm(stage as typeof activeForm)}
+        heading={
+          activeForm === "health" ? "Post Health Snapshot"
+          : activeForm === "backup" ? "Post Backup Result"
+          : activeForm === "restore" ? "Verify Backup Restore"
+          : activeForm === "siem" ? "Ingest & Analyse SIEM Log"
+          : activeForm === "vuln" ? "Record Vulnerability Finding"
+          : activeForm === "asset" ? "Register ICT Asset"
+          : activeForm === "incident" ? "Record Operational Incident"
+          : activeForm === "license" ? "Track Software License / Certificate"
+          : activeForm === "dr" ? "Record DR Test Result"
+          : "Save DR Recovery Plan"
+        }
+        description="Structured ICT operations entries are audited and evaluated against configured thresholds."
+        onSubmit={
+          activeForm === "health" ? submitHealth
+          : activeForm === "backup" ? submitBackup
+          : activeForm === "restore" ? submitRestore
+          : activeForm === "siem" ? submitSiem
+          : activeForm === "vuln" ? submitVulnerability
+          : activeForm === "asset" ? submitAsset
+          : activeForm === "incident" ? submitIncident
+          : activeForm === "license" ? submitLicense
+          : activeForm === "dr" ? submitDr
+          : submitDrPlan
+        }
+        submitLabel={
+          activeForm === "health" ? "Post Health"
+          : activeForm === "backup" ? "Post Backup"
+          : activeForm === "restore" ? "Record Verification"
+          : activeForm === "siem" ? "Analyse Log"
+          : activeForm === "vuln" ? "Record Finding"
+          : activeForm === "asset" ? "Register Asset"
+          : activeForm === "incident" ? "Record Incident"
+          : activeForm === "license" ? "Track License"
+          : activeForm === "dr" ? "Record DR Test"
+          : "Save DR Plan"
+        }
+        saving={Boolean(saving)}
+        hidePrevNext
+        maxWidthClass="max-w-4xl"
+      >
+        {activeForm === "health" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>Server</span><input className="module-form-input" value={healthForm.serverName} onChange={(e) => setHealthForm({ ...healthForm, serverName: e.target.value })} required /></label>
+            <label className="module-form-field"><span>CPU %</span><input className="module-form-input" value={healthForm.cpuUsagePercent} onChange={(e) => setHealthForm({ ...healthForm, cpuUsagePercent: e.target.value })} /></label>
+            <label className="module-form-field"><span>Disk %</span><input className="module-form-input" value={healthForm.diskUsagePercent} onChange={(e) => setHealthForm({ ...healthForm, diskUsagePercent: e.target.value })} /></label>
+            <label className="module-form-field"><span>DB Connections</span><input className="module-form-input" value={healthForm.dbConnectionCount} onChange={(e) => setHealthForm({ ...healthForm, dbConnectionCount: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "backup" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>Scope</span><select className="module-form-input" value={backupForm.backupScope} onChange={(e) => setBackupForm({ ...backupForm, backupScope: e.target.value })}><option>DATABASE</option><option>PACS</option><option>CONFIGURATION</option></select></label>
+            <label className="module-form-field"><span>Status</span><select className="module-form-input" value={backupForm.backupStatus} onChange={(e) => setBackupForm({ ...backupForm, backupStatus: e.target.value })}><option>SUCCESS</option><option>FAILED</option><option>PARTIAL</option></select></label>
+            <label className="module-form-field is-wide"><span>Destination</span><input className="module-form-input" value={backupForm.backupLocation} onChange={(e) => setBackupForm({ ...backupForm, backupLocation: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "siem" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>Type</span><select className="module-form-input" value={siemForm.logType} onChange={(e) => setSiemForm({ ...siemForm, logType: e.target.value })}><option>FAILED_LOGIN</option><option>DATA_DOWNLOAD</option><option>ADMIN_CREATED</option><option>DB_QUERY</option></select></label>
+            <label className="module-form-field"><span>IP Address</span><input className="module-form-input" value={siemForm.ipAddress} onChange={(e) => setSiemForm({ ...siemForm, ipAddress: e.target.value })} /></label>
+            <label className="module-form-field"><span>User ID</span><input className="module-form-input" value={siemForm.userId} onChange={(e) => setSiemForm({ ...siemForm, userId: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "vuln" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field is-wide"><span>Title</span><input className="module-form-input" value={vulnForm.title} onChange={(e) => setVulnForm({ ...vulnForm, title: e.target.value })} placeholder="CVE or scanner finding" required /></label>
+            <label className="module-form-field"><span>Severity</span><select className="module-form-input" value={vulnForm.severity} onChange={(e) => setVulnForm({ ...vulnForm, severity: e.target.value })}><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></label>
+            <label className="module-form-field"><span>Asset</span><input className="module-form-input" value={vulnForm.assetName} onChange={(e) => setVulnForm({ ...vulnForm, assetName: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "dr" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field is-wide"><span>Component</span><input className="module-form-input" value={drForm.componentName} onChange={(e) => setDrForm({ ...drForm, componentName: e.target.value })} required /></label>
+            <label className="module-form-field"><span>Actual RTO (min)</span><input className="module-form-input" value={drForm.actualRecoveryMinutes} onChange={(e) => setDrForm({ ...drForm, actualRecoveryMinutes: e.target.value })} /></label>
+            <label className="module-form-field"><span>Actual RPO (min)</span><input className="module-form-input" value={drForm.actualDataLossMinutes} onChange={(e) => setDrForm({ ...drForm, actualDataLossMinutes: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "dr-plan" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>Component ID *</span><input className="module-form-input" required value={drPlanForm.componentId} onChange={(e) => setDrPlanForm({ ...drPlanForm, componentId: e.target.value })} /></label>
+            <label className="module-form-field"><span>Owner</span><input className="module-form-input" value={drPlanForm.responsiblePerson} onChange={(e) => setDrPlanForm({ ...drPlanForm, responsiblePerson: e.target.value })} /></label>
+            <label className="module-form-field is-wide"><span>System Name *</span><input className="module-form-input" required value={drPlanForm.componentName} onChange={(e) => setDrPlanForm({ ...drPlanForm, componentName: e.target.value })} /></label>
+            <label className="module-form-field"><span>Target RTO (min)</span><input className="module-form-input" type="number" min="1" value={drPlanForm.rtoMinutes} onChange={(e) => setDrPlanForm({ ...drPlanForm, rtoMinutes: e.target.value })} /></label>
+            <label className="module-form-field"><span>Target RPO (min)</span><input className="module-form-input" type="number" min="0" value={drPlanForm.rpoMinutes} onChange={(e) => setDrPlanForm({ ...drPlanForm, rpoMinutes: e.target.value })} /></label>
+            <label className="module-form-field is-wide"><span>Recovery Steps</span><textarea className="module-form-input" rows={3} value={drPlanForm.recoverySteps} onChange={(e) => setDrPlanForm({ ...drPlanForm, recoverySteps: e.target.value })} placeholder="One step per line" /></label>
+          </div>
+        ) : null}
+        {activeForm === "asset" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field is-wide"><span>Asset Name *</span><input className="module-form-input" required value={assetForm.assetName} onChange={(e) => setAssetForm({ ...assetForm, assetName: e.target.value })} placeholder="API server, PACS, gateway..." /></label>
+            <label className="module-form-field"><span>Type</span><select className="module-form-input" value={assetForm.assetType} onChange={(e) => setAssetForm({ ...assetForm, assetType: e.target.value })}><option>APPLICATION_SERVER</option><option>DATABASE_SERVER</option><option>NETWORK_GATEWAY</option><option>STORAGE</option><option>PACS</option><option>EXTERNAL_ENDPOINT</option></select></label>
+            <label className="module-form-field"><span>Status</span><select className="module-form-input" value={assetForm.status} onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}><option>ACTIVE</option><option>UNDER_MAINTENANCE</option><option>DECOMMISSIONED</option></select></label>
+            <label className="module-form-field"><span>IP / Host</span><input className="module-form-input" value={assetForm.ipAddress} onChange={(e) => setAssetForm({ ...assetForm, ipAddress: e.target.value })} /></label>
+            <label className="module-form-field"><span>Location</span><input className="module-form-input" value={assetForm.location} onChange={(e) => setAssetForm({ ...assetForm, location: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "incident" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field is-wide"><span>Incident Title *</span><input className="module-form-input" required value={incidentForm.incidentTitle} onChange={(e) => setIncidentForm({ ...incidentForm, incidentTitle: e.target.value })} placeholder="Service outage or degradation" /></label>
+            <label className="module-form-field is-wide"><span>Description *</span><textarea className="module-form-input" required rows={3} value={incidentForm.description} onChange={(e) => setIncidentForm({ ...incidentForm, description: e.target.value })} /></label>
+            <label className="module-form-field"><span>Severity</span><select className="module-form-input" value={incidentForm.severity} onChange={(e) => setIncidentForm({ ...incidentForm, severity: e.target.value })}><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></label>
+            <label className="module-form-field"><span>Downtime (min)</span><input className="module-form-input" type="number" min="0" value={incidentForm.downtimeMinutes} onChange={(e) => setIncidentForm({ ...incidentForm, downtimeMinutes: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "restore" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field is-wide"><span>Backup Job ID *</span><input className="module-form-input" required value={restoreForm.backupJobId} onChange={(e) => setRestoreForm({ ...restoreForm, backupJobId: e.target.value })} placeholder="Select or enter a backup job" /></label>
+            <label className="module-form-field"><span>Scope</span><select className="module-form-input" value={restoreForm.scope} onChange={(e) => setRestoreForm({ ...restoreForm, scope: e.target.value })}><option>DATABASE</option><option>PACS</option><option>CONFIGURATION</option></select></label>
+            <label className="module-form-field"><span>Result</span><select className="module-form-input" value={restoreForm.success ? "PASSED" : "FAILED"} onChange={(e) => setRestoreForm({ ...restoreForm, success: e.target.value === "PASSED" })}><option value="PASSED">RESTORE VERIFIED</option><option value="FAILED">RESTORE FAILED</option></select></label>
+            <label className="module-form-field"><span>Duration (minutes)</span><input className="module-form-input" type="number" min="0" value={restoreForm.durationMinutes} onChange={(e) => setRestoreForm({ ...restoreForm, durationMinutes: e.target.value })} /></label>
+          </div>
+        ) : null}
+        {activeForm === "license" ? (
+          <div className="module-form-grid">
+            <label className="module-form-field"><span>License ID *</span><input className="module-form-input" required value={licenseForm.licenseId} onChange={(e) => setLicenseForm({ ...licenseForm, licenseId: e.target.value })} /></label>
+            <label className="module-form-field"><span>Seats</span><input className="module-form-input" type="number" min="0" value={licenseForm.totalSeats} onChange={(e) => setLicenseForm({ ...licenseForm, totalSeats: e.target.value })} /></label>
+            <label className="module-form-field is-wide"><span>Software *</span><input className="module-form-input" required value={licenseForm.softwareName} onChange={(e) => setLicenseForm({ ...licenseForm, softwareName: e.target.value })} /></label>
+            <label className="module-form-field"><span>Vendor</span><input className="module-form-input" value={licenseForm.vendor} onChange={(e) => setLicenseForm({ ...licenseForm, vendor: e.target.value })} /></label>
+            <label className="module-form-field"><span>Expiry Date</span><input className="module-form-input" type="date" value={licenseForm.expiryDate} onChange={(e) => setLicenseForm({ ...licenseForm, expiryDate: e.target.value })} /></label>
+          </div>
+        ) : null}
+      </StagedFormModal>
     </main>
   );
 }

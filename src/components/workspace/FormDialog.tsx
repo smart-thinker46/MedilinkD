@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useRef } from "react";
-import { AlertCircle, X } from "lucide-react";
+import { AlertCircle, Check, X } from "lucide-react";
 import { hmisConfirm } from "./ConfirmDialogProvider";
+import type { StagedFormBanner, StagedFormStage } from "./StagedFormModal";
+import "../patients/PatientRegistrationForm.css";
 
 export type FormDialogSize = "sm" | "md" | "lg" | "xl";
 
@@ -22,6 +24,13 @@ type FormDialogProps = {
   error?: string | null;
   footerExtra?: React.ReactNode;
   hideFooter?: boolean;
+  /** Optional Patient-Registration-style staged left-rail sidebar */
+  stages?: ReadonlyArray<StagedFormStage>;
+  activeStage?: string;
+  onStageChange?: (stage: string) => void;
+  railTitle?: string;
+  railSubtitle?: string;
+  banner?: StagedFormBanner;
   children: React.ReactNode;
 };
 
@@ -48,6 +57,12 @@ export function FormDialog({
   error,
   footerExtra,
   hideFooter = false,
+  stages,
+  activeStage,
+  onStageChange,
+  railTitle,
+  railSubtitle = "Structured clinical workflow",
+  banner,
   children,
 }: FormDialogProps) {
   const busy = Boolean(saving || submitting);
@@ -157,9 +172,64 @@ export function FormDialog({
     </>
   );
 
+  const hasRail = Boolean(stages && stages.length > 0);
+  const activeStageIdx = hasRail
+    ? Math.max(0, stages!.findIndex((s) => s.key === activeStage))
+    : 0;
+
+  const railNode = hasRail ? (
+    <aside className="prf-rail" aria-label={`${railTitle || title} workflow stages`}>
+      <div className="prf-mark">
+        <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="#10b981" fillOpacity="0.18" stroke="#10b981" strokeWidth="1.8" />
+          <path d="M18 10v16M10 18h16" stroke="#10b981" strokeWidth="3.2" strokeLinecap="round" />
+        </svg>
+        <div>
+          <b>{railTitle || kicker || "Medilink HMIS"}</b>
+          <small>{railSubtitle}</small>
+        </div>
+      </div>
+      <div className="prf-rule" />
+      <ol className="prf-steps prf-staged-steps">
+        {stages!.map((stage, idx) => {
+          const isActive = stage.key === activeStage;
+          const isDone = Boolean(stage.completed) || idx < activeStageIdx;
+          const isLocked = Boolean(stage.disabled);
+          return (
+            <li key={stage.key} className={`${isDone && !isActive ? "done" : ""} ${isLocked ? "locked" : ""}`}>
+              <button
+                type="button"
+                className="prf-step"
+                aria-current={isActive ? "step" : undefined}
+                disabled={isLocked || !onStageChange}
+                onClick={() => {
+                  if (!isLocked && onStageChange) onStageChange(stage.key);
+                }}
+              >
+                <span className="prf-num">{isDone && !isActive ? <Check size={13} strokeWidth={3} /> : idx + 1}</span>
+                <span>
+                  <b>{stage.title}</b>
+                  {stage.subtitle ? <small>{stage.subtitle}</small> : null}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {banner ? (
+        <div className="prf-banner">
+          {banner.label ? <small>{banner.label}</small> : null}
+          <div className="prf-b-name">{banner.title}</div>
+          {banner.line ? <div className="prf-b-line">{banner.line}</div> : null}
+          {banner.chip ? <span className={`prf-chip ${banner.chipTone || "mid"}`}>{banner.chip}</span> : null}
+        </div>
+      ) : null}
+    </aside>
+  ) : null;
+
   return (
     <div
-      className="ml-form-dialog-backdrop"
+      className={hasRail ? "prf-dialog-overlay" : "ml-form-dialog-backdrop"}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -169,15 +239,16 @@ export function FormDialog({
     >
       <div
         ref={dialogRef}
-        className={`ml-form-dialog is-${size}`}
+        className={hasRail ? "prf-sheet prf-staged-sheet" : `ml-form-dialog is-${size}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
       >
+        {railNode}
         {onSubmit ? (
           <form
-            className="ml-form-dialog-form"
+            className={hasRail ? "prf-main prf-staged-body-host" : "ml-form-dialog-form"}
             onSubmit={(event) => {
               event.preventDefault();
               if (!busy && !submitDisabled) onSubmit(event);
@@ -186,7 +257,7 @@ export function FormDialog({
             {content}
           </form>
         ) : (
-          <div className="ml-form-dialog-form">{content}</div>
+          <div className={hasRail ? "prf-main prf-staged-body-host" : "ml-form-dialog-form"}>{content}</div>
         )}
       </div>
     </div>

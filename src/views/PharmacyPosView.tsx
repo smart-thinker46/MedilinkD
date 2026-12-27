@@ -21,9 +21,9 @@ import { refreshAccessToken } from "../lib/apiClient";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { useAppStore } from "../store/appStore";
 import { decMul, decSub, decSum, formatMoneyExact } from "../lib/decimalMoney";
-import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { WorkspaceCard } from "../components/workspace/WorkspaceUi";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any) => {
   let current = value;
@@ -94,6 +94,7 @@ export default function PharmacyPosView() {
   const [saleOpen, setSaleOpen] = useState(false);
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const { inWorkspace } = useWorkspaceShell();
 
   useWorkspaceSectionSync({
     moduleId: 35,
@@ -376,8 +377,12 @@ export default function PharmacyPosView() {
           <p className="pv-subtitle">Retail pharmacy sales, salary deductions, receipt printing, and daily cash reconciliation.</p>
         </div>
         <div className="nursing-header-actions">
-          <button type="button" className="ml-btn ml-btn-primary" onClick={() => setSaleOpen(true)}><ShoppingCart size={15} /> New Sale</button>
-          <button type="button" className="ml-btn ml-btn-secondary" onClick={() => setReconcileOpen(true)}><Banknote size={15} /> Reconcile Cash</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="ml-btn ml-btn-primary" onClick={() => setSaleOpen(true)}><ShoppingCart size={15} /> New Sale</button>
+              <button type="button" className="ml-btn ml-btn-secondary" onClick={() => setReconcileOpen(true)}><Banknote size={15} /> Reconcile Cash</button>
+            </>
+          ) : null}
           <button type="button" className="ml-btn ml-btn-secondary" onClick={printReceipt} disabled={!receipt || printing}><Printer size={15} /> {printing ? "Preparing..." : "Print Receipt"}</button>
           <button type="button" className="ml-btn ml-btn-secondary" onClick={() => void load(cashForm.date)}><RefreshCw size={15} /> Refresh</button>
         </div>
@@ -448,11 +453,6 @@ export default function PharmacyPosView() {
           className="pos-reconciliation-panel"
           title="Daily Cash Reconciliation"
           subtitle="Close and verify the dispensing counter cash drawer against completed cash sales."
-          actions={
-            <button type="button" className="ml-btn ml-btn-primary" onClick={() => setReconcileOpen(true)}>
-              <Banknote size={15} /> Reconcile Cash
-            </button>
-          }
         >
           <div className="ml-stat-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", marginBottom: 0 }}>
             <div className="ml-stat-card">
@@ -472,126 +472,103 @@ export default function PharmacyPosView() {
           </div>
         </WorkspaceCard>
 
-        <FormDialog
-          open={reconcileOpen}
-          onClose={() => setReconcileOpen(false)}
-          title="Daily Cash Reconciliation"
-          subtitle="Confirm the physical cash counted in the dispensing drawer before saving daily close."
-          icon={<Banknote size={18} />}
-          size="md"
-          submitLabel={saving === "reconcile" ? "Saving..." : "Save Reconciliation"}
-          submitting={saving === "reconcile"}
-          isDirty={Boolean(cashForm.actualCash || cashForm.notes)}
-          onSubmit={reconcileCash}
+        <StagedFormModal
+          open={reconcileOpen || saleOpen}
+          onClose={() => { setReconcileOpen(false); setSaleOpen(false); }}
+          moduleTitle="Pharmacy POS"
+          moduleSubtitle="Counter sale & cash close"
+          stages={[
+            { key: "checkout", title: "Retail Sale", subtitle: `${cart.length} item${cart.length === 1 ? "" : "s"} · ${money(payableTotal)}` },
+            { key: "reconcile", title: "Cash Reconciliation", subtitle: cashForm.date },
+          ]}
+          activeStage={reconcileOpen ? "reconcile" : "checkout"}
+          onStageChange={(stage) => {
+            if (stage === "reconcile") { setSaleOpen(false); setReconcileOpen(true); }
+            else { setReconcileOpen(false); setSaleOpen(true); }
+          }}
+          heading={reconcileOpen ? "Daily Cash Reconciliation" : "New Retail Sale & Cart"}
+          description={reconcileOpen ? "Confirm the physical cash counted in the dispensing drawer before saving daily close." : "Capture customer, prescription, payment, and dispensing cart details."}
+          banner={{
+            label: reconcileOpen ? "DRAWER EXPECTED" : "TOTAL PAYABLE",
+            title: reconcileOpen ? money(reconciliation?.expectedCash || 0) : money(payableTotal),
+            line: reconcileOpen ? cashForm.date : `${cart.length} item(s) · ${saleForm.paymentMethod}`,
+            chip: reconcileOpen ? "RECONCILE" : saleForm.paymentMethod,
+            chipTone: "ok",
+          }}
+          saving={Boolean(saving)}
+          onSubmit={reconcileOpen ? reconcileCash : submitSale}
+          submitLabel={reconcileOpen ? "Save Reconciliation" : "Complete Sale"}
+          footerExtra={!reconcileOpen ? (
+            <>
+              <button type="button" className="prf-btn" onClick={suspendSale} disabled={!cart.length || Boolean(saving)}>
+                <PauseCircle size={14} style={{ marginRight: 4 }} /> Suspend
+              </button>
+              {suspendedSales.length ? (
+                <button type="button" className="prf-btn" onClick={() => resumeSale(suspendedSales[0])} disabled={Boolean(saving)}>
+                  <PlayCircle size={14} style={{ marginRight: 4 }} /> Resume ({suspendedSales.length})
+                </button>
+              ) : null}
+            </>
+          ) : undefined}
         >
-          <div className="ml-form-grid">
-            <div className="ml-form-field">
-              <label>Date</label>
-              <input type="date" className="module-form-input" value={cashForm.date} onChange={(e) => changeReconciliationDate(e.target.value)} />
-            </div>
-            <div className="ml-form-field">
-              <label>Expected Cash</label>
-              <input className="module-form-input" value={money(reconciliation?.expectedCash || 0)} readOnly aria-label="Expected cash" />
-            </div>
-            <div className="ml-form-field">
-              <label>Physical Cash Counted</label>
-              <input type="number" className="module-form-input" value={cashForm.actualCash} onChange={(e) => setCashForm({ ...cashForm, actualCash: e.target.value })} required />
-            </div>
-            <div className="ml-form-field span-2">
-              <label>Notes</label>
-              <textarea rows={3} className="module-form-input" value={cashForm.notes} onChange={(e) => setCashForm({ ...cashForm, notes: e.target.value })} />
-            </div>
-          </div>
-        </FormDialog>
-
-        {saleOpen ? <div className="pos-sale-modal" role="dialog" aria-modal="true" aria-labelledby="pos-sale-title">
-        <div className="pos-sale-modal-backdrop" onClick={() => setSaleOpen(false)} />
-        <form className="pos-cart-panel pos-sale-modal-card" onSubmit={submitSale}>
-          <header className="nursing-care-header pos-sale-rail">
-            <div className="pos-sale-rail-brand">
-              <div className="pos-sale-rail-icon"><ShoppingCart size={21} /></div>
-              <div><b>Medilink HMIS</b><small>Pharmacy POS</small></div>
-            </div>
-            <div className="pos-sale-rail-rule" />
-            <div className="pos-sale-rail-steps" aria-label="Sale progress">
-              <div className="pos-sale-rail-step is-active"><span>1</span><div><b>Sale details</b><small>Customer and payment</small></div></div>
-              <div className="pos-sale-rail-step"><span>2</span><div><b>Dispensing cart</b><small>{cart.length} item{cart.length === 1 ? "" : "s"} selected</small></div></div>
-            </div>
-            <div className="pos-sale-rail-status">
-              <small>Active action</small>
-              <strong id="pos-sale-title">Retail Sale</strong>
-              <span>{cart.length} item(s) | {money(payableTotal)}</span>
-              <em>{saleForm.paymentMethod}</em>
-            </div>
-          </header>
-          <button type="button" className="pos-modal-close" onClick={() => setSaleOpen(false)} aria-label="Close sale form"><X size={18} /></button>
-          <div className="pos-sale-body">
-          <p className="pos-form-intro">Capture customer, prescription, payment, and dispensing details.</p>
-          <div className="pos-form-grid">
-            <div className="pos-form-section-title wide">
-              <div>
-                <span>Customer and payment</span>
-                <strong>Sale details</strong>
+          {reconcileOpen ? (
+            <div className="module-form-grid">
+              <div className="module-form-field">
+                <label className="form-label">Date</label>
+                <input type="date" className="module-form-input" value={cashForm.date} onChange={(e) => changeReconciliationDate(e.target.value)} />
               </div>
-              <small>Link the customer and select how this sale will be paid.</small>
-            </div>
-            <label><span>Customer type</span><select value={saleForm.customerType} onChange={(e) => setSaleForm({ ...saleForm, customerType: e.target.value })}><option>OUTPATIENT</option><option>VISITOR</option><option>STAFF</option><option>INSURANCE</option><option>WALK_IN</option></select></label>
-            <label><span>Payment method</span><select value={saleForm.paymentMethod} onChange={(e) => setSaleForm({ ...saleForm, paymentMethod: e.target.value })}><option>CASH</option><option>MPESA</option><option>CARD</option><option>BANK_TRANSFER</option><option>CHEQUE</option><option>CREDIT</option><option>INSURANCE</option><option>PATIENT_ACCOUNT</option><option>VOUCHER</option><option>DEPOSIT</option><option>MIXED</option><option>SALARY_DEDUCTION</option></select></label>
-            <label className="wide"><span>Registered patient (optional)</span><select value={saleForm.patientId} onChange={(e) => { const patient = patients.find((row) => row.id === e.target.value); setSaleForm({ ...saleForm, patientId: e.target.value, customerType: e.target.value ? "OUTPATIENT" : saleForm.customerType, customerName: patient ? [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") : saleForm.customerName, customerPhone: patient?.phone || patient?.phonePrimary || saleForm.customerPhone }); }}><option value="">Visitor / walk-in customer</option>{patients.slice(0, 800).map((row) => <option key={row.id} value={row.id}>{[row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ") || "Patient"} · {row.patientCode || row.mrn || row.id}</option>)}</select></label>
-            <label><span>Customer name</span><input value={saleForm.customerName} onChange={(e) => setSaleForm({ ...saleForm, customerName: e.target.value })} /></label>
-            <label><span>Phone</span><input value={saleForm.customerPhone} onChange={(e) => setSaleForm({ ...saleForm, customerPhone: e.target.value })} /></label>
-            {saleForm.paymentMethod === "SALARY_DEDUCTION" ? <label className="wide"><span>Staff member</span><select value={saleForm.staffId} onChange={(e) => setSaleForm({ ...saleForm, staffId: e.target.value })} required><option value="">Select staff</option>{staff.map((row) => <option key={row.id} value={row.id}>{row.firstName} {row.lastName} {row.licenseNumber ? `(${row.licenseNumber})` : ""}</option>)}</select></label> : null}
-            {saleForm.paymentMethod === "MPESA" ? <label className="wide"><span>MPESA confirmation code</span><input value={saleForm.mpesaCode} onChange={(e) => setSaleForm({ ...saleForm, mpesaCode: e.target.value })} required /></label> : null}
-            {saleForm.paymentMethod === "CASH" ? <label><span>Cash received</span><input type="number" value={saleForm.cashReceived} onChange={(e) => setSaleForm({ ...saleForm, cashReceived: e.target.value })} placeholder={String(cartTotal)} /></label> : null}
-            <label><span>Approved discount</span><input type="number" min="0" max={cartTotal} value={saleForm.discountAmount} onChange={(e) => setSaleForm({ ...saleForm, discountAmount: e.target.value })} placeholder="0.00" /></label>
-            <label><span>Linked prescription/order</span><input value={saleForm.prescriptionId} onChange={(e) => setSaleForm({ ...saleForm, prescriptionId: e.target.value })} placeholder="Required for Rx-only drugs" /></label>
-          </div>
-          <div className="pos-cart-section-heading">
-            <div><span>Dispensing cart</span><strong>Items for this sale</strong></div>
-            <small>{cart.length} item{cart.length === 1 ? "" : "s"} selected</small>
-          </div>
-          <div className="pos-cart-list">
-            {cart.map((row) => (
-              <div key={row.medicineId} className="pos-cart-item">
-                <div><strong>{row.name}</strong><span>{row.batchNumber} | {money(row.unitPrice)} {row.requiresPrescription ? "| Rx" : "| OTC"}</span></div>
-                <input type="number" min="1" max={row.stock} value={row.quantity} onChange={(e) => {
-                  const nextQuantity = Math.min(Number(row.stock || 1), Math.max(1, Number(e.target.value || 1)));
-                  updateCart(row.medicineId, { quantity: nextQuantity });
-                }} />
-                {row.requiresPrescription ? <input value={row.prescriptionId} onChange={(e) => updateCart(row.medicineId, { prescriptionId: e.target.value })} placeholder="Rx/order ID" /> : null}
-                <button type="button" onClick={() => removeCart(row.medicineId)}><Trash2 size={15} /></button>
+              <div className="module-form-field">
+                <label className="form-label">Expected Cash</label>
+                <input className="module-form-input" value={money(reconciliation?.expectedCash || 0)} readOnly aria-label="Expected cash" />
               </div>
-            ))}
-            {!cart.length ? <p className="pv-empty">Cart is empty. Add medicine from the stock list.</p> : null}
-          </div>
-          <div className="pos-total-strip">
-            <span>Total <strong>{money(payableTotal)}</strong>{discountAmount ? <small> · {money(discountAmount)} discount</small> : null}</span>
-            {saleForm.paymentMethod === "CASH" ? <span>Change <strong>{money(cashChange)}</strong></span> : null}
-          </div>
-          <div className="pos-cart-actions">
-            <button type="button" className="module-form-btn-cancel pos-secondary-btn" onClick={suspendSale} disabled={!cart.length || Boolean(saving)}>
-              <PauseCircle size={15} /> Suspend Sale
-            </button>
-            {suspendedSales.length ? (
-              <details className="pos-suspended-sales">
-                <summary><PlayCircle size={15} /> Resume ({suspendedSales.length})</summary>
-                <div className="pos-suspended-list">
-                  {suspendedSales.map((row) => (
-                    <button type="button" key={row.id} onClick={() => resumeSale(row)}>
-                      {row.id} · {row.cart?.length || 0} item(s) · {new Date(row.createdAt).toLocaleTimeString()}
-                    </button>
-                  ))}
-                </div>
-              </details>
-            ) : null}
-          </div>
-          </div>
-          <div className="pos-sale-footer">
-            <span className="pos-sale-footer-meta">Total payable <strong>{money(payableTotal)}</strong></span>
-            <button type="submit" className="module-form-btn-submit pos-submit-btn" disabled={Boolean(saving)}><ShoppingCart size={16} /> {saving === "sale" ? "Completing..." : "Complete Sale"}</button>
-          </div>
-        </form>
-        </div> : null}
+              <div className="module-form-field">
+                <label className="form-label">Physical Cash Counted *</label>
+                <input type="number" className="module-form-input" value={cashForm.actualCash} onChange={(e) => setCashForm({ ...cashForm, actualCash: e.target.value })} required />
+              </div>
+              <div className="module-form-field is-wide">
+                <label className="form-label">Notes</label>
+                <textarea rows={3} className="module-form-input" value={cashForm.notes} onChange={(e) => setCashForm({ ...cashForm, notes: e.target.value })} />
+              </div>
+            </div>
+          ) : (
+            <div className="pos-sale-body" style={{ padding: 0 }}>
+              <div className="pos-form-grid">
+                <label><span>Customer type</span><select value={saleForm.customerType} onChange={(e) => setSaleForm({ ...saleForm, customerType: e.target.value })}><option>OUTPATIENT</option><option>VISITOR</option><option>STAFF</option><option>INSURANCE</option><option>WALK_IN</option></select></label>
+                <label><span>Payment method</span><select value={saleForm.paymentMethod} onChange={(e) => setSaleForm({ ...saleForm, paymentMethod: e.target.value })}><option>CASH</option><option>MPESA</option><option>CARD</option><option>BANK_TRANSFER</option><option>CHEQUE</option><option>CREDIT</option><option>INSURANCE</option><option>PATIENT_ACCOUNT</option><option>VOUCHER</option><option>DEPOSIT</option><option>MIXED</option><option>SALARY_DEDUCTION</option></select></label>
+                <label className="wide"><span>Registered patient (optional)</span><select value={saleForm.patientId} onChange={(e) => { const patient = patients.find((row) => row.id === e.target.value); setSaleForm({ ...saleForm, patientId: e.target.value, customerType: e.target.value ? "OUTPATIENT" : saleForm.customerType, customerName: patient ? [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(" ") : saleForm.customerName, customerPhone: patient?.phone || patient?.phonePrimary || saleForm.customerPhone }); }}><option value="">Visitor / walk-in customer</option>{patients.slice(0, 800).map((row) => <option key={row.id} value={row.id}>{[row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ") || "Patient"} · {row.patientCode || row.mrn || row.id}</option>)}</select></label>
+                <label><span>Customer name</span><input value={saleForm.customerName} onChange={(e) => setSaleForm({ ...saleForm, customerName: e.target.value })} /></label>
+                <label><span>Phone</span><input value={saleForm.customerPhone} onChange={(e) => setSaleForm({ ...saleForm, customerPhone: e.target.value })} /></label>
+                {saleForm.paymentMethod === "SALARY_DEDUCTION" ? <label className="wide"><span>Staff member</span><select value={saleForm.staffId} onChange={(e) => setSaleForm({ ...saleForm, staffId: e.target.value })} required><option value="">Select staff</option>{staff.map((row) => <option key={row.id} value={row.id}>{row.firstName} {row.lastName} {row.licenseNumber ? `(${row.licenseNumber})` : ""}</option>)}</select></label> : null}
+                {saleForm.paymentMethod === "MPESA" ? <label className="wide"><span>MPESA confirmation code</span><input value={saleForm.mpesaCode} onChange={(e) => setSaleForm({ ...saleForm, mpesaCode: e.target.value })} required /></label> : null}
+                {saleForm.paymentMethod === "CASH" ? <label><span>Cash received</span><input type="number" value={saleForm.cashReceived} onChange={(e) => setSaleForm({ ...saleForm, cashReceived: e.target.value })} placeholder={String(cartTotal)} /></label> : null}
+                <label><span>Approved discount</span><input type="number" min="0" max={cartTotal} value={saleForm.discountAmount} onChange={(e) => setSaleForm({ ...saleForm, discountAmount: e.target.value })} placeholder="0.00" /></label>
+                <label><span>Linked prescription/order</span><input value={saleForm.prescriptionId} onChange={(e) => setSaleForm({ ...saleForm, prescriptionId: e.target.value })} placeholder="Required for Rx-only drugs" /></label>
+              </div>
+              <div className="pos-cart-section-heading" style={{ marginTop: 14 }}>
+                <div><span>Dispensing cart</span><strong>Items for this sale</strong></div>
+                <small>{cart.length} item{cart.length === 1 ? "" : "s"} selected</small>
+              </div>
+              <div className="pos-cart-list">
+                {cart.map((row) => (
+                  <div key={row.medicineId} className="pos-cart-item">
+                    <div><strong>{row.name}</strong><span>{row.batchNumber} | {money(row.unitPrice)} {row.requiresPrescription ? "| Rx" : "| OTC"}</span></div>
+                    <input type="number" min="1" max={row.stock} value={row.quantity} onChange={(e) => {
+                      const nextQuantity = Math.min(Number(row.stock || 1), Math.max(1, Number(e.target.value || 1)));
+                      updateCart(row.medicineId, { quantity: nextQuantity });
+                    }} />
+                    {row.requiresPrescription ? <input value={row.prescriptionId} onChange={(e) => updateCart(row.medicineId, { prescriptionId: e.target.value })} placeholder="Rx/order ID" /> : null}
+                    <button type="button" onClick={() => removeCart(row.medicineId)} aria-label={`Remove ${row.name}`}><Trash2 size={15} /></button>
+                  </div>
+                ))}
+                {!cart.length ? <p className="pv-empty">Cart is empty. Click a medicine card on the stock list to add it.</p> : null}
+              </div>
+              <div className="pos-total-strip">
+                <span>Total <strong>{money(payableTotal)}</strong>{discountAmount ? <small> · {money(discountAmount)} discount</small> : null}</span>
+                {saleForm.paymentMethod === "CASH" ? <span>Change <strong>{money(cashChange)}</strong></span> : null}
+              </div>
+            </div>
+          )}
+        </StagedFormModal>
       </div>
 
       <div className="pos-bottom-grid">

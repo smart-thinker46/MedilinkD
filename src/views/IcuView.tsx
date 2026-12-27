@@ -19,9 +19,11 @@ import {
   X,
 } from "lucide-react";
 import { OrderInbox } from "../components/layout/OrderInbox";
+import { StagedFormModal, type StagedFormStage } from "../components/workspace/StagedFormModal";
 import { PatientQueueDialog } from "../components/queue/PatientQueueDialog";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
 
 const unwrapRows = (value: any) => {
@@ -235,6 +237,46 @@ export default function IcuView() {
     setToast("Select an ICU admission first.");
     return false;
   };
+
+  useWorkspaceSectionSync({
+    moduleId: 38,
+    onOverview: () => {
+      setModal("");
+      setWaitingListOpen(false);
+      setShowOrdersWorklist(false);
+      setQueueDialogOpen(false);
+    },
+    onAction: (action) => {
+      setWaitingListOpen(false);
+      setShowOrdersWorklist(false);
+      setQueueDialogOpen(false);
+      if (action === "admission") {
+        setModal("admission");
+        return;
+      }
+      const normalized =
+        action === "scores" ? "score"
+          : action === "infusions" ? "infusion"
+            : action;
+      const selectedActions = new Set([
+        "ventilator",
+        "score",
+        "infusion",
+        "disposition",
+        "vital",
+        "sat",
+        "cam",
+        "fluid",
+        "procedure",
+        "device",
+        "resuscitation",
+        "note",
+      ]);
+      if (selectedActions.has(normalized) && requireSelected()) {
+        setModal(normalized);
+      }
+    },
+  });
   const closeAfter = (message: string) => {
     setToast(message);
     setModal("");
@@ -516,19 +558,65 @@ export default function IcuView() {
       </div>
 
       {modal ? (
-        <div className="module-form-overlay" role="dialog" aria-modal="true">
-          <div className="module-form-panel icu-modal">
-            <div className="module-form-header"><div className="module-form-icon"><HeartPulse size={20} /></div><div><p className="module-form-kicker">ICU</p><h3 className="module-form-title">{modalTitle[modal]}</h3></div><div className="icu-rail-steps" aria-hidden="true"><div className="icu-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="icu-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="icu-rail-banner"><small>ACTIVE ACTION</small><b>{modalTitle[modal]}</b><span>In progress</span></div><button type="button" className="module-form-close" onClick={() => setModal("")}><X size={18} /></button></div>
-
-            {modal === "admission" ? <form className="module-form-body icu-form-grid" onSubmit={saveAdmission}>
-              <label><span>Patient</span><select required value={admissionForm.patientId} onChange={(e) => setAdmissionForm({ ...admissionForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((row) => <option key={row.id} value={row.id}>{patientName(row)} {row.patientCode ? `(${row.patientCode})` : ""}</option>)}</select></label>
+        <StagedFormModal
+          open={Boolean(modal)}
+          onClose={() => setModal("")}
+          moduleTitle="ICU & Critical Care"
+          moduleSubtitle="Clinical workflow stages"
+          stages={[
+            { key: "admission", title: "Admission", subtitle: "Admit & ventilation" },
+            { key: "vital", title: "Vitals", subtitle: "Serial bedside obs", disabled: !selectedId, requiresSelection: true },
+            { key: "score", title: "SOFA / APACHE", subtitle: "Severity scoring", disabled: !selectedId, requiresSelection: true },
+            { key: "ventilator", title: "Ventilator", subtitle: "Mode & settings", disabled: !selectedId, requiresSelection: true },
+            { key: "sat", title: "SAT / SBT", subtitle: "Weaning trial", disabled: !selectedId, requiresSelection: true },
+            { key: "cam", title: "CAM-ICU", subtitle: "Delirium screen", disabled: !selectedId, requiresSelection: true },
+            { key: "infusion", title: "Infusions", subtitle: "Vasopressors & pump", disabled: !selectedId, requiresSelection: true },
+            { key: "fluid", title: "Fluid Balance", subtitle: "Intake & output", disabled: !selectedId, requiresSelection: true },
+            { key: "procedure", title: "Procedures", subtitle: "Lines & airway", disabled: !selectedId, requiresSelection: true },
+            { key: "device", title: "Devices", subtitle: "Lines & bundles", disabled: !selectedId, requiresSelection: true },
+            { key: "resuscitation", title: "CPR / Code", subtitle: "Resuscitation log", disabled: !selectedId, requiresSelection: true },
+            { key: "note", title: "Progress Note", subtitle: "ICU round note", disabled: !selectedId, requiresSelection: true },
+            { key: "disposition", title: "Disposition", subtitle: "Step-down / exit", disabled: !selectedId, requiresSelection: true },
+          ] as StagedFormStage[]}
+          activeStage={modal}
+          onStageChange={(stage) => setModal(stage as any)}
+          heading={modalTitle[modal]}
+          description="Complete the clinical parameters below and review before saving to the ICU record."
+          banner={{
+            label: "SELECTED ICU PATIENT",
+            title: selected ? patientName(selected) : "New ICU Admission",
+            line: selected ? `${selected.bedLocation || "ICU Bed"} · ${selected.primaryDiagnosis || "Critical Care"}` : "Select or admit a patient",
+            chip: selected ? (selected.mechanicalVentilation ? "VENTILATED" : "MONITORED") : "ADMIT",
+            chipTone: selected?.mechanicalVentilation ? "warn" : "ok",
+          }}
+          saving={Boolean(saving)}
+          onSubmit={
+            modal === "admission" ? saveAdmission
+              : modal === "score" ? saveScore
+              : modal === "ventilator" ? saveVentilator
+              : modal === "sat" ? saveSatSbt
+              : modal === "cam" ? saveCam
+              : modal === "vital" ? saveVital
+              : modal === "infusion" ? saveInfusion
+              : modal === "note" ? saveNote
+              : modal === "disposition" ? saveDisposition
+              : modal === "fluid" ? saveFluidBalance
+              : modal === "procedure" ? saveProcedure
+              : modal === "device" ? saveDevice
+              : saveResuscitation
+          }
+          submitLabel={modalTitle[modal]}
+        >
+          <div className="icu-form-grid">
+            {modal === "admission" ? <>
+              <label><span>Patient *</span><select required value={admissionForm.patientId} onChange={(e) => setAdmissionForm({ ...admissionForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((row) => <option key={row.id} value={row.id}>{patientName(row)} {row.patientCode ? `(${row.patientCode})` : ""}</option>)}</select></label>
               <label><span>Source</span><select value={admissionForm.source} onChange={(e) => setAdmissionForm({ ...admissionForm, source: e.target.value })}><option>ER</option><option>WARD</option><option>OT</option><option>REFERRAL</option></select></label>
-              <label><span>Primary diagnosis</span><input required value={admissionForm.primaryDiagnosis} onChange={(e) => setAdmissionForm({ ...admissionForm, primaryDiagnosis: e.target.value })} /></label>
+              <label><span>Primary diagnosis *</span><input required value={admissionForm.primaryDiagnosis} onChange={(e) => setAdmissionForm({ ...admissionForm, primaryDiagnosis: e.target.value })} /></label>
               <label><span>Bed location</span><input value={admissionForm.bedLocation} onChange={(e) => setAdmissionForm({ ...admissionForm, bedLocation: e.target.value })} /></label>
-              <label className="wide"><span>Reason for admission</span><textarea required value={admissionForm.reasonForAdmission} onChange={(e) => setAdmissionForm({ ...admissionForm, reasonForAdmission: e.target.value })} /></label>
+              <label className="wide"><span>Reason for admission *</span><textarea required value={admissionForm.reasonForAdmission} onChange={(e) => setAdmissionForm({ ...admissionForm, reasonForAdmission: e.target.value })} /></label>
               <label><span>Infection status</span><input value={admissionForm.infectionStatus} onChange={(e) => setAdmissionForm({ ...admissionForm, infectionStatus: e.target.value })} /></label>
               <label className="icu-check"><input type="checkbox" checked={admissionForm.isolationRequired} onChange={(e) => setAdmissionForm({ ...admissionForm, isolationRequired: e.target.checked })} /> Isolation required</label>
-              <label className="icu-check"><input type="checkbox" checked={admissionForm.mechanicalVentilation} onChange={(e) => setAdmissionForm({ ...admissionForm, mechanicalVentilation: e.target.checked, ventilationStatus: e.target.checked ? "INTUBATED" : "OFF" })} /> Mechanically ventilated</label>
+              <label className="icu-check wide"><input type="checkbox" checked={admissionForm.mechanicalVentilation} onChange={(e) => setAdmissionForm({ ...admissionForm, mechanicalVentilation: e.target.checked, ventilationStatus: e.target.checked ? "INTUBATED" : "OFF" })} /> Mechanically ventilated</label>
               {admissionForm.mechanicalVentilation ? <>
                 <label><span>Ventilation status</span><select value={admissionForm.ventilationStatus} onChange={(e) => setAdmissionForm({ ...admissionForm, ventilationStatus: e.target.value })}><option>INTUBATED</option><option>WEANING</option><option>EXTUBATED</option><option>OFF</option></select></label>
                 <label><span>Mode</span><select value={admissionForm.ventilationMode} onChange={(e) => setAdmissionForm({ ...admissionForm, ventilationMode: e.target.value })}><option>VCV</option><option>PCV</option><option>SIMV</option><option>PSV</option><option>CPAP</option></select></label>
@@ -539,73 +627,64 @@ export default function IcuView() {
                 <label><span>Peak pressure</span><input value={admissionForm.peakPressure} onChange={(e) => setAdmissionForm({ ...admissionForm, peakPressure: e.target.value })} /></label>
                 <label><span>Plateau pressure</span><input value={admissionForm.plateauPressure} onChange={(e) => setAdmissionForm({ ...admissionForm, plateauPressure: e.target.value })} /></label>
               </> : null}
-              <button className="icu-submit" disabled={Boolean(saving)}><UserPlus size={16} /> Save ICU Admission</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "score" ? <form className="module-form-body icu-form-grid" onSubmit={saveScore}>
+            {modal === "score" ? <>
               <label><span>Score type</span><select value={scoreForm.scoreType} onChange={(e) => setScoreForm({ ...scoreForm, scoreType: e.target.value })}><option>SOFA</option><option>APACHE_II</option></select></label>
               {Object.entries(scoreForm).filter(([key]) => !["scoreType", "notes", "vasopressors"].includes(key)).map(([key, value]) => <label key={key}><span>{key.replace(/([A-Z])/g, " $1")}</span><input value={String(value)} onChange={(e) => setScoreForm({ ...scoreForm, [key]: e.target.value })} /></label>)}
-              <label className="icu-check"><input type="checkbox" checked={scoreForm.vasopressors} onChange={(e) => setScoreForm({ ...scoreForm, vasopressors: e.target.checked })} /> On vasopressors</label>
+              <label className="icu-check wide"><input type="checkbox" checked={scoreForm.vasopressors} onChange={(e) => setScoreForm({ ...scoreForm, vasopressors: e.target.checked })} /> On vasopressors</label>
               <label className="wide"><span>Notes</span><textarea value={scoreForm.notes} onChange={(e) => setScoreForm({ ...scoreForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><BarChart3 size={16} /> Calculate And Save Score</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "ventilator" ? <form className="module-form-body icu-form-grid" onSubmit={saveVentilator}>
+            {modal === "ventilator" ? <>
               {Object.entries(ventForm).map(([key, value]) => key === "ventilationStatus" || key === "mode" ? <label key={key}><span>{key}</span><select value={String(value)} onChange={(e) => setVentForm({ ...ventForm, [key]: e.target.value })}>{key === "ventilationStatus" ? ["INTUBATED", "WEANING", "EXTUBATED", "OFF"].map((v) => <option key={v}>{v}</option>) : ["VCV", "PCV", "SIMV", "PSV", "CPAP"].map((v) => <option key={v}>{v}</option>)}</select></label> : <label key={key} className={key.includes("Justification") || key === "notes" || key === "weaningPlan" ? "wide" : ""}><span>{key.replace(/([A-Z])/g, " $1")}</span>{key.includes("Justification") || key === "notes" || key === "weaningPlan" ? <textarea value={String(value)} onChange={(e) => setVentForm({ ...ventForm, [key]: e.target.value })} /> : <input value={String(value)} onChange={(e) => setVentForm({ ...ventForm, [key]: e.target.value })} />}</label>)}
-              <button className="icu-submit" disabled={Boolean(saving)}><Wind size={16} /> Save Ventilator Parameters</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "sat" ? <form className="module-form-body icu-form-grid" onSubmit={saveSatSbt}>
+            {modal === "sat" ? <>
               <label className="icu-check"><input type="checkbox" checked={satForm.satPerformed} onChange={(e) => setSatForm({ ...satForm, satPerformed: e.target.checked })} /> SAT performed</label>
               <label><span>SAT result</span><select value={satForm.satResult} onChange={(e) => setSatForm({ ...satForm, satResult: e.target.value })}><option>PASSED</option><option>FAILED</option></select></label>
               <label className="icu-check"><input type="checkbox" checked={satForm.sbtPerformed} onChange={(e) => setSatForm({ ...satForm, sbtPerformed: e.target.checked })} /> SBT performed</label>
               <label><span>SBT result</span><select value={satForm.sbtResult} onChange={(e) => setSatForm({ ...satForm, sbtResult: e.target.value })}><option>PASSED</option><option>FAILED</option></select></label>
-              <label className="icu-check"><input type="checkbox" checked={satForm.extubationReady} onChange={(e) => setSatForm({ ...satForm, extubationReady: e.target.checked })} /> Extubation ready</label>
+              <label className="icu-check wide"><input type="checkbox" checked={satForm.extubationReady} onChange={(e) => setSatForm({ ...satForm, extubationReady: e.target.checked })} /> Extubation ready</label>
               <label className="wide"><span>Deferred reason</span><textarea value={satForm.deferredReason} onChange={(e) => setSatForm({ ...satForm, deferredReason: e.target.value })} /></label>
               <label className="wide"><span>Notes</span><textarea value={satForm.notes} onChange={(e) => setSatForm({ ...satForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><ClipboardCheck size={16} /> Save SAT/SBT</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "cam" ? <form className="module-form-body icu-form-grid" onSubmit={saveCam}>
+            {modal === "cam" ? <>
               {(["acuteChange", "inattention", "alteredConsciousness", "disorganizedThinking"] as const).map((key) => <label key={key} className="icu-check"><input type="checkbox" checked={camForm[key]} onChange={(e) => setCamForm({ ...camForm, [key]: e.target.checked })} /> {key.replace(/([A-Z])/g, " $1")}</label>)}
               <label><span>RASS score</span><input value={camForm.rassScore} onChange={(e) => setCamForm({ ...camForm, rassScore: e.target.value })} /></label>
               <label className="wide"><span>Care plan adjustment</span><textarea value={camForm.carePlanAdjustment} onChange={(e) => setCamForm({ ...camForm, carePlanAdjustment: e.target.value })} /></label>
               <label className="wide"><span>Notes</span><textarea value={camForm.notes} onChange={(e) => setCamForm({ ...camForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><Brain size={16} /> Save CAM-ICU</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "vital" ? <form className="module-form-body icu-form-grid" onSubmit={saveVital}>
+            {modal === "vital" ? <>
               {Object.entries(vitalForm).map(([key, value]) => <label key={key} className={key === "notes" ? "wide" : ""}><span>{key.replace(/([A-Z])/g, " $1")}</span>{key === "notes" ? <textarea value={String(value)} onChange={(e) => setVitalForm({ ...vitalForm, [key]: e.target.value })} /> : <input value={String(value)} onChange={(e) => setVitalForm({ ...vitalForm, [key]: e.target.value })} />}</label>)}
-              <button className="icu-submit" disabled={Boolean(saving)}><Thermometer size={16} /> Save Vitals</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "infusion" ? <form className="module-form-body icu-form-grid" onSubmit={saveInfusion}>
-              <label><span>Medication</span><input required value={infusionForm.medication} onChange={(e) => setInfusionForm({ ...infusionForm, medication: e.target.value })} /></label>
+            {modal === "infusion" ? <>
+              <label><span>Medication *</span><input required value={infusionForm.medication} onChange={(e) => setInfusionForm({ ...infusionForm, medication: e.target.value })} /></label>
               <label><span>Infusion type</span><select value={infusionForm.infusionType} onChange={(e) => setInfusionForm({ ...infusionForm, infusionType: e.target.value })}><option>VASOPRESSOR</option><option>SEDATION</option><option>ANALGESIA</option><option>INSULIN</option><option>FLUID</option><option>OTHER</option></select></label>
               <label><span>Rate</span><input value={infusionForm.rate} onChange={(e) => setInfusionForm({ ...infusionForm, rate: e.target.value })} /></label>
               <label><span>Unit</span><input value={infusionForm.unit} onChange={(e) => setInfusionForm({ ...infusionForm, unit: e.target.value })} /></label>
               <label><span>Pump type</span><input value={infusionForm.pumpType} onChange={(e) => setInfusionForm({ ...infusionForm, pumpType: e.target.value })} /></label>
               <label className="wide"><span>Dose change reason</span><textarea value={infusionForm.doseChangeReason} onChange={(e) => setInfusionForm({ ...infusionForm, doseChangeReason: e.target.value })} /></label>
               <label className="wide"><span>Notes</span><textarea value={infusionForm.notes} onChange={(e) => setInfusionForm({ ...infusionForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><Activity size={16} /> Save Infusion</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "note" ? <form className="module-form-body icu-form-grid" onSubmit={saveNote}>
+            {modal === "note" ? <>
               {Object.entries(noteForm).map(([key, value]) => <label key={key} className="wide"><span>{key.replace(/([A-Z])/g, " $1")}</span><textarea value={String(value)} onChange={(e) => setNoteForm({ ...noteForm, [key]: e.target.value })} /></label>)}
-              <button className="icu-submit" disabled={Boolean(saving)}><FileText size={16} /> Save Progress Note</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "disposition" ? <form className="module-form-body icu-form-grid" onSubmit={saveDisposition}>
+            {modal === "disposition" ? <>
               <label><span>Outcome</span><select value={dispositionForm.outcome} onChange={(e) => setDispositionForm({ ...dispositionForm, outcome: e.target.value })}><option>WARD</option><option>STEP_DOWN</option><option>HOME</option><option>TRANSFERRED</option><option>MORTUARY</option><option>DECEASED</option></select></label>
               <label><span>Transfer destination</span><input value={dispositionForm.transferDestination} onChange={(e) => setDispositionForm({ ...dispositionForm, transferDestination: e.target.value })} /></label>
               <label className="wide"><span>Condition at discharge</span><textarea value={dispositionForm.conditionAtDischarge} onChange={(e) => setDispositionForm({ ...dispositionForm, conditionAtDischarge: e.target.value })} /></label>
               <label className="wide"><span>Final diagnosis</span><textarea value={dispositionForm.finalDiagnosis} onChange={(e) => setDispositionForm({ ...dispositionForm, finalDiagnosis: e.target.value })} /></label>
               <label className="wide"><span>Notes</span><textarea value={dispositionForm.notes} onChange={(e) => setDispositionForm({ ...dispositionForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><Stethoscope size={16} /> Save Disposition</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "fluid" ? <form className="module-form-body icu-form-grid" onSubmit={saveFluidBalance}>
-              <label><span>Hour interval</span><input required value={fluidForm.hourInterval} onChange={(e) => setFluidForm({ ...fluidForm, hourInterval: e.target.value })} placeholder="e.g. 08:00 - 09:00" /></label>
+            {modal === "fluid" ? <>
+              <label><span>Hour interval *</span><input required value={fluidForm.hourInterval} onChange={(e) => setFluidForm({ ...fluidForm, hourInterval: e.target.value })} placeholder="e.g. 08:00 - 09:00" /></label>
               <label><span>Oral / NG intake (ml)</span><input type="number" min="0" value={fluidForm.intakeOralNgMl} onChange={(e) => setFluidForm({ ...fluidForm, intakeOralNgMl: e.target.value })} /></label>
               <label><span>IV intake (ml)</span><input type="number" min="0" value={fluidForm.intakeIvMl} onChange={(e) => setFluidForm({ ...fluidForm, intakeIvMl: e.target.value })} /></label>
               <label><span>Blood products (ml)</span><input type="number" min="0" value={fluidForm.intakeBloodProductsMl} onChange={(e) => setFluidForm({ ...fluidForm, intakeBloodProductsMl: e.target.value })} /></label>
@@ -617,37 +696,34 @@ export default function IcuView() {
               <label><span>Dialysis output (ml)</span><input type="number" min="0" value={fluidForm.outputDialysisMl} onChange={(e) => setFluidForm({ ...fluidForm, outputDialysisMl: e.target.value })} /></label>
               <label><span>Insensible loss (ml)</span><input type="number" min="0" value={fluidForm.insensibleLossMl} onChange={(e) => setFluidForm({ ...fluidForm, insensibleLossMl: e.target.value })} /></label>
               <label className="wide"><span>Notes</span><textarea value={fluidForm.notes} onChange={(e) => setFluidForm({ ...fluidForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><Activity size={16} /> Save Fluid Balance</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "procedure" ? <form className="module-form-body icu-form-grid" onSubmit={saveProcedure}>
+            {modal === "procedure" ? <>
               <label><span>Procedure type</span><select value={procForm.procedureType} onChange={(e) => setProcForm({ ...procForm, procedureType: e.target.value })}><option>CENTRAL_LINE</option><option>ARTERIAL_LINE</option><option>THORACOCENTESIS</option><option>PARACENTESIS</option><option>INTUBATION</option><option>TRACHEOSTOMY</option><option>LUMBAR_PUNCTURE</option><option>PERICARDIOCENTESIS</option><option>OTHER</option></select></label>
-              <label><span>Operator name</span><input required value={procForm.operatorName} onChange={(e) => setProcForm({ ...procForm, operatorName: e.target.value })} /></label>
+              <label><span>Operator name *</span><input required value={procForm.operatorName} onChange={(e) => setProcForm({ ...procForm, operatorName: e.target.value })} /></label>
               <label><span>Supervisor name</span><input value={procForm.supervisorName} onChange={(e) => setProcForm({ ...procForm, supervisorName: e.target.value })} /></label>
               <label><span>Anatomical site</span><input value={procForm.anatomicalSite} onChange={(e) => setProcForm({ ...procForm, anatomicalSite: e.target.value })} /></label>
-              <label className="wide"><span>Indication</span><textarea required value={procForm.indication} onChange={(e) => setProcForm({ ...procForm, indication: e.target.value })} /></label>
+              <label className="wide"><span>Indication *</span><textarea required value={procForm.indication} onChange={(e) => setProcForm({ ...procForm, indication: e.target.value })} /></label>
               <label><span>Attempts</span><input type="number" min="1" value={procForm.attempts} onChange={(e) => setProcForm({ ...procForm, attempts: e.target.value })} /></label>
               <label><span>Complications</span><select value={procForm.complications} onChange={(e) => setProcForm({ ...procForm, complications: e.target.value })}><option>NONE</option><option>ARTERIAL_PUNCTURE</option><option>HAEMATOMA</option><option>PNEUMOTHORAX</option><option>INFECTION</option><option>HAEMORRHAGE</option><option>CARDIAC_ARREST</option><option>OTHER</option></select></label>
               <label className="icu-check"><input type="checkbox" checked={procForm.ultrasoundGuidance} onChange={(e) => setProcForm({ ...procForm, ultrasoundGuidance: e.target.checked })} /> Ultrasound guidance used</label>
               <label className="icu-check"><input type="checkbox" checked={procForm.sterileChecklistVerified} onChange={(e) => setProcForm({ ...procForm, sterileChecklistVerified: e.target.checked })} /> Sterile checklist verified</label>
               <label className="wide"><span>Verification notes</span><textarea value={procForm.verificationNotes} onChange={(e) => setProcForm({ ...procForm, verificationNotes: e.target.value })} /></label>
               <label className="wide"><span>Notes</span><textarea value={procForm.notes} onChange={(e) => setProcForm({ ...procForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><Plus size={16} /> Save Procedure Record</button>
-            </form> : null}
+            </> : null}
 
-            {modal === "device" ? <form className="module-form-body icu-form-grid" onSubmit={saveDevice}>
+            {modal === "device" ? <>
               <label><span>Device type</span><select value={deviceForm.deviceType} onChange={(e) => setDeviceForm({ ...deviceForm, deviceType: e.target.value })}><option>CVC</option><option>ARTERIAL_LINE</option><option>URINARY_CATHETER</option><option>PERIPHERAL_IV</option><option>PICC</option><option>DIALYSIS_CATHETER</option><option>CHEST_DRAIN</option><option>ETT</option><option>OTHER</option></select></label>
               <label><span>Anatomical site</span><input value={deviceForm.anatomicalSite} onChange={(e) => setDeviceForm({ ...deviceForm, anatomicalSite: e.target.value })} /></label>
-              <label><span>Inserted by</span><input required value={deviceForm.insertedBy} onChange={(e) => setDeviceForm({ ...deviceForm, insertedBy: e.target.value })} /></label>
+              <label><span>Inserted by *</span><input required value={deviceForm.insertedBy} onChange={(e) => setDeviceForm({ ...deviceForm, insertedBy: e.target.value })} /></label>
               <label><span>Insertion date</span><input type="date" value={deviceForm.insertionDate} onChange={(e) => setDeviceForm({ ...deviceForm, insertionDate: e.target.value })} /></label>
               <label><span>Dressing status</span><select value={deviceForm.dressingStatus} onChange={(e) => setDeviceForm({ ...deviceForm, dressingStatus: e.target.value })}><option>CLEAN_INTACT</option><option>SOILED</option><option>CHANGED</option><option>DUE_FOR_CHANGE</option></select></label>
               <label className="icu-check"><input type="checkbox" checked={deviceForm.bundleCompliance} onChange={(e) => setDeviceForm({ ...deviceForm, bundleCompliance: e.target.checked })} /> Bundle compliance verified</label>
               <label className="wide"><span>Notes</span><textarea value={deviceForm.notes} onChange={(e) => setDeviceForm({ ...deviceForm, notes: e.target.value })} /></label>
-              {devices.length > 0 ? <div className="wide" style={{ background: "#f8fafc", borderRadius: 6, padding: "8px 12px", fontSize: 13 }}><strong>Active devices:</strong><ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{devices.slice(0, 5).map((d, i) => <li key={i}>{d.deviceType} — {d.anatomicalSite} ({d.daysInPlace ?? "?"}d){(d.daysInPlace || 0) >= 3 ? " ⚠ Review" : ""}</li>)}</ul></div> : null}
-              <button className="icu-submit" disabled={Boolean(saving)}><HeartPulse size={16} /> Register Device</button>
-            </form> : null}
+              {devices.length > 0 ? <div className="wide" style={{ background: "var(--sheet)", borderRadius: 7, padding: "9px 12px", fontSize: 12.5, border: "1px solid var(--line)" }}><strong>Active devices:</strong><ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{devices.slice(0, 5).map((d, i) => <li key={i}>{d.deviceType} — {d.anatomicalSite} ({d.daysInPlace ?? "?"}d){(d.daysInPlace || 0) >= 3 ? " ⚠ Review" : ""}</li>)}</ul></div> : null}
+            </> : null}
 
-            {modal === "resuscitation" ? <form className="module-form-body icu-form-grid" onSubmit={saveResuscitation}>
+            {modal === "resuscitation" ? <>
               <label><span>CPR start time</span><input type="datetime-local" value={resuscForm.cprStartTime} onChange={(e) => setResuscForm({ ...resuscForm, cprStartTime: e.target.value })} /></label>
               <label><span>CPR end time</span><input type="datetime-local" value={resuscForm.cprEndTime} onChange={(e) => setResuscForm({ ...resuscForm, cprEndTime: e.target.value })} /></label>
               <label><span>Duration (minutes)</span><input type="number" min="1" value={resuscForm.durationMinutes} onChange={(e) => setResuscForm({ ...resuscForm, durationMinutes: e.target.value })} /></label>
@@ -658,13 +734,12 @@ export default function IcuView() {
               <label><span>Airway secured</span><select value={resuscForm.airwaySecuredType} onChange={(e) => setResuscForm({ ...resuscForm, airwaySecuredType: e.target.value })}><option>ETT</option><option>LMA</option><option>BAGMASK</option><option>NONE</option></select></label>
               <label><span>Outcome</span><select value={resuscForm.outcome} onChange={(e) => setResuscForm({ ...resuscForm, outcome: e.target.value })}><option>ROSC_ACHIEVED</option><option>DIED</option><option>ONGOING</option><option>TRANSFERRED</option></select></label>
               {resuscForm.outcome === "ROSC_ACHIEVED" ? <label><span>Post-ROSC pupils</span><select value={resuscForm.postRoscPupils} onChange={(e) => setResuscForm({ ...resuscForm, postRoscPupils: e.target.value })}><option>EQUAL_REACTIVE</option><option>UNEQUAL</option><option>FIXED_DILATED</option><option>PINPOINT</option></select></label> : null}
-              <label><span>Team leader</span><input required value={resuscForm.teamLeaderName} onChange={(e) => setResuscForm({ ...resuscForm, teamLeaderName: e.target.value })} /></label>
+              <label><span>Team leader *</span><input required value={resuscForm.teamLeaderName} onChange={(e) => setResuscForm({ ...resuscForm, teamLeaderName: e.target.value })} /></label>
               <label className="wide"><span>Reversible causes considered (4Hs / 4Ts)</span><textarea value={resuscForm.reversibleCausesConsidered} onChange={(e) => setResuscForm({ ...resuscForm, reversibleCausesConsidered: e.target.value })} /></label>
               <label className="wide"><span>Notes</span><textarea value={resuscForm.notes} onChange={(e) => setResuscForm({ ...resuscForm, notes: e.target.value })} /></label>
-              <button className="icu-submit" disabled={Boolean(saving)}><AlertTriangle size={16} /> Save CPR / Resuscitation Record</button>
-            </form> : null}
+            </> : null}
           </div>
-        </div>
+        </StagedFormModal>
       ) : null}
 
       {showOrdersWorklist && (

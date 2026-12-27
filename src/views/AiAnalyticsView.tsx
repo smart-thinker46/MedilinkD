@@ -2,6 +2,9 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Bed, Bell, Brain, CalendarClock, CheckCircle2, ClipboardCheck, HeartPulse, Maximize2, Minimize2, Play, RefreshCw, Search, ShieldAlert, TrendingUp, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
@@ -22,7 +25,17 @@ export default function AiAnalyticsView() {
   const [limit, setLimit] = useState("50");
   const [selected, setSelected] = useState<any>(null);
   const [expandedTable, setExpandedTable] = useState<string | null>(null);
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"care" | "">("");
+
+  useWorkspaceSectionSync({
+    moduleId: 23,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "care") setModal("care");
+      else if (action === "run-models") void runModels();
+    },
+  });
   const [careForm, setCareForm] = useState({ actionType: "FOLLOW_UP_PLAN", notes: "", status: "COMPLETED" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -70,6 +83,7 @@ export default function AiAnalyticsView() {
   useEffect(() => {
     void loadData();
   }, [fromDate, toDate, limit]);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const allClinicalRows = useMemo(() => [...readmission, ...deterioration], [readmission, deterioration]);
   const filteredReadmission = useMemo(() => filterRows(readmission, search, riskLevel, ["patientName", "mrn", "diagnosis", "riskLevel"]), [readmission, search, riskLevel]);
@@ -166,7 +180,9 @@ export default function AiAnalyticsView() {
         <div className="ai-actions">
           <button className="ai-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
           <button className="ai-btn blue" type="button" onClick={() => void runModels()} disabled={saving}><Play size={17} /> Run AI Models</button>
-          <button className="ai-btn green" type="button" onClick={() => setModal("care")} disabled={!selected}><ClipboardCheck size={17} /> Log Action</button>
+          {!inWorkspace ? (
+            <button className="ai-btn green" type="button" onClick={() => setModal("care")} disabled={!selected}><ClipboardCheck size={17} /> Log Action</button>
+          ) : null}
         </div>
       </header>
 
@@ -295,7 +311,31 @@ function AiTable({ children, title, expanded, onToggle }: { children: ReactNode;
 }
 
 function AiModal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return <div className="ai-modal-backdrop"><section className="ai-modal"><header><div><span>AI Analytics</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button></header>{children}</section></div>;
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="AI Analytics"
+      moduleSubtitle="Predictive risk scoring & human-in-the-loop review"
+      stages={[
+        { key: "care", title: "Log Care Action", subtitle: "Document clinical response" },
+        { key: "audit", title: "Audit Trail", subtitle: "Signed review", disabled: true },
+      ]}
+      activeStage="care"
+      heading={title}
+      banner={{
+        label: "AI ANALYTICS",
+        title,
+        line: "Human clinician approval required before care changes.",
+        chip: "REVIEW",
+        chipTone: "mid",
+      }}
+      hideFooter
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
+  );
 }
 
 function pieGradient(parts: Array<{ value: number; color: string }>) {

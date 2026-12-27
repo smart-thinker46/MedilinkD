@@ -1,8 +1,10 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "../lib/navigation";
-import { ArrowLeft, CheckCircle2, ClipboardList, FileCheck, PackageCheck, RefreshCw, ShoppingCart, Truck, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ClipboardList, FileCheck, PackageCheck, RefreshCw, ShoppingCart, Truck } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { decSum, formatMoneyExact } from "../lib/decimalMoney";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const money = (v: unknown) => formatMoneyExact(v, { prefix: "KES ", precision: 2 });
 const unwrap = (val: any): any[] => {
@@ -70,6 +72,7 @@ export default function InventoryPurchaseOrdersView() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const exec = async (fn: () => Promise<any>, msg: string, close?: () => void) => {
     setSaving(true);
@@ -343,17 +346,19 @@ export default function InventoryPurchaseOrdersView() {
 
 function PoModal({ title, onClose, children }: { title: string; onClose: () => void; children: any }) {
   return (
-    <div className="module-form-overlay" onClick={onClose}>
-      <section className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="module-form-header" style={{ background: "linear-gradient(180deg, #000 0%, #111 32%, #222 68%, #333 100%)" }}>
-          <div className="module-form-heading">
-            <div className="module-form-icon"><ShoppingCart size={20} /></div>
-            <div><div className="module-form-kicker">Procurement</div><h2 className="module-form-title">{title}</h2></div>
-          </div>
-          <button type="button" className="modal-close-btn" onClick={onClose}><X size={18} /></button>
-        </div>
-        <div className="module-form-body">{children}</div>
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Procurement"
+      moduleSubtitle="Purchase orders, requisitions & GRN"
+      stages={[{ key: "po", title, subtitle: "Procurement workflow" }]}
+      activeStage="po"
+      heading={title}
+      description="Complete the procurement details below and submit."
+      hideFooter
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
   );
 }

@@ -5,7 +5,9 @@ import { ArrowLeft } from "lucide-react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 export default function FinanceJournalsView() {
   const router = useRouter();
@@ -45,6 +47,7 @@ export default function FinanceJournalsView() {
   useEffect(() => {
     loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const handlePostJournal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,62 +144,55 @@ export default function FinanceJournalsView() {
         }
       />
 
-      {addModal && (
-        <div className="module-form-overlay" onClick={() => setAddModal(false)}>
-          <form onSubmit={handlePostJournal} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ModuleIcon name="post_add" /></div>
-                <div>
-                  <div className="module-form-kicker">Finance & Accounting</div>
-                  <h2 className="module-form-title">Post Journal Entry</h2>
-                  <p className="module-form-desc">Create a new balanced journal entry (Debit = Credit).</p>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setAddModal(false)}>x</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Description / Narration</label>
-                  <input required type="text" className="module-form-input"
-                    value={journalForm.description} onChange={(e) => setJournalForm({...journalForm, description: e.target.value})} 
-                    placeholder="e.g. Paid electricity bill for January" />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Amount (Ksh)</label>
-                  <input required type="number" min="1" className="module-form-input" 
-                    value={journalForm.amount} onChange={(e) => setJournalForm({...journalForm, amount: e.target.value})} />
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label text-green-700">Debit Account</label>
-                  <select required className="module-form-input"
-                    value={journalForm.debitAccountCode} onChange={(e) => setJournalForm({...journalForm, debitAccountCode: e.target.value})}>
-                    <option value="">Select Account...</option>
-                    {accounts.map(a => (
-                      <option key={a.id} value={a.accountCode}>{a.accountName} ({a.accountCode})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label text-red-700">Credit Account</label>
-                  <select required className="module-form-input"
-                    value={journalForm.creditAccountCode} onChange={(e) => setJournalForm({...journalForm, creditAccountCode: e.target.value})}>
-                    <option value="">Select Account...</option>
-                    {accounts.map(a => (
-                      <option key={a.id} value={a.accountCode}>{a.accountName} ({a.accountCode})</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setAddModal(false)}>Cancel</button>
-                <button type="submit" disabled={posting || !journalForm.debitAccountCode || !journalForm.creditAccountCode} className="form-btn form-btn-primary module-form-submit">{posting ? "Posting..." : "Post Entry"}</button>
-              </div>
-            </div>
-          </form>
+      <StagedFormModal
+        open={addModal}
+        onClose={() => setAddModal(false)}
+        moduleTitle="Finance & Accounting"
+        moduleSubtitle="General ledger journal posting"
+        stages={[{ key: "journal", title: "Journal Entry", subtitle: "Balanced debit & credit" }]}
+        activeStage="journal"
+        heading="Post Journal Entry"
+        description="Create a new balanced journal entry (Debit = Credit)."
+        onSubmit={handlePostJournal}
+        submitLabel={posting ? "Posting..." : "Post Entry"}
+        saving={posting}
+        submitDisabled={!journalForm.debitAccountCode || !journalForm.creditAccountCode}
+        hidePrevNext
+      >
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide">
+            <label className="form-label">Description / Narration</label>
+            <input required type="text" className="module-form-input"
+              value={journalForm.description} onChange={(e) => setJournalForm({...journalForm, description: e.target.value})}
+              placeholder="e.g. Paid electricity bill for January" />
+          </div>
+          <div className="module-form-field is-wide">
+            <label className="form-label">Amount (Ksh)</label>
+            <input required type="number" min="1" className="module-form-input"
+              value={journalForm.amount} onChange={(e) => setJournalForm({...journalForm, amount: e.target.value})} />
+          </div>
+          <div className="module-form-field">
+            <label className="form-label text-green-700">Debit Account</label>
+            <select required className="module-form-input"
+              value={journalForm.debitAccountCode} onChange={(e) => setJournalForm({...journalForm, debitAccountCode: e.target.value})}>
+              <option value="">Select Account...</option>
+              {accounts.map(a => (
+                <option key={a.id} value={a.accountCode}>{a.accountName} ({a.accountCode})</option>
+              ))}
+            </select>
+          </div>
+          <div className="module-form-field">
+            <label className="form-label text-red-700">Credit Account</label>
+            <select required className="module-form-input"
+              value={journalForm.creditAccountCode} onChange={(e) => setJournalForm({...journalForm, creditAccountCode: e.target.value})}>
+              <option value="">Select Account...</option>
+              {accounts.map(a => (
+                <option key={a.id} value={a.accountCode}>{a.accountName} ({a.accountCode})</option>
+              ))}
+            </select>
+          </div>
         </div>
-      )}
+      </StagedFormModal>
     </>
   );
 }

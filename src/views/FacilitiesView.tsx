@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 const useRouter = () => ({
   push: (path: string) => {
     if (typeof window !== "undefined") {
@@ -10,7 +10,10 @@ const useRouter = () => ({
 });
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 const today = new Date().toISOString().slice(0, 10);
 const unwrapRows = (value: any): any[] => {
@@ -41,11 +44,53 @@ export default function FacilitiesDashboard({ initialTab = "assets" }: { initial
   const [activeTab, setActiveTab] = useState<"org" | "assets">(initialTab);
   const { inWorkspace } = useWorkspaceShell();
 
+  const closeAllFacilityModals = () => {
+    setProfileModal(false);
+    setDeptModal(false);
+    setAddModal(false);
+    setAssignModal(false);
+    setTransferModal(false);
+    setPmModal(false);
+    setInspModal(false);
+    setContractModal(false);
+    setRetireModal(false);
+    setIssueModal(null);
+  };
+
+  const openFacilityStage = (stage: FacilityModalStage) => {
+    closeAllFacilityModals();
+    if (stage === "profile") setProfileModal(true);
+    else if (stage === "department") setDeptModal(true);
+    else if (stage === "add-asset") setAddModal(true);
+    else if (stage === "assign") setAssignModal(true);
+    else if (stage === "transfer") setTransferModal(true);
+    else if (stage === "pm") setPmModal(true);
+    else if (stage === "inspection") setInspModal(true);
+    else if (stage === "contract") setContractModal(true);
+    else if (stage === "retire") setRetireModal(true);
+    else if (stage === "issue") {
+      const target = selectedAsset || assets[0] || null;
+      if (target) setIssueModal(target);
+      else setNotice({ tone: "error", text: "Register or select an asset before reporting a fault." });
+    }
+  };
+
   useWorkspaceSectionSync<"org" | "assets">({
     moduleId: 18,
     validTabs: ["assets", "org"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("assets"),
+    onTab: (next) => {
+      closeAllFacilityModals();
+      setActiveTab(next);
+    },
+    onOverview: () => {
+      closeAllFacilityModals();
+      setActiveTab("assets");
+    },
+    onAction: (action) => {
+      const valid: FacilityModalStage[] = ["profile", "department", "add-asset", "assign", "transfer", "pm", "inspection", "contract", "retire", "issue"];
+      const matched = valid.find((s) => s === action);
+      if (matched) openFacilityStage(matched);
+    },
   });
   const [assetSubTab, setAssetSubTab] = useState<"register" | "transfers" | "governance">("register");
   const [dashboard, setDashboard] = useState<any>(null);
@@ -226,6 +271,7 @@ export default function FacilitiesDashboard({ initialTab = "assets" }: { initial
   useEffect(() => {
     void loadData();
   }, [includeInactiveDepts]);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const handleLookupTag = async (e: FormEvent) => {
     e.preventDefault();
@@ -592,6 +638,49 @@ export default function FacilitiesDashboard({ initialTab = "assets" }: { initial
             <article className="hr-stat" style={{ borderLeftColor: "#dc2626" }}><div><span>Restricted / Safety Blocked</span><strong>{clinicalAvail?.restrictedCount ?? reports?.registerSummary?.outOfServiceOrRestricted ?? 0}</strong></div></article>
           </section>
 
+          <ChartRow>
+            <DonutChartCard
+              title="Asset Lifecycle Status"
+              subtitle="Operational status across registered equipment"
+              centerLabel="Assets"
+              data={Object.entries(
+                assets.reduce<Record<string, number>>((acc, a) => {
+                  const st = String(a.status || "ACTIVE").toUpperCase();
+                  acc[st] = (acc[st] || 0) + 1;
+                  return acc;
+                }, {}),
+              ).map(([label, value]) => ({
+                label: label.replace(/_/g, " "),
+                value,
+                color:
+                  label === "ACTIVE" || label === "AVAILABLE"
+                    ? "#16a34a"
+                    : label === "UNDER_MAINTENANCE" || label === "MAINTENANCE"
+                      ? "#f59e0b"
+                      : label === "OUT_OF_SERVICE" || label === "QUARANTINED" || label === "RETIRED"
+                        ? "#dc2626"
+                        : "#2563eb",
+              }))}
+            />
+            <BarChartCard
+              title="Assets by Category"
+              subtitle="Equipment count per hospital asset category"
+              data={Object.entries(
+                assets.reduce<Record<string, number>>((acc, a) => {
+                  const cat = String(a.category || "GENERAL").replace(/_/g, " ");
+                  acc[cat] = (acc[cat] || 0) + 1;
+                  return acc;
+                }, {}),
+              )
+                .sort((a, b) => b[1] - a[1])
+                .map(([label, value], idx) => ({
+                  label,
+                  value,
+                  color: ["#2563eb", "#059669", "#7c3aed", "#0d9488", "#f59e0b", "#ea580c"][idx % 6],
+                }))}
+            />
+          </ChartRow>
+
           <div className="flex flex-wrap gap-2 mb-4">
             <button type="button" className={`hr-btn ${assetSubTab === "register" ? "blue" : "ghost"}`} onClick={() => setAssetSubTab("register")}>Central Asset Register &amp; Profile</button>
             <button type="button" className={`hr-btn ${assetSubTab === "transfers" ? "blue" : "ghost"}`} onClick={() => setAssetSubTab("transfers")}>Transfers ({transfers.length}) &amp; PM Schedules ({pmSchedules.length})</button>
@@ -854,164 +943,168 @@ export default function FacilitiesDashboard({ initialTab = "assets" }: { initial
         </>
       )}
 
-      {profileModal ? (
-        <div className="module-form-overlay" onClick={() => setProfileModal(false)}>
-          <form onSubmit={handleSaveProfile} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="domain" /></div><div><div className="module-form-kicker">Organization</div><h2 className="module-form-title">Facility Profile</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setProfileModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field"><label className="form-label">Facility Name</label><input className="module-form-input" value={profileForm.name} onChange={(e) => setProfileForm((f) => ({ ...f, name: e.target.value }))} required /></div>
-              <div className="module-form-field"><label className="form-label">KEPH Level</label><input className="module-form-input" value={profileForm.kephLevel} onChange={(e) => setProfileForm((f) => ({ ...f, kephLevel: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Phone</label><input className="module-form-input" value={profileForm.phone} onChange={(e) => setProfileForm((f) => ({ ...f, phone: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Email</label><input className="module-form-input" value={profileForm.email} onChange={(e) => setProfileForm((f) => ({ ...f, email: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setProfileModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Save Profile</button></div>
-          </form>
+      <FacilityStagedModal open={profileModal} activeStage="profile" title="Facility Profile" kicker="Organization" onClose={() => setProfileModal(false)} onSubmit={handleSaveProfile} saving={savingOrg} submitLabel="Save Profile" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field"><label className="form-label">Facility Name</label><input className="module-form-input" value={profileForm.name} onChange={(e) => setProfileForm((f) => ({ ...f, name: e.target.value }))} required /></div>
+          <div className="module-form-field"><label className="form-label">KEPH Level</label><input className="module-form-input" value={profileForm.kephLevel} onChange={(e) => setProfileForm((f) => ({ ...f, kephLevel: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Phone</label><input className="module-form-input" value={profileForm.phone} onChange={(e) => setProfileForm((f) => ({ ...f, phone: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Email</label><input className="module-form-input" value={profileForm.email} onChange={(e) => setProfileForm((f) => ({ ...f, email: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {deptModal ? (
-        <div className="module-form-overlay" onClick={() => setDeptModal(false)}>
-          <form onSubmit={handleSaveDepartment} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="domain" /></div><div><div className="module-form-kicker">Department Hierarchy</div><h2 className="module-form-title">{deptForm.id ? "Edit Department" : "New Department"}</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setDeptModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field"><label className="form-label">Name</label><input className="module-form-input" value={deptForm.name} onChange={(e) => setDeptForm((f) => ({ ...f, name: e.target.value }))} required /></div>
-              <div className="module-form-field"><label className="form-label">Code</label><input className="module-form-input" value={deptForm.code} onChange={(e) => setDeptForm((f) => ({ ...f, code: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Type</label><select className="module-form-input" value={deptForm.type} onChange={(e) => setDeptForm((f) => ({ ...f, type: e.target.value }))}>{["CLINICAL", "NURSING", "SURGICAL", "DIAGNOSTIC", "PHARMACY", "ADMIN", "FINANCE", "SUPPORT"].map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Parent</label><select className="module-form-input" value={deptForm.parentDepartmentId} onChange={(e) => setDeptForm((f) => ({ ...f, parentDepartmentId: e.target.value }))}><option value="">None</option>{departments.filter((d) => d.id !== deptForm.id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Department Head</label><select className="module-form-input" value={deptForm.headId} onChange={(e) => setDeptForm((f) => ({ ...f, headId: e.target.value }))}><option value="">Unassigned</option>{activeStaff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setDeptModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Save Department</button></div>
-          </form>
+      <FacilityStagedModal open={deptModal} activeStage="department" title={deptForm.id ? "Edit Department" : "New Department"} kicker="Department Hierarchy" onClose={() => setDeptModal(false)} onSubmit={handleSaveDepartment} saving={savingOrg} submitLabel="Save Department" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field"><label className="form-label">Name</label><input className="module-form-input" value={deptForm.name} onChange={(e) => setDeptForm((f) => ({ ...f, name: e.target.value }))} required /></div>
+          <div className="module-form-field"><label className="form-label">Code</label><input className="module-form-input" value={deptForm.code} onChange={(e) => setDeptForm((f) => ({ ...f, code: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Type</label><select className="module-form-input" value={deptForm.type} onChange={(e) => setDeptForm((f) => ({ ...f, type: e.target.value }))}>{["CLINICAL", "NURSING", "SURGICAL", "DIAGNOSTIC", "PHARMACY", "ADMIN", "FINANCE", "SUPPORT"].map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Parent</label><select className="module-form-input" value={deptForm.parentDepartmentId} onChange={(e) => setDeptForm((f) => ({ ...f, parentDepartmentId: e.target.value }))}><option value="">None</option>{departments.filter((d) => d.id !== deptForm.id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Department Head</label><select className="module-form-input" value={deptForm.headId} onChange={(e) => setDeptForm((f) => ({ ...f, headId: e.target.value }))}><option value="">Unassigned</option>{activeStaff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {addModal ? (
-        <div className="module-form-overlay" onClick={() => setAddModal(false)}>
-          <form onSubmit={handleAddAsset} className="module-form-panel modal-panel facilities-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="domain" /></div><div><div className="module-form-kicker">Central Asset Register</div><h2 className="module-form-title">Register Equipment / Durable Asset</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setAddModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field"><label className="form-label">Asset Name</label><input required className="module-form-input" value={assetForm.name} onChange={(e) => setAssetForm((f) => ({ ...f, name: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Category</label><select className="module-form-input" value={assetForm.category} onChange={(e) => setAssetForm((f) => ({ ...f, category: e.target.value }))}>{["MEDICAL_EQUIPMENT", "DIAGNOSTIC_EQUIPMENT", "LAB_EQUIPMENT", "THEATRE_EQUIPMENT", "IMAGING_EQUIPMENT", "IT_HARDWARE", "HOSPITAL_FURNITURE", "FACILITY_EQUIPMENT", "GENERAL"].map((c) => <option key={c} value={c}>{c.replaceAll("_", " ")}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Acquisition Source</label><select className="module-form-input" value={assetForm.acquisitionSource} onChange={(e) => setAssetForm((f) => ({ ...f, acquisitionSource: e.target.value }))}>{["DIRECT_PURCHASE", "PURCHASE_ORDER", "DONATION", "GRANT", "TRANSFER_IN", "MIGRATION"].map((a) => <option key={a} value={a}>{a.replaceAll("_", " ")}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Purchase Order (optional)</label><select className="module-form-input" value={assetForm.purchaseOrderId} onChange={(e) => setAssetForm((f) => ({ ...f, purchaseOrderId: e.target.value }))}><option value="">None</option>{purchaseOrders.map((po) => <option key={po.id} value={po.id}>{po.poNumber || po.id}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Supplier</label><select className="module-form-input" value={assetForm.supplierId} onChange={(e) => setAssetForm((f) => ({ ...f, supplierId: e.target.value }))}><option value="">None</option>{suppliers.map((sup) => <option key={sup.id} value={sup.id}>{sup.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Serial Number</label><input className="module-form-input" value={assetForm.serialNumber} onChange={(e) => setAssetForm((f) => ({ ...f, serialNumber: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Manufacturer</label><input className="module-form-input" value={assetForm.manufacturer} onChange={(e) => setAssetForm((f) => ({ ...f, manufacturer: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Model</label><input className="module-form-input" value={assetForm.model} onChange={(e) => setAssetForm((f) => ({ ...f, model: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Physical Condition</label><select className="module-form-input" value={assetForm.condition} onChange={(e) => setAssetForm((f) => ({ ...f, condition: e.target.value }))}>{["NEW", "EXCELLENT", "GOOD", "FAIR", "POOR"].map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Department</label><select className="module-form-input" value={assetForm.departmentId} onChange={(e) => setAssetForm((f) => ({ ...f, departmentId: e.target.value }))}><option value="">Central Store</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Room / Location</label><input className="module-form-input" value={assetForm.room} onChange={(e) => setAssetForm((f) => ({ ...f, room: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Acquisition Cost</label><input type="number" className="module-form-input" value={assetForm.acquisitionCost} onChange={(e) => setAssetForm((f) => ({ ...f, acquisitionCost: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Warranty Expiry</label><input type="date" className="module-form-input" value={assetForm.warrantyExpiry} onChange={(e) => setAssetForm((f) => ({ ...f, warrantyExpiry: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setAddModal(false)}>Cancel</button><button type="submit" disabled={adding} className="form-btn form-btn-primary module-form-submit">{adding ? "Registering..." : "Register Asset"}</button></div>
-          </form>
+      <FacilityStagedModal open={addModal} activeStage="add-asset" title="Register Equipment / Durable Asset" kicker="Central Asset Register" onClose={() => setAddModal(false)} onSubmit={handleAddAsset} saving={adding} submitLabel={adding ? "Registering..." : "Register Asset"} onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field"><label className="form-label">Asset Name</label><input required className="module-form-input" value={assetForm.name} onChange={(e) => setAssetForm((f) => ({ ...f, name: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Category</label><select className="module-form-input" value={assetForm.category} onChange={(e) => setAssetForm((f) => ({ ...f, category: e.target.value }))}>{["MEDICAL_EQUIPMENT", "DIAGNOSTIC_EQUIPMENT", "LAB_EQUIPMENT", "THEATRE_EQUIPMENT", "IMAGING_EQUIPMENT", "IT_HARDWARE", "HOSPITAL_FURNITURE", "FACILITY_EQUIPMENT", "GENERAL"].map((c) => <option key={c} value={c}>{c.replaceAll("_", " ")}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Acquisition Source</label><select className="module-form-input" value={assetForm.acquisitionSource} onChange={(e) => setAssetForm((f) => ({ ...f, acquisitionSource: e.target.value }))}>{["DIRECT_PURCHASE", "PURCHASE_ORDER", "DONATION", "GRANT", "TRANSFER_IN", "MIGRATION"].map((a) => <option key={a} value={a}>{a.replaceAll("_", " ")}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Purchase Order (optional)</label><select className="module-form-input" value={assetForm.purchaseOrderId} onChange={(e) => setAssetForm((f) => ({ ...f, purchaseOrderId: e.target.value }))}><option value="">None</option>{purchaseOrders.map((po) => <option key={po.id} value={po.id}>{po.poNumber || po.id}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Supplier</label><select className="module-form-input" value={assetForm.supplierId} onChange={(e) => setAssetForm((f) => ({ ...f, supplierId: e.target.value }))}><option value="">None</option>{suppliers.map((sup) => <option key={sup.id} value={sup.id}>{sup.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Serial Number</label><input className="module-form-input" value={assetForm.serialNumber} onChange={(e) => setAssetForm((f) => ({ ...f, serialNumber: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Manufacturer</label><input className="module-form-input" value={assetForm.manufacturer} onChange={(e) => setAssetForm((f) => ({ ...f, manufacturer: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Model</label><input className="module-form-input" value={assetForm.model} onChange={(e) => setAssetForm((f) => ({ ...f, model: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Physical Condition</label><select className="module-form-input" value={assetForm.condition} onChange={(e) => setAssetForm((f) => ({ ...f, condition: e.target.value }))}>{["NEW", "EXCELLENT", "GOOD", "FAIR", "POOR"].map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Department</label><select className="module-form-input" value={assetForm.departmentId} onChange={(e) => setAssetForm((f) => ({ ...f, departmentId: e.target.value }))}><option value="">Central Store</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Room / Location</label><input className="module-form-input" value={assetForm.room} onChange={(e) => setAssetForm((f) => ({ ...f, room: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Acquisition Cost</label><input type="number" className="module-form-input" value={assetForm.acquisitionCost} onChange={(e) => setAssetForm((f) => ({ ...f, acquisitionCost: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Warranty Expiry</label><input type="date" className="module-form-input" value={assetForm.warrantyExpiry} onChange={(e) => setAssetForm((f) => ({ ...f, warrantyExpiry: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {assignModal ? (
-        <div className="module-form-overlay" onClick={() => setAssignModal(false)}>
-          <form onSubmit={handleAssignAsset} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="domain" /></div><div><div className="module-form-kicker">Custody</div><h2 className="module-form-title">Assign Location &amp; Custodian</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setAssignModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field"><label className="form-label">Department</label><select className="module-form-input" value={assignForm.departmentId} onChange={(e) => setAssignForm((f) => ({ ...f, departmentId: e.target.value }))}><option value="">Central</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Custodian</label><select className="module-form-input" value={assignForm.custodianStaffId} onChange={(e) => setAssignForm((f) => ({ ...f, custodianStaffId: e.target.value }))}><option value="">Unassigned</option>{activeStaff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Room</label><input className="module-form-input" value={assignForm.room} onChange={(e) => setAssignForm((f) => ({ ...f, room: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Reason</label><input className="module-form-input" value={assignForm.reason} onChange={(e) => setAssignForm((f) => ({ ...f, reason: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setAssignModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Save Assignment</button></div>
-          </form>
+      <FacilityStagedModal open={assignModal} activeStage="assign" title="Assign Location & Custodian" kicker="Custody" onClose={() => setAssignModal(false)} onSubmit={handleAssignAsset} saving={savingOrg} submitLabel="Save Assignment" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field"><label className="form-label">Department</label><select className="module-form-input" value={assignForm.departmentId} onChange={(e) => setAssignForm((f) => ({ ...f, departmentId: e.target.value }))}><option value="">Central</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Custodian</label><select className="module-form-input" value={assignForm.custodianStaffId} onChange={(e) => setAssignForm((f) => ({ ...f, custodianStaffId: e.target.value }))}><option value="">Unassigned</option>{activeStaff.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Room</label><input className="module-form-input" value={assignForm.room} onChange={(e) => setAssignForm((f) => ({ ...f, room: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Reason</label><input className="module-form-input" value={assignForm.reason} onChange={(e) => setAssignForm((f) => ({ ...f, reason: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {transferModal ? (
-        <div className="module-form-overlay" onClick={() => setTransferModal(false)}>
-          <form onSubmit={handleRequestTransfer} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="swap_horiz" /></div><div><div className="module-form-kicker">Transfers</div><h2 className="module-form-title">Request Asset Transfer</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setTransferModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={transferForm.assetId} onChange={(e) => setTransferForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.assetTag || a.id})</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Destination Department</label><select className="module-form-input" value={transferForm.toDepartmentId} onChange={(e) => setTransferForm((f) => ({ ...f, toDepartmentId: e.target.value }))}><option value="">Select department</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Destination Room</label><input className="module-form-input" value={transferForm.toLocation} onChange={(e) => setTransferForm((f) => ({ ...f, toLocation: e.target.value }))} /></div>
-              <div className="module-form-field is-wide"><label className="form-label">Reason</label><input className="module-form-input" value={transferForm.reason} onChange={(e) => setTransferForm((f) => ({ ...f, reason: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setTransferModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Submit Transfer</button></div>
-          </form>
+      <FacilityStagedModal open={transferModal} activeStage="transfer" title="Request Asset Transfer" kicker="Transfers" onClose={() => setTransferModal(false)} onSubmit={handleRequestTransfer} saving={savingOrg} submitLabel="Submit Transfer" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={transferForm.assetId} onChange={(e) => setTransferForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.assetTag || a.id})</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Destination Department</label><select className="module-form-input" value={transferForm.toDepartmentId} onChange={(e) => setTransferForm((f) => ({ ...f, toDepartmentId: e.target.value }))}><option value="">Select department</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Destination Room</label><input className="module-form-input" value={transferForm.toLocation} onChange={(e) => setTransferForm((f) => ({ ...f, toLocation: e.target.value }))} /></div>
+          <div className="module-form-field is-wide"><label className="form-label">Reason</label><input className="module-form-input" value={transferForm.reason} onChange={(e) => setTransferForm((f) => ({ ...f, reason: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {pmModal ? (
-        <div className="module-form-overlay" onClick={() => setPmModal(false)}>
-          <form onSubmit={handleSavePm} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="schedule" /></div><div><div className="module-form-kicker">Preventive Maintenance</div><h2 className="module-form-title">Create PM Schedule</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setPmModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={pmForm.assetId} onChange={(e) => setPmForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Schedule Name</label><input required className="module-form-input" value={pmForm.scheduleName} onChange={(e) => setPmForm((f) => ({ ...f, scheduleName: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Interval (months)</label><input type="number" className="module-form-input" value={pmForm.intervalMonths} onChange={(e) => setPmForm((f) => ({ ...f, intervalMonths: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Next Due Date</label><input type="date" className="module-form-input" value={pmForm.nextDueDate} onChange={(e) => setPmForm((f) => ({ ...f, nextDueDate: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setPmModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Save Schedule</button></div>
-          </form>
+      <FacilityStagedModal open={pmModal} activeStage="pm" title="Create PM Schedule" kicker="Preventive Maintenance" onClose={() => setPmModal(false)} onSubmit={handleSavePm} saving={savingOrg} submitLabel="Save Schedule" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={pmForm.assetId} onChange={(e) => setPmForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Schedule Name</label><input required className="module-form-input" value={pmForm.scheduleName} onChange={(e) => setPmForm((f) => ({ ...f, scheduleName: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Interval (months)</label><input type="number" className="module-form-input" value={pmForm.intervalMonths} onChange={(e) => setPmForm((f) => ({ ...f, intervalMonths: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Next Due Date</label><input type="date" className="module-form-input" value={pmForm.nextDueDate} onChange={(e) => setPmForm((f) => ({ ...f, nextDueDate: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {inspModal ? (
-        <div className="module-form-overlay" onClick={() => setInspModal(false)}>
-          <form onSubmit={handleSaveInspection} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="build" /></div><div><div className="module-form-kicker">Safety Inspection</div><h2 className="module-form-title">Record Equipment Inspection</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setInspModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={inspForm.assetId} onChange={(e) => setInspForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Inspection Type</label><select className="module-form-input" value={inspForm.inspectionType} onChange={(e) => setInspForm((f) => ({ ...f, inspectionType: e.target.value }))}>{["COMMISSIONING", "ROUTINE_SAFETY", "ELECTRICAL_SAFETY", "FUNCTIONAL", "POST_REPAIR", "PRE_USE"].map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Outcome</label><select className="module-form-input" value={inspForm.outcome} onChange={(e) => setInspForm((f) => ({ ...f, outcome: e.target.value }))}>{["PASSED", "FAILED", "CONDITIONAL"].map((o) => <option key={o} value={o}>{o}</option>)}</select></div>
-              <div className="module-form-field is-wide"><label className="form-label">Findings</label><textarea className="module-form-input" value={inspForm.findings} onChange={(e) => setInspForm((f) => ({ ...f, findings: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setInspModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Save Inspection</button></div>
-          </form>
+      <FacilityStagedModal open={inspModal} activeStage="inspection" title="Record Equipment Inspection" kicker="Safety Inspection" onClose={() => setInspModal(false)} onSubmit={handleSaveInspection} saving={savingOrg} submitLabel="Save Inspection" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={inspForm.assetId} onChange={(e) => setInspForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Inspection Type</label><select className="module-form-input" value={inspForm.inspectionType} onChange={(e) => setInspForm((f) => ({ ...f, inspectionType: e.target.value }))}>{["COMMISSIONING", "ROUTINE_SAFETY", "ELECTRICAL_SAFETY", "FUNCTIONAL", "POST_REPAIR", "PRE_USE"].map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Outcome</label><select className="module-form-input" value={inspForm.outcome} onChange={(e) => setInspForm((f) => ({ ...f, outcome: e.target.value }))}>{["PASSED", "FAILED", "CONDITIONAL"].map((o) => <option key={o} value={o}>{o}</option>)}</select></div>
+          <div className="module-form-field is-wide"><label className="form-label">Findings</label><textarea className="module-form-input" value={inspForm.findings} onChange={(e) => setInspForm((f) => ({ ...f, findings: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {contractModal ? (
-        <div className="module-form-overlay" onClick={() => setContractModal(false)}>
-          <form onSubmit={handleSaveContract} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="domain" /></div><div><div className="module-form-kicker">Service Contracts</div><h2 className="module-form-title">New Maintenance Contract</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setContractModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field"><label className="form-label">Vendor / Provider</label><input required className="module-form-input" value={contractForm.vendorName} onChange={(e) => setContractForm((f) => ({ ...f, vendorName: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Contract Number</label><input required className="module-form-input" value={contractForm.contractNumber} onChange={(e) => setContractForm((f) => ({ ...f, contractNumber: e.target.value }))} /></div>
-              <div className="module-form-field"><label className="form-label">Covered Asset (optional)</label><select className="module-form-input" value={contractForm.assetId} onChange={(e) => setContractForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Facility-wide</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">End Date</label><input type="date" className="module-form-input" value={contractForm.endDate} onChange={(e) => setContractForm((f) => ({ ...f, endDate: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setContractModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Save Contract</button></div>
-          </form>
+      <FacilityStagedModal open={contractModal} activeStage="contract" title="New Maintenance Contract" kicker="Service Contracts" onClose={() => setContractModal(false)} onSubmit={handleSaveContract} saving={savingOrg} submitLabel="Save Contract" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field"><label className="form-label">Vendor / Provider</label><input required className="module-form-input" value={contractForm.vendorName} onChange={(e) => setContractForm((f) => ({ ...f, vendorName: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Contract Number</label><input required className="module-form-input" value={contractForm.contractNumber} onChange={(e) => setContractForm((f) => ({ ...f, contractNumber: e.target.value }))} /></div>
+          <div className="module-form-field"><label className="form-label">Covered Asset (optional)</label><select className="module-form-input" value={contractForm.assetId} onChange={(e) => setContractForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Facility-wide</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">End Date</label><input type="date" className="module-form-input" value={contractForm.endDate} onChange={(e) => setContractForm((f) => ({ ...f, endDate: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {retireModal ? (
-        <div className="module-form-overlay" onClick={() => setRetireModal(false)}>
-          <form onSubmit={handleSaveRetirement} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="domain" /></div><div><div className="module-form-kicker">End-of-Life</div><h2 className="module-form-title">Request Asset Retirement / Disposal</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setRetireModal(false)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={retireForm.assetId} onChange={(e) => setRetireForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Request Type</label><select className="module-form-input" value={retireForm.requestType} onChange={(e) => setRetireForm((f) => ({ ...f, requestType: e.target.value }))}>{["RETIREMENT", "DECOMMISSION", "DISPOSAL", "SALE", "TRANSFER_OUT"].map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
-              <div className="module-form-field"><label className="form-label">Disposal Method</label><input className="module-form-input" value={retireForm.disposalMethod} onChange={(e) => setRetireForm((f) => ({ ...f, disposalMethod: e.target.value }))} /></div>
-              <div className="module-form-field is-wide"><label className="form-label">Reason</label><textarea required className="module-form-input" value={retireForm.reason} onChange={(e) => setRetireForm((f) => ({ ...f, reason: e.target.value }))} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setRetireModal(false)}>Cancel</button><button type="submit" disabled={savingOrg} className="form-btn form-btn-primary module-form-submit">Submit Request</button></div>
-          </form>
+      <FacilityStagedModal open={retireModal} activeStage="retire" title="Request Asset Retirement / Disposal" kicker="End-of-Life" onClose={() => setRetireModal(false)} onSubmit={handleSaveRetirement} saving={savingOrg} submitLabel="Submit Request" onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide"><label className="form-label">Asset</label><select required className="module-form-input" value={retireForm.assetId} onChange={(e) => setRetireForm((f) => ({ ...f, assetId: e.target.value }))}><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Request Type</label><select className="module-form-input" value={retireForm.requestType} onChange={(e) => setRetireForm((f) => ({ ...f, requestType: e.target.value }))}>{["RETIREMENT", "DECOMMISSION", "DISPOSAL", "SALE", "TRANSFER_OUT"].map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Disposal Method</label><input className="module-form-input" value={retireForm.disposalMethod} onChange={(e) => setRetireForm((f) => ({ ...f, disposalMethod: e.target.value }))} /></div>
+          <div className="module-form-field is-wide"><label className="form-label">Reason</label><textarea required className="module-form-input" value={retireForm.reason} onChange={(e) => setRetireForm((f) => ({ ...f, reason: e.target.value }))} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
 
-      {issueModal ? (
-        <div className="module-form-overlay" onClick={() => setIssueModal(null)}>
-          <form onSubmit={handleReportIssue} className="module-form-panel modal-panel facilities-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name="build" /></div><div><div className="module-form-kicker">Maintenance</div><h2 className="module-form-title">Report Equipment Fault</h2></div></div><button type="button" className="modal-close-btn" onClick={() => setIssueModal(null)}>×</button></div>
-            <div className="module-form-body"><div className="module-form-grid">
-              <div className="module-form-field is-wide"><label className="form-label">Priority</label><select required className="module-form-input" value={issueForm.priority} onChange={(e) => setIssueForm((f) => ({ ...f, priority: e.target.value }))}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option></select></div>
-              <div className="module-form-field is-wide"><label className="form-label">Issue Description</label><textarea required className="module-form-input" value={issueForm.description} onChange={(e) => setIssueForm((f) => ({ ...f, description: e.target.value }))} rows={3} /></div>
-            </div></div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setIssueModal(null)}>Cancel</button><button type="submit" disabled={reporting} className="form-btn form-btn-primary module-form-submit">{reporting ? "Submitting..." : "Submit Report"}</button></div>
-          </form>
+      <FacilityStagedModal open={Boolean(issueModal)} activeStage="issue" title="Report Equipment Fault" kicker="Maintenance" onClose={() => setIssueModal(null)} onSubmit={handleReportIssue} saving={reporting} submitLabel={reporting ? "Submitting..." : "Submit Report"} onSwitch={openFacilityStage}>
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide"><label className="form-label">Priority</label><select required className="module-form-input" value={issueForm.priority} onChange={(e) => setIssueForm((f) => ({ ...f, priority: e.target.value }))}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option></select></div>
+          <div className="module-form-field is-wide"><label className="form-label">Issue Description</label><textarea required className="module-form-input" value={issueForm.description} onChange={(e) => setIssueForm((f) => ({ ...f, description: e.target.value }))} rows={3} /></div>
         </div>
-      ) : null}
+      </FacilityStagedModal>
     </main>
+  );
+}
+
+const FACILITY_STAGES = [
+  { key: "profile", title: "Facility Profile", subtitle: "Name & KEPH level" },
+  { key: "department", title: "Department", subtitle: "Org unit hierarchy" },
+  { key: "add-asset", title: "Register Asset", subtitle: "Asset intake" },
+  { key: "assign", title: "Assign Custody", subtitle: "Location & owner" },
+  { key: "transfer", title: "Asset Transfer", subtitle: "Move between units" },
+  { key: "pm", title: "PM Schedule", subtitle: "Preventive service" },
+  { key: "inspection", title: "Inspection", subtitle: "Safety checks" },
+  { key: "contract", title: "Service Contract", subtitle: "Vendor SLA" },
+  { key: "issue", title: "Report Fault", subtitle: "Repair ticket" },
+  { key: "retire", title: "Retire / Dispose", subtitle: "End-of-life" },
+] as const;
+
+type FacilityModalStage = (typeof FACILITY_STAGES)[number]["key"];
+
+function FacilityStagedModal({
+  open,
+  activeStage,
+  title,
+  kicker,
+  onClose,
+  onSubmit,
+  saving,
+  submitLabel,
+  onSwitch,
+  children,
+}: {
+  open: boolean;
+  activeStage: FacilityModalStage;
+  title: string;
+  kicker: string;
+  onClose: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  saving: boolean;
+  submitLabel: string;
+  onSwitch: (stage: FacilityModalStage) => void;
+  children: ReactNode;
+}) {
+  return (
+    <StagedFormModal
+      open={open}
+      onClose={onClose}
+      moduleTitle="Facility Management"
+      moduleSubtitle="Assets, maintenance, org hierarchy & contracts"
+      stages={FACILITY_STAGES}
+      activeStage={activeStage}
+      onStageChange={onSwitch}
+      heading={title}
+      banner={{
+        label: kicker.toUpperCase(),
+        title,
+        line: "Tracked in the central facility & asset register.",
+        chip: activeStage === "retire" || activeStage === "issue" ? "ACTION" : "ASSET",
+        chipTone: activeStage === "retire" || activeStage === "issue" ? "warn" : "mid",
+      }}
+      onSubmit={onSubmit}
+      saving={saving}
+      submitLabel={submitLabel}
+    >
+      {children}
+    </StagedFormModal>
   );
 }
 

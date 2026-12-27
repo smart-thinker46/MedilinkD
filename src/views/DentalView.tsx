@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const permanentTeeth = [
   "18", "17", "16", "15", "14", "13", "12", "11", "21", "22", "23", "24", "25", "26", "27", "28",
@@ -87,6 +89,7 @@ export default function DentalView() {
   const [workflowLoading, setWorkflowLoading] = useState(false);
   const [queuePatientId, setQueuePatientId] = useState("");
   const [waitingCheckInDate, setWaitingCheckInDate] = useState(todayValue());
+  const { inWorkspace } = useWorkspaceShell();
 
   const [chartForm, setChartForm] = useState({ patientId: "", chartDate: todayValue(), occlusion: "", oralHygiene: "Fair", plaqueIndex: "", gingivalIndex: "", notes: "" });
   const [toothForm, setToothForm] = useState({ toothNumber: "11", condition: "CARIES", surfaces: [] as string[], materialType: "", notes: "" });
@@ -170,8 +173,8 @@ export default function DentalView() {
       if (action === "queue-patient") setWorkflowPopup("queue");
     };
     const handleWaitingList = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleKey?: string }>).detail;
-      if (detail?.moduleKey !== "dental") return;
+      const detail = (event as CustomEvent<{ moduleKey?: string; departmentId?: string }>).detail;
+      if (detail?.moduleKey !== "dental" && detail?.departmentId !== "DENTAL") return;
       setWorkflowPopup("waiting");
       setWorkflowLoading(true);
       api.get("/opd/queue/board", { params: { departmentId: "DENTAL" } })
@@ -181,7 +184,21 @@ export default function DentalView() {
     };
     window.addEventListener("hmis:dental-sidebar-action", handleSidebarAction);
     window.addEventListener("hmis:open-module-waiting-list", handleWaitingList);
-    return () => {
+    const handleStageSwitch = (stage: string) => {
+    if (stage === "chart") openChart();
+    else if (stage === "tooth") openTooth();
+    else if (stage === "periodontal") openPeriodontal();
+    else if (stage === "plan") openPlan();
+    else if (stage === "procedure") openProcedure();
+    else if (stage === "radiograph") openRadiograph();
+    else if (stage === "interpretation") openInterpretation();
+    else if (stage === "prescription") openPrescription();
+    else if (stage === "instruction") openInstruction();
+    else if (stage === "labCase") { setLabCaseForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId })); setModal("labCase"); }
+    else if (stage === "dentalEscalation") { setDentalEscalationForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId })); setModal("dentalEscalation"); }
+  };
+
+  return () => {
       window.removeEventListener("hmis:dental-sidebar-action", handleSidebarAction);
       window.removeEventListener("hmis:open-module-waiting-list", handleWaitingList);
     };
@@ -227,6 +244,33 @@ export default function DentalView() {
     { label: "Prescriptions", value: totals.prescriptions ?? prescriptions.length, color: "#0891b2", icon: Pill, action: () => openPrescription() },
     { label: "Completed", value: totals.completedProcedures ?? procedures.length, color: "#d97706", icon: CheckCircle2, action: () => openProcedure() },
   ];
+
+  useWorkspaceSectionSync({
+    moduleId: 52,
+    onOverview: () => {
+      setModal("");
+      setWorkflowPopup("");
+    },
+    onAction: (actionId, modalKey) => {
+      const action = modalKey || actionId;
+      setWorkflowPopup("");
+      if (action === "chart") openChart();
+      else if (action === "periodontal") openPeriodontal();
+      else if (action === "plan") openPlan();
+      else if (action === "procedure") openProcedure();
+      else if (action === "radiograph") openRadiograph();
+      else if (action === "interpretation") openInterpretation();
+      else if (action === "prescription") openPrescription();
+      else if (action === "instruction") openInstruction();
+      else if (action === "lab" || action === "labCase") {
+        setLabCaseForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId }));
+        setModal("labCase");
+      } else if (action === "dentalEscalation") {
+        setDentalEscalationForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId }));
+        setModal("dentalEscalation");
+      }
+    },
+  });
 
   const requireChart = () => {
     if (selectedChart?.id) return true;
@@ -433,6 +477,20 @@ export default function DentalView() {
     }
   };
 
+  const handleStageSwitch = (stage: string) => {
+    if (stage === "chart") openChart();
+    else if (stage === "tooth") openTooth();
+    else if (stage === "periodontal") openPeriodontal();
+    else if (stage === "plan") openPlan();
+    else if (stage === "procedure") openProcedure();
+    else if (stage === "radiograph") openRadiograph();
+    else if (stage === "interpretation") openInterpretation();
+    else if (stage === "prescription") openPrescription();
+    else if (stage === "instruction") openInstruction();
+    else if (stage === "labCase") { setLabCaseForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId })); setModal("labCase"); }
+    else if (stage === "dentalEscalation") { setDentalEscalationForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId })); setModal("dentalEscalation"); }
+  };
+
   return (
     <div className="nursing-view dental-view">
       <div className="pv-header">
@@ -442,9 +500,9 @@ export default function DentalView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={load}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="nursing-secondary-btn" onClick={() => setModal("labCase")}><FileText size={14} /> Dental Lab Case</button>
+          {!inWorkspace ? <button type="button" className="nursing-secondary-btn" onClick={() => setModal("labCase")}><FileText size={14} /> Dental Lab Case</button> : null}
           <button type="button" className="nursing-secondary-btn text-red-600 border-red-300 hover:bg-red-50" onClick={() => setModal("dentalEscalation")}><AlertTriangle size={14} /> Emergency Escalation</button>
-          <button type="button" className="nursing-action-btn" onClick={openChart}><Plus size={15} /> New Chart</button>
+          {!inWorkspace ? <button type="button" className="nursing-action-btn" onClick={openChart}><Plus size={15} /> New Chart</button> : null}
           <button type="button" className="nursing-action-btn is-blue" onClick={() => openTooth()}><Activity size={15} /> Chart Tooth</button>
         </div>
       </div>
@@ -549,7 +607,21 @@ export default function DentalView() {
             <div className="dental-teeth-grid">
               {(dentition === "PERMANENT" ? permanentTeeth : deciduousTeeth).map((tooth) => {
                 const status = teethStatus[tooth]?.condition || "SOUND";
-                return (
+                const handleStageSwitch = (stage: string) => {
+    if (stage === "chart") openChart();
+    else if (stage === "tooth") openTooth();
+    else if (stage === "periodontal") openPeriodontal();
+    else if (stage === "plan") openPlan();
+    else if (stage === "procedure") openProcedure();
+    else if (stage === "radiograph") openRadiograph();
+    else if (stage === "interpretation") openInterpretation();
+    else if (stage === "prescription") openPrescription();
+    else if (stage === "instruction") openInstruction();
+    else if (stage === "labCase") { setLabCaseForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId })); setModal("labCase"); }
+    else if (stage === "dentalEscalation") { setDentalEscalationForm((current) => ({ ...current, patientId: selectedPatientId || current.patientId })); setModal("dentalEscalation"); }
+  };
+
+  return (
                   <button key={tooth} type="button" className={`dental-tooth is-${String(status).toLowerCase()}`} onClick={() => openTooth(tooth)}>
                     <span>{tooth}</span><small>{status.replace(/_/g, " ")}</small>
                   </button>
@@ -583,7 +655,7 @@ export default function DentalView() {
                 {selectedActivityRows.length === 0 ? (
                   <tr><td colSpan={5} className="pv-empty">No radiographs, prescriptions, or instruction sheets recorded.</td></tr>
                 ) : selectedActivityRows.map((row) => (
-                  <tr key={`${row.kind}-${row.id}`}><td>{row.kind}</td><td>{row.detail}</td><td><span className="pv-badge is-info">{row.status}</span></td><td>{formatDate(row.recorded)}</td><td>{row.action ? <a className="pv-link-btn" href={row.action}>View PACS</a> : "-"}</td></tr>
+                  <tr key={`${row.kind}-${row.id}`}><td>{row.kind}</td><td>{row.detail}</td><td><span className="pv-badge is-info">{row.status}</span></td><td>{formatDate(row.recorded)}</td><td>{row.action ? <a className="pv-link-btn" href={row.action} target="_blank" rel="noreferrer">View PACS</a> : "-"}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -591,7 +663,7 @@ export default function DentalView() {
         </section>
       </div>
 
-      {modal === "chart" ? <DentalModal tone="success" title="Create Complete Dental Chart" subtitle="Creates an FDI two-digit chart covering permanent and deciduous dentition." onSubmit={saveChart} onClose={() => setModal("")} saving={saving === "chart"} saveText="Create Chart"><div className="dental-form-grid">
+      {modal === "chart" ? <DentalModal tone="success" title="Create Complete Dental Chart" subtitle="Creates an FDI two-digit chart covering permanent and deciduous dentition." onSubmit={saveChart} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "chart"} saveText="Create Chart"><div className="dental-form-grid">
         <Field label="Patient" wide><select required value={chartForm.patientId} onChange={(e) => setChartForm({ ...chartForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
         <Field label="Chart date"><input type="date" value={chartForm.chartDate} onChange={(e) => setChartForm({ ...chartForm, chartDate: e.target.value })} /></Field>
         <Field label="Oral hygiene"><select value={chartForm.oralHygiene} onChange={(e) => setChartForm({ ...chartForm, oralHygiene: e.target.value })}><option>Good</option><option>Fair</option><option>Poor</option></select></Field>
@@ -601,7 +673,7 @@ export default function DentalView() {
         <Field label="Notes" wide><textarea value={chartForm.notes} onChange={(e) => setChartForm({ ...chartForm, notes: e.target.value })} /></Field>
       </div></DentalModal> : null}
 
-      {modal === "tooth" ? <DentalModal tone="info" title={`Chart Tooth ${toothForm.toothNumber}`} subtitle="Select condition, surfaces, material, and notes. Chart updates visually after saving." onSubmit={saveTooth} onClose={() => setModal("")} saving={saving === "tooth"} saveText="Save Tooth"><div className="dental-form-grid">
+      {modal === "tooth" ? <DentalModal tone="info" title={`Chart Tooth ${toothForm.toothNumber}`} subtitle="Select condition, surfaces, material, and notes. Chart updates visually after saving." onSubmit={saveTooth} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "tooth"} saveText="Save Tooth"><div className="dental-form-grid">
         <Field label="Tooth number"><select value={toothForm.toothNumber} onChange={(e) => setToothForm({ ...toothForm, toothNumber: e.target.value })}>{[...permanentTeeth, ...deciduousTeeth].map((tooth) => <option key={tooth}>{tooth}</option>)}</select></Field>
         <Field label="Condition"><select value={toothForm.condition} onChange={(e) => setToothForm({ ...toothForm, condition: e.target.value })}>{conditionOptions.map((item) => <option key={item}>{item}</option>)}</select></Field>
         <Field label="Material type"><input value={toothForm.materialType} onChange={(e) => setToothForm({ ...toothForm, materialType: e.target.value })} placeholder="Composite, amalgam, ceramic..." /></Field>
@@ -609,7 +681,7 @@ export default function DentalView() {
         <Field label="Notes" wide><textarea value={toothForm.notes} onChange={(e) => setToothForm({ ...toothForm, notes: e.target.value })} /></Field>
       </div></DentalModal> : null}
 
-      {modal === "periodontal" ? <DentalModal tone="warning" title="Periodontal Charting" subtitle="Records six-point pocket depths, recession, mobility, furcation, bleeding, and comparison against the last record." onSubmit={savePeriodontal} onClose={() => setModal("")} saving={saving === "periodontal"} saveText="Save Periodontal"><div className="dental-form-grid">
+      {modal === "periodontal" ? <DentalModal tone="warning" title="Periodontal Charting" subtitle="Records six-point pocket depths, recession, mobility, furcation, bleeding, and comparison against the last record." onSubmit={savePeriodontal} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "periodontal"} saveText="Save Periodontal"><div className="dental-form-grid">
         <Field label="Tooth number"><select value={periodontalForm.toothNumber} onChange={(e) => setPeriodontalForm({ ...periodontalForm, toothNumber: e.target.value })}>{permanentTeeth.map((tooth) => <option key={tooth}>{tooth}</option>)}</select></Field>
         {(["mesiobuccal", "buccal", "distobuccal", "mesiolingual", "lingual", "distolingual"] as const).map((key) => <Field key={key} label={`${key} mm`}><input type="number" min="0" value={periodontalForm[key]} onChange={(e) => setPeriodontalForm({ ...periodontalForm, [key]: e.target.value })} /></Field>)}
         <Field label="Recession mm"><input type="number" value={periodontalForm.recessionMm} onChange={(e) => setPeriodontalForm({ ...periodontalForm, recessionMm: e.target.value })} /></Field>
@@ -618,7 +690,7 @@ export default function DentalView() {
         <label className="dental-check"><input type="checkbox" checked={periodontalForm.bleedingOnProbing} onChange={(e) => setPeriodontalForm({ ...periodontalForm, bleedingOnProbing: e.target.checked })} /> Bleeding on probing</label>
       </div></DentalModal> : null}
 
-      {modal === "plan" ? <DentalModal tone="success" title="Treatment Plan and Cost Estimate" subtitle="Uses the charge catalogue to estimate treatment cost and track completed or pending procedures." onSubmit={savePlan} onClose={() => setModal("")} saving={saving === "plan"} saveText="Save Treatment Plan"><div className="dental-form-grid">
+      {modal === "plan" ? <DentalModal tone="success" title="Treatment Plan and Cost Estimate" subtitle="Uses the charge catalogue to estimate treatment cost and track completed or pending procedures." onSubmit={savePlan} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "plan"} saveText="Save Treatment Plan"><div className="dental-form-grid">
         <Field label="Tooth/region"><input value={planForm.toothNumber} onChange={(e) => setPlanForm({ ...planForm, toothNumber: e.target.value })} /></Field>
         <Field label="Procedure"><select value={planForm.procedureCode} onChange={(e) => { const selected = procedureCodes.find(([code]) => code === e.target.value); setPlanForm({ ...planForm, procedureCode: e.target.value, cost: String(selected?.[2] || "") }); }}>{procedureCodes.map(([code, name]) => <option key={code} value={code}>{code} | {name}</option>)}</select></Field>
         <SurfacePicker value={planForm.surfaces} onChange={(next) => setPlanForm({ ...planForm, surfaces: next })} />
@@ -627,7 +699,7 @@ export default function DentalView() {
         <Field label="Plan notes" wide><textarea value={planForm.notes} onChange={(e) => setPlanForm({ ...planForm, notes: e.target.value })} /></Field>
       </div></DentalModal> : null}
 
-      {modal === "procedure" ? <DentalModal tone="teal" title="Record Completed Dental Procedure" subtitle="Saves performed dental work with anaesthesia, materials, complications, and follow-up requirement." onSubmit={saveProcedure} onClose={() => setModal("")} saving={saving === "procedure"} saveText="Save Procedure"><div className="dental-form-grid">
+      {modal === "procedure" ? <DentalModal tone="teal" title="Record Completed Dental Procedure" subtitle="Saves performed dental work with anaesthesia, materials, complications, and follow-up requirement." onSubmit={saveProcedure} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "procedure"} saveText="Save Procedure"><div className="dental-form-grid">
         <Field label="Procedure"><select value={procedureForm.procedureCode} onChange={(e) => setProcedureForm({ ...procedureForm, procedureCode: e.target.value })}>{procedureCodes.map(([code, name]) => <option key={code} value={code}>{code} | {name}</option>)}</select></Field>
         <Field label="Tooth/region"><input value={procedureForm.toothNumber} onChange={(e) => setProcedureForm({ ...procedureForm, toothNumber: e.target.value })} /></Field>
         <SurfacePicker value={procedureForm.surfaces} onChange={(next) => setProcedureForm({ ...procedureForm, surfaces: next })} />
@@ -641,13 +713,13 @@ export default function DentalView() {
         <label className="dental-check"><input type="checkbox" checked={procedureForm.followUpRequired} onChange={(e) => setProcedureForm({ ...procedureForm, followUpRequired: e.target.checked })} /> Follow-up required</label>
       </div></DentalModal> : null}
 
-      {modal === "radiograph" ? <DentalModal tone="blue" title="Dental Radiograph Order" subtitle="Sends periapical, bitewing, or OPG requests to Radiology and links the record to PACS." onSubmit={saveRadiograph} onClose={() => setModal("")} saving={saving === "radiograph"} saveText="Order X-ray"><div className="dental-form-grid">
+      {modal === "radiograph" ? <DentalModal tone="blue" title="Dental Radiograph Order" subtitle="Sends periapical, bitewing, or OPG requests to Radiology and links the record to PACS." onSubmit={saveRadiograph} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "radiograph"} saveText="Order X-ray"><div className="dental-form-grid">
         <Field label="Type"><select value={radiographForm.type} onChange={(e) => setRadiographForm({ ...radiographForm, type: e.target.value })}><option>PERIAPICAL</option><option>BITEWING</option><option>OPG</option></select></Field>
         <Field label="Tooth/region"><input value={radiographForm.toothRegion} onChange={(e) => setRadiographForm({ ...radiographForm, toothRegion: e.target.value })} /></Field>
         <Field label="Clinical indication" wide><textarea required value={radiographForm.clinicalIndication} onChange={(e) => setRadiographForm({ ...radiographForm, clinicalIndication: e.target.value })} /></Field>
       </div></DentalModal> : null}
 
-      {modal === "interpretation" ? <DentalModal tone="purple" title="Radiographic Interpretation" subtitle="Links caries depth, bone levels, root morphology, and pathology interpretation to the dental radiograph." onSubmit={saveInterpretation} onClose={() => setModal("")} saving={saving === "interpretation"} saveText="Save Interpretation"><div className="dental-form-grid">
+      {modal === "interpretation" ? <DentalModal tone="purple" title="Radiographic Interpretation" subtitle="Links caries depth, bone levels, root morphology, and pathology interpretation to the dental radiograph." onSubmit={saveInterpretation} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "interpretation"} saveText="Save Interpretation"><div className="dental-form-grid">
         <Field label="Radiograph order"><select value={interpretationForm.radiographOrderId} onChange={(e) => setInterpretationForm({ ...interpretationForm, radiographOrderId: e.target.value })}>{selectedRadiographs.map((row) => <option key={row.radiographOrderId} value={row.radiographOrderId}>{row.type} | {row.toothRegion}</option>)}</select></Field>
         <Field label="Caries depth"><input value={interpretationForm.cariesDepth} onChange={(e) => setInterpretationForm({ ...interpretationForm, cariesDepth: e.target.value })} /></Field>
         <Field label="Bone levels"><input value={interpretationForm.boneLevels} onChange={(e) => setInterpretationForm({ ...interpretationForm, boneLevels: e.target.value })} /></Field>
@@ -656,7 +728,7 @@ export default function DentalView() {
         <Field label="Interpretation" wide><textarea required value={interpretationForm.interpretation} onChange={(e) => setInterpretationForm({ ...interpretationForm, interpretation: e.target.value })} /></Field>
       </div></DentalModal> : null}
 
-      {modal === "prescription" ? <DentalModal tone="teal" title="Dental Prescription" subtitle="Posts antibiotics, analgesics, or mouthwash to Pharmacy queue for CDSS allergy and interaction checks." onSubmit={savePrescription} onClose={() => setModal("")} saving={saving === "prescription"} saveText="Post Prescription"><div className="dental-form-grid">
+      {modal === "prescription" ? <DentalModal tone="teal" title="Dental Prescription" subtitle="Posts antibiotics, analgesics, or mouthwash to Pharmacy queue for CDSS allergy and interaction checks." onSubmit={savePrescription} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "prescription"} saveText="Post Prescription"><div className="dental-form-grid">
         <Field label="Medication"><input required value={prescriptionForm.medication} onChange={(e) => setPrescriptionForm({ ...prescriptionForm, medication: e.target.value })} /></Field>
         <Field label="Dosage"><input required value={prescriptionForm.dosage} onChange={(e) => setPrescriptionForm({ ...prescriptionForm, dosage: e.target.value })} /></Field>
         <Field label="Frequency"><input value={prescriptionForm.frequency} onChange={(e) => setPrescriptionForm({ ...prescriptionForm, frequency: e.target.value })} /></Field>
@@ -664,13 +736,13 @@ export default function DentalView() {
         <Field label="Notes" wide><textarea value={prescriptionForm.notes} onChange={(e) => setPrescriptionForm({ ...prescriptionForm, notes: e.target.value })} /></Field>
       </div></DentalModal> : null}
 
-      {modal === "instruction" ? <DentalModal tone="info" title="Post-Procedure Instructions" subtitle="Prints standardised dental care instructions and records that written instructions were given." onSubmit={saveInstruction} onClose={() => setModal("")} saving={saving === "instruction"} saveText="Print and Save"><div className="dental-form-grid">
+      {modal === "instruction" ? <DentalModal tone="info" title="Post-Procedure Instructions" subtitle="Prints standardised dental care instructions and records that written instructions were given." onSubmit={saveInstruction} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "instruction"} saveText="Print and Save"><div className="dental-form-grid">
         <Field label="Instruction type"><select value={instructionForm.instructionType} onChange={(e) => setInstructionForm({ ...instructionForm, instructionType: e.target.value })}><option>POST_EXTRACTION</option><option>POST_ROOT_CANAL</option><option>POST_SCALING</option><option>ORTHODONTIC_ADJUSTMENT</option></select></Field>
         <Field label="Related procedure"><select value={instructionForm.procedureId} onChange={(e) => setInstructionForm({ ...instructionForm, procedureId: e.target.value })}><option value="">No procedure selected</option>{selectedProcedures.map((row) => <option key={row.id} value={row.id}>{row.procedureName} | {row.toothNumber}</option>)}</select></Field>
         <Field label="Custom instruction text" wide><textarea value={instructionForm.instructionText} onChange={(e) => setInstructionForm({ ...instructionForm, instructionText: e.target.value })} /></Field>
       </div></DentalModal> : null}
 
-      {modal === "labCase" ? <DentalModal tone="blue" title="Dental Prosthetic Laboratory Case" subtitle="Orders crowns, bridges, dentures, and aligners with shade, material, and target due date." onSubmit={saveLabCase} onClose={() => setModal("")} saving={saving === "lab-case"} saveText="Send to Dental Lab"><div className="dental-form-grid">
+      {modal === "labCase" ? <DentalModal tone="blue" title="Dental Prosthetic Laboratory Case" subtitle="Orders crowns, bridges, dentures, and aligners with shade, material, and target due date." onSubmit={saveLabCase} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "lab-case"} saveText="Send to Dental Lab"><div className="dental-form-grid">
         <Field label="Patient" wide><select required value={labCaseForm.patientId} onChange={(e) => setLabCaseForm({ ...labCaseForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
         <Field label="Restoration Type"><select value={labCaseForm.restorationType} onChange={(e) => setLabCaseForm({ ...labCaseForm, restorationType: e.target.value })}><option value="CERAMIC_CROWN">Ceramic Crown</option><option value="BRIDGE">Fixed Partial Denture (Bridge)</option><option value="DENTURE">Complete / Partial Denture</option><option value="OCCLUSAL_SPLINT">Occlusal Splint / Night Guard</option><option value="ALIGNER">Orthodontic Aligner</option></select></Field>
         <Field label="Tooth / Region"><input value={labCaseForm.toothNumber} onChange={(e) => setLabCaseForm({ ...labCaseForm, toothNumber: e.target.value })} placeholder="e.g. 16, 21-23" /></Field>
@@ -680,7 +752,7 @@ export default function DentalView() {
         <Field label="Lab Instructions" wide><textarea value={labCaseForm.instructions} onChange={(e) => setLabCaseForm({ ...labCaseForm, instructions: e.target.value })} placeholder="Chamfer margin, anatomy instructions, contact tightness..." /></Field>
       </div></DentalModal> : null}
 
-      {modal === "dentalEscalation" ? <DentalModal tone="warning" title="Oral-Maxillofacial Emergency Escalation" subtitle="Rapid STAT escalation for spreading facial cellulitis, Ludwig's angina, hemorrhage, or fractures." onSubmit={saveDentalEscalation} onClose={() => setModal("")} saving={saving === "dental-escalation"} saveText="Initiate Emergency Escalation"><div className="dental-form-grid">
+      {modal === "dentalEscalation" ? <DentalModal tone="warning" title="Oral-Maxillofacial Emergency Escalation" subtitle="Rapid STAT escalation for spreading facial cellulitis, Ludwig's angina, hemorrhage, or fractures." onSubmit={saveDentalEscalation} onClose={() => setModal("")} onStageChange={handleStageSwitch} saving={saving === "dental-escalation"} saveText="Initiate Emergency Escalation"><div className="dental-form-grid">
         <Field label="Patient" wide><select required value={dentalEscalationForm.patientId} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, patientId: e.target.value })}><option value="">Select patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></Field>
         <Field label="Emergency Type"><select value={dentalEscalationForm.emergencyType} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, emergencyType: e.target.value })}><option value="FACIAL_CELLULITIS">Spreading Facial Cellulitis</option><option value="LUDWIGS_ANGINA">Ludwig's Angina (Submandibular)</option><option value="UNCONTROLLED_HEMORRHAGE">Post-Extraction Severe Bleeding</option><option value="JAW_FRACTURE">Mandible / Maxilla Fracture</option></select></Field>
         <Field label="Destination Service"><select value={dentalEscalationForm.destinationService} onChange={(e) => setDentalEscalationForm({ ...dentalEscalationForm, destinationService: e.target.value })}><option value="MAXILLOFACIAL_SURGERY">Maxillofacial Surgery Worklist</option><option value="EMERGENCY_DEPARTMENT">Emergency Department STAT Bay</option><option value="THEATRE">Operating Theatre (Incision & Drainage)</option></select></Field>
@@ -708,23 +780,50 @@ function DentalInfo({ title, rows }: { title: string; rows: Array<[string, React
   return <div className="dental-info-card"><h3>{title}</h3>{rows.map(([label, value]) => <p key={label}><span>{label}</span><strong>{value}</strong></p>)}</div>;
 }
 
-function DentalModal({ tone = "success", title, subtitle, onClose, onSubmit, saving, saveText, children }: { tone?: "success" | "info" | "blue" | "purple" | "warning" | "teal"; title: string; subtitle: string; onClose: () => void; onSubmit: (event: FormEvent) => void; saving: boolean; saveText: string; children: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
-
+function DentalModal({ tone = "success", title, subtitle, onClose, onStageChange, onSubmit, saving, saveText, children }: { tone?: "success" | "info" | "blue" | "purple" | "warning" | "teal"; title: string; subtitle: string; onClose: () => void; onStageChange?: (stage: string) => void; onSubmit: (event: FormEvent) => void; saving: boolean; saveText: string; children: ReactNode }) {
+  const stageKey =
+    title.includes("Create Complete") ? "chart"
+      : title.includes("Chart Tooth") ? "tooth"
+      : title.includes("Periodontal") ? "periodontal"
+      : title.includes("Treatment Plan") ? "plan"
+      : title.includes("Completed Dental") ? "procedure"
+      : title.includes("Radiograph Order") ? "radiograph"
+      : title.includes("Interpretation") ? "interpretation"
+      : title.includes("Prescription") ? "prescription"
+      : title.includes("Instructions") ? "instruction"
+      : title.includes("Laboratory") ? "labCase"
+      : "dentalEscalation";
+  const chipTone = tone === "warning" ? "warn" : "ok";
   return (
-    <div className="module-modal-backdrop dental-modal-backdrop" role="presentation" onClick={onClose}>
-      <form className={`module-modal dental-modal tone-${tone}${expanded ? " is-expanded" : ""}`} onSubmit={onSubmit} onClick={(event) => event.stopPropagation()}>
-        <div className="module-modal-header">
-          <div className="dental-modal-heading"><span className="dental-modal-kicker">DENTAL CLINIC</span><h3><ClipboardList size={19} /> {title}</h3><p>{subtitle}</p></div>
-          <div className="dental-rail-steps" aria-hidden="true"><div className="dental-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="dental-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="dental-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
-          <div className="dental-modal-header-tools"><span className="dental-modal-badge">Clinical form</span><button type="button" className="dental-modal-expand" aria-label={expanded ? `Restore ${title}` : `Expand ${title}`} title={expanded ? "Restore form size" : "Expand form"} onClick={() => setExpanded((current) => !current)}>{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" className="module-modal-close" aria-label={`Close ${title}`} onClick={onClose}><X size={18} /></button></div>
-        </div>
-        {children}
-        <div className="module-modal-footer">
-          <button type="button" className="nursing-secondary-btn dental-cancel-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="nursing-action-btn" disabled={saving}><CheckCircle2 size={15} /> {saving ? "Saving..." : saveText}</button>
-        </div>
-      </form>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Dental Clinic"
+      moduleSubtitle="FDI charting & oral surgery"
+      stages={[
+        { key: "chart", title: "Dental Chart", subtitle: "FDI baseline" },
+        { key: "tooth", title: "Chart Tooth", subtitle: "Surfaces & state" },
+        { key: "periodontal", title: "Periodontal", subtitle: "6-point depths" },
+        { key: "plan", title: "Treatment Plan", subtitle: "Cost estimate" },
+        { key: "procedure", title: "Procedure", subtitle: "Completed work" },
+        { key: "radiograph", title: "Order X-ray", subtitle: "PA / Bitewing / OPG" },
+        { key: "interpretation", title: "Interpretation", subtitle: "Film findings" },
+        { key: "prescription", title: "Prescription", subtitle: "Pharmacy queue" },
+        { key: "instruction", title: "Instructions", subtitle: "Aftercare sheet" },
+        { key: "labCase", title: "Dental Lab", subtitle: "Crowns / dentures" },
+        { key: "dentalEscalation", title: "Escalation", subtitle: "OMFS emergency" },
+      ]}
+      activeStage={stageKey}
+      onStageChange={onStageChange}
+      heading={title}
+      description={subtitle}
+      banner={{ label: "DENTAL CLINIC", title, chip: title.includes("Emergency") ? "STAT" : "FDI", chipTone }}
+      saving={saving}
+      onSubmit={onSubmit}
+      submitLabel={saveText}
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
   );
 }

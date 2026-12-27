@@ -20,6 +20,7 @@ export function VitalsForm({ visitId, patientId, onSuccess }: VitalsFormProps) {
     oxygenSaturation: "",
     weight: "",
     height: "",
+    notes: "",
   });
   
   const [triageResult, setTriageResult] = useState<{ ewsScore: number; triageCategory: string } | null>(null);
@@ -209,12 +210,16 @@ export function VitalsForm({ visitId, patientId, onSuccess }: VitalsFormProps) {
 
       <div className="border border-border rounded-xl p-4 bg-slate-50">
         <h4 className="text-sm font-semibold flex items-center gap-2 mb-2">
-          <User className="w-4 h-4" /> Visual Body Mass Mapping
+          <User className="w-4 h-4" /> Clinical Notes &amp; Localized Pain
         </h4>
-        <p className="text-xs text-muted-foreground mb-4">Click areas to log trauma or localized pain.</p>
-        <div className="flex justify-center items-center h-48 bg-white border border-dashed rounded-lg text-slate-400 text-sm hover:bg-slate-100 cursor-pointer transition">
-          [ Interactive Graphical Body Map Mockup ]
-        </div>
+        <p className="text-xs text-muted-foreground mb-2">Document trauma sites, localized pain, or presenting observations.</p>
+        <textarea
+          rows={3}
+          className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm"
+          value={vitals.notes || ""}
+          onChange={(e) => setVitals({ ...vitals, notes: e.target.value })}
+          placeholder="e.g. Right lower quadrant tenderness, mild ankle swelling..."
+        />
       </div>
 
       <button

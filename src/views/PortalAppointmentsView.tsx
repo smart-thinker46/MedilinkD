@@ -5,7 +5,9 @@ import { ArrowLeft } from "lucide-react";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisAlert } from "../components/workspace/ConfirmDialogProvider";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 export default function PortalAppointmentsView() {
   const router = useRouter();
@@ -46,6 +48,7 @@ export default function PortalAppointmentsView() {
   useEffect(() => {
     loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   useEffect(() => {
     const refresh = () => void loadData();
@@ -145,62 +148,54 @@ export default function PortalAppointmentsView() {
         }
       />
 
-      {addModal && (
-        <div className="module-form-overlay" onClick={() => setAddModal(false)}>
-          <form onSubmit={handleBookAppointment} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon"><ModuleIcon name="event" /></div>
-                <div>
-                  <div className="module-form-kicker">Patient Portal</div>
-                  <h2 className="module-form-title">Simulate Portal Booking</h2>
-                  <p className="module-form-desc">Test the portal appointment creation flow.</p>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setAddModal(false)}>x</button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Patient</label>
-                  <select required className="module-form-input"
-                    value={apptForm.patientId} onChange={(e) => setApptForm({...apptForm, patientId: e.target.value})}>
-                    <option value="">Select Patient...</option>
-                    {patients.map((p: any) => (
-                      <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.patientCode})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Preferred Doctor (Optional)</label>
-                  <select className="module-form-input"
-                    value={apptForm.doctorId} onChange={(e) => setApptForm({...apptForm, doctorId: e.target.value})}>
-                    <option value="">Any Available Doctor</option>
-                    {doctors.map((d: any) => (
-                      <option key={d.id} value={d.id}>Dr. {d.firstName} {d.lastName}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="module-form-field">
-                  <label className="form-label">Date & Time</label>
-                  <input required type="datetime-local" className="module-form-input" 
-                    value={apptForm.dateTime} onChange={(e) => setApptForm({...apptForm, dateTime: e.target.value})} />
-                </div>
-                <div className="module-form-field is-wide">
-                  <label className="form-label">Chief Complaint / Reason</label>
-                  <textarea className="module-form-input" 
-                    value={apptForm.chiefComplaint} onChange={(e) => setApptForm({...apptForm, chiefComplaint: e.target.value})} 
-                    placeholder="e.g. Fever and chills" rows={2} />
-                </div>
-              </div>
-              <div className="module-form-footer">
-                <button type="button" className="form-btn form-btn-cancel" onClick={() => setAddModal(false)}>Cancel</button>
-                <button type="submit" disabled={booking} className="form-btn form-btn-primary module-form-submit">{booking ? "Booking..." : "Book Appointment"}</button>
-              </div>
-            </div>
-          </form>
+      <StagedFormModal
+        open={addModal}
+        onClose={() => setAddModal(false)}
+        moduleTitle="Patient Portal"
+        moduleSubtitle="Appointment booking simulator"
+        stages={[{ key: "booking", title: "Booking Details", subtitle: "Patient, doctor & slot" }]}
+        activeStage="booking"
+        heading="Simulate Portal Booking"
+        description="Test the portal appointment creation flow."
+        onSubmit={handleBookAppointment}
+        submitLabel={booking ? "Booking..." : "Book Appointment"}
+        saving={booking}
+        hidePrevNext
+      >
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide">
+            <label className="form-label">Patient</label>
+            <select required className="module-form-input"
+              value={apptForm.patientId} onChange={(e) => setApptForm({...apptForm, patientId: e.target.value})}>
+              <option value="">Select Patient...</option>
+              {patients.map((p: any) => (
+                <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.patientCode})</option>
+              ))}
+            </select>
+          </div>
+          <div className="module-form-field is-wide">
+            <label className="form-label">Preferred Doctor (Optional)</label>
+            <select className="module-form-input"
+              value={apptForm.doctorId} onChange={(e) => setApptForm({...apptForm, doctorId: e.target.value})}>
+              <option value="">Any Available Doctor</option>
+              {doctors.map((d: any) => (
+                <option key={d.id} value={d.id}>Dr. {d.firstName} {d.lastName}</option>
+              ))}
+            </select>
+          </div>
+          <div className="module-form-field">
+            <label className="form-label">Date & Time</label>
+            <input required type="datetime-local" className="module-form-input"
+              value={apptForm.dateTime} onChange={(e) => setApptForm({...apptForm, dateTime: e.target.value})} />
+          </div>
+          <div className="module-form-field is-wide">
+            <label className="form-label">Chief Complaint / Reason</label>
+            <textarea className="module-form-input"
+              value={apptForm.chiefComplaint} onChange={(e) => setApptForm({...apptForm, chiefComplaint: e.target.value})}
+              placeholder="e.g. Fever and chills" rows={2} />
+          </div>
         </div>
-      )}
+      </StagedFormModal>
     </>
   );
 }

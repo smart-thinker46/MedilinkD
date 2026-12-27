@@ -350,6 +350,13 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
   };
 
   const statusText = String(activeToken?.status || "READY").toUpperCase();
+  const isCheckedInActive =
+    Boolean(activeToken?.patientId) &&
+    ["IN_SERVICE", "IN_CONSULTATION"].includes(statusText);
+  const hasOrderEncounter = Boolean(activeToken?.patientId && activeToken?.visitId);
+  const needsClinicalPatient =
+    ["triage", "consultation", "referral"].includes(modal) && !isCheckedInActive;
+  const needsOrderEncounter = modal === "orders" && !hasOrderEncounter;
   const chipClass = statusText.includes("IN_SERVICE") || statusText.includes("IN_CONSULTATION")
     ? "ok"
     : statusText.includes("WAITING") || statusText.includes("CALLED")
@@ -618,14 +625,14 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
                             className="prf-btn pri prf-btn-sm"
                             disabled={saving}
                             onClick={() =>
-                              String(token.status || "").toUpperCase() === "IN_SERVICE"
+                              ["IN_SERVICE", "IN_CONSULTATION"].includes(String(token.status || "").toUpperCase())
                                 ? onCheckOutWaiting(token)
                                 : onCheckInWaiting(token)
                             }
                           >
                             {saving
                               ? "Updating..."
-                              : String(token.status || "").toUpperCase() === "IN_SERVICE"
+                              : ["IN_SERVICE", "IN_CONSULTATION"].includes(String(token.status || "").toUpperCase())
                                 ? "Check out"
                                 : "Check in"}
                           </button>
@@ -637,8 +644,56 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
               </div>
             )}
 
+            {/* Guidance panel when a clinical form opens without an active checked-in patient */}
+            {(needsClinicalPatient || needsOrderEncounter) && (
+              <div className="prf-panel">
+                <div className="prf-note warn" style={{ marginBottom: "12px" }}>
+                  <b>
+                    {needsOrderEncounter
+                      ? "Active OPD encounter required for clinical orders"
+                      : activeToken?.patientId
+                        ? "Check in the selected patient to unlock this form"
+                        : "No patient checked in for OPD clinical work"}
+                  </b>
+                  <span>
+                    {needsOrderEncounter
+                      ? "Select and check in a patient from the OPD Waiting List so this order links to an active encounter."
+                      : activeToken?.patientId
+                        ? `${patientName} is currently ${statusText}. Check the patient in first before saving ${activeStage.title}.`
+                        : "Open the Waiting & Check-In step to select and check in a patient before documenting clinical forms."}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {activeToken?.patientId && !isCheckedInActive && (
+                    <button
+                      type="button"
+                      className="prf-btn pri"
+                      disabled={saving}
+                      onClick={() => onCheckInWaiting(activeToken)}
+                    >
+                      {saving ? "Checking in..." : `Check In ${patientName}`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`prf-btn ${activeToken?.patientId && !isCheckedInActive ? "" : "pri"}`}
+                    onClick={() => handleStageSwitch("waiting")}
+                  >
+                    Open Waiting &amp; Check-In
+                  </button>
+                  <button
+                    type="button"
+                    className="prf-btn ghost"
+                    onClick={() => handleStageSwitch("queue")}
+                  >
+                    Queue a Patient
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* 3. TRIAGE ASSESSMENT */}
-            {modal === "triage" && (
+            {modal === "triage" && !needsClinicalPatient && (
               <div className="prf-panel">
                 <section className="prf-group" style={{ paddingTop: "8px" }}>
                   <h3>Presenting complaint &amp; acuity</h3>
@@ -949,7 +1004,7 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
             )}
 
             {/* 4. CONSULTATION WORKBENCH */}
-            {modal === "consultation" && (
+            {modal === "consultation" && !needsClinicalPatient && (
               <div className="prf-panel">
                 <div className="prf-note" style={{ marginBottom: "12px" }}>
                   <b>
@@ -1385,7 +1440,7 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
             )}
 
             {/* 5. CLINICAL ORDERS */}
-            {modal === "orders" && (
+            {modal === "orders" && !needsOrderEncounter && (
               <div className="prf-panel">
                 <section className="prf-group" style={{ paddingTop: "8px" }}>
                   <h3>Order classification</h3>
@@ -1502,7 +1557,7 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
             )}
 
             {/* 6. REFERRAL & DISPOSITION */}
-            {modal === "referral" && (
+            {modal === "referral" && !needsClinicalPatient && (
               <div className="prf-panel">
                 <section className="prf-group" style={{ paddingTop: "8px" }}>
                   <h3>Referral destination &amp; urgency</h3>
@@ -1646,7 +1701,7 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
                 </button>
               )}
 
-              {modal === "triage" && (
+              {modal === "triage" && !needsClinicalPatient && (
                 <button
                   type="button"
                   className="prf-btn pri"
@@ -1657,7 +1712,7 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
                 </button>
               )}
 
-              {modal === "consultation" && (
+              {modal === "consultation" && !needsClinicalPatient && (
                 <>
                   <button type="button" className="prf-btn" onClick={onCheckReadiness}>
                     Check Readiness
@@ -1679,7 +1734,7 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
                 </>
               )}
 
-              {modal === "orders" && (
+              {modal === "orders" && !needsOrderEncounter && (
                 <button
                   type="button"
                   className="prf-btn pri"
@@ -1690,7 +1745,7 @@ export function OpdWorkflowFormsModal(props: OpdWorkflowFormsModalProps) {
                 </button>
               )}
 
-              {modal === "referral" && (
+              {modal === "referral" && !needsClinicalPatient && (
                 <button
                   type="button"
                   className="prf-btn pri"

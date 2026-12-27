@@ -11,11 +11,12 @@ import {
   Send,
   ShieldCheck,
   Timer,
-  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { fetchQueueBoard } from "../lib/apiClient";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || "http://localhost:3000";
 
@@ -193,6 +194,25 @@ export default function ReferralsView() {
     setLastRelay(null);
     setModal("outgoing");
   };
+
+  useWorkspaceSectionSync({
+    moduleId: 55,
+    onOverview: () => {
+      setModal("");
+      setWaitingListOpen(false);
+    },
+    onAction: (action) => {
+      setWaitingListOpen(false);
+      if (action === "outgoing") {
+        openOutgoing();
+      } else if (action === "incoming") {
+        setModal("incoming");
+      } else if (action === "availability") {
+        setAvailabilityForm((current) => ({ ...current, facilityId: current.facilityId || selectedFacility?.id || "" }));
+        setModal("availability");
+      }
+    },
+  });
 
   const loadEmrContext = async () => {
     if (!outgoingForm.patientId.trim()) {
@@ -463,69 +483,89 @@ export default function ReferralsView() {
         </ReferralModal>
       ) : null}
 
-      {modal === "outgoing" ? (
-        <ReferralModal title="Generate Electronic Referral Letter" tone="green" onClose={() => setModal("")}>
-          <form className="referrals-form" onSubmit={createOutgoing}>
-            <Field label="Patient ID"><input required value={outgoingForm.patientId} onChange={(event) => setOutgoingForm({ ...outgoingForm, patientId: event.target.value })} /></Field>
-            <Field label="Encounter / Visit ID"><input value={outgoingForm.encounterId} onChange={(event) => setOutgoingForm({ ...outgoingForm, encounterId: event.target.value })} /></Field>
-            <Field label="Referring Doctor ID"><input value={outgoingForm.referringDoctorId} onChange={(event) => setOutgoingForm({ ...outgoingForm, referringDoctorId: event.target.value })} /></Field>
-            <div className="referrals-form-line"><button type="button" className="referrals-mini-btn" onClick={() => void loadEmrContext()} disabled={saving === "emr"}>Load EMR Context</button><small>{emrContext ? `${emrContext.diagnoses?.length || 0} diagnoses, ${emrContext.investigations?.length || 0} results, ${emrContext.medications?.length || 0} medicines loaded` : "Pulls demographics, diagnoses, results, and medication list."}</small></div>
-            <Field label="Receiving Facility" wide><input required list="referral-facility-options" placeholder="Search connected facilities or enter a facility" value={outgoingForm.receivingFacilityName} onChange={(event) => {
-              const facility = facilities.find((row) => row.facilityName === event.target.value);
-              setOutgoingForm((current) => ({
-                ...current,
-                receivingFacilityName: event.target.value,
-                receivingFacilityMfl: facility?.mflCode || current.receivingFacilityMfl,
-                receivingSpecialist: facility?.specialties?.[0] || current.receivingSpecialist,
-              }));
-            }} /><datalist id="referral-facility-options">{facilities.map((facility) => <option key={facility.id} value={facility.facilityName}>{facility.mflCode || ""}</option>)}</datalist></Field>
-            <Field label="MFL Code"><input value={outgoingForm.receivingFacilityMfl} onChange={(event) => setOutgoingForm({ ...outgoingForm, receivingFacilityMfl: event.target.value })} /></Field>
-            <Field label="Specialist / Unit"><input value={outgoingForm.receivingSpecialist} onChange={(event) => setOutgoingForm({ ...outgoingForm, receivingSpecialist: event.target.value })} /></Field>
-            <Field label="Urgency"><select value={outgoingForm.urgency} onChange={(event) => setOutgoingForm({ ...outgoingForm, urgency: event.target.value })}><option>ROUTINE</option><option>SOON</option><option>URGENT</option><option>EMERGENCY</option><option>CRITICAL</option></select></Field>
-            <Field label="Clinical Reason" wide><textarea required value={outgoingForm.reason} onChange={(event) => setOutgoingForm({ ...outgoingForm, reason: event.target.value })} /></Field>
-            <Field label="Clinical Question / Management Request" wide><textarea required value={outgoingForm.clinicalQuestion} onChange={(event) => setOutgoingForm({ ...outgoingForm, clinicalQuestion: event.target.value })} /></Field>
-            <Field label="Selected Investigation Results" wide><textarea value={outgoingForm.selectedInvestigations} onChange={(event) => setOutgoingForm({ ...outgoingForm, selectedInvestigations: event.target.value })} /></Field>
-            <Field label="Transport Mode"><select value={outgoingForm.transportMode} onChange={(event) => setOutgoingForm({ ...outgoingForm, transportMode: event.target.value })}><option>AMBULANCE</option><option>PRIVATE</option><option>PATIENT_OWN_TRANSPORT</option><option>AIR_AMBULANCE</option></select></Field>
-            <Field label="Estimated Wait Minutes"><input type="number" min="0" value={outgoingForm.estimatedWaitMinutes} onChange={(event) => setOutgoingForm({ ...outgoingForm, estimatedWaitMinutes: event.target.value })} /></Field>
-            <label className="referrals-check"><input type="checkbox" checked={outgoingForm.transmitNow} onChange={(event) => setOutgoingForm({ ...outgoingForm, transmitNow: event.target.checked })} /> Transmit immediately through Medilink Relay</label>
-            <label className="referrals-check"><input type="checkbox" checked={outgoingForm.autoAccept} onChange={(event) => setOutgoingForm({ ...outgoingForm, autoAccept: event.target.checked })} /> Demo-only automatic acknowledgement (leave off in production)</label>
-            <div className="referrals-modal-actions"><button type="button" className="referrals-btn is-muted" onClick={() => setModal("")}>Cancel</button><button type="submit" className="referrals-btn is-green" disabled={saving === "outgoing"}>{saving === "outgoing" ? "Saving..." : "Generate Letter"}</button></div>
-          </form>
-        </ReferralModal>
-      ) : null}
+      {modal ? (
+        <StagedFormModal
+          open={Boolean(modal)}
+          onClose={() => setModal("")}
+          moduleTitle="Referral Management"
+          moduleSubtitle="Inter-facility & specialty flow"
+          stages={[
+            { key: "outgoing", title: "Outgoing Referral", subtitle: "Letter & relay", heading: "Generate Electronic Referral Letter", description: "Pull EMR context, choose receiving facility & urgency, and transmit via Medilink Relay." },
+            { key: "incoming", title: "Incoming Referral", subtitle: "Receive & triage", heading: "Receive Incoming Referral", description: "Log an external referral arriving from a sending facility and queue for specialist intake." },
+            { key: "availability", title: "Availability", subtitle: "Beds & blood bank", heading: "Update Facility Availability", description: "Maintain ICU beds, O-negative blood stock, and accepting specialist status." },
+          ]}
+          activeStage={modal}
+          onStageChange={(stage) => setModal(stage as "" | "outgoing" | "incoming" | "availability")}
+          banner={{
+            label: "REFERRAL CONTEXT",
+            title: selectedFacility?.facilityName || "Connected Network",
+            line: selectedFacility?.mflCode ? `MFL: ${selectedFacility.mflCode}` : `${facilities.length} connected facilities`,
+            chip: modal.toUpperCase(),
+            chipTone: modal === "outgoing" ? "ok" : "mid",
+          }}
+          saving={saving === modal}
+          onSubmit={modal === "outgoing" ? createOutgoing : modal === "incoming" ? receiveIncoming : updateAvailability}
+          submitLabel={modal === "outgoing" ? "Generate Letter" : modal === "incoming" ? "Queue Referral" : "Update Availability"}
+        >
+          {modal === "outgoing" ? (
+            <div className="referrals-form">
+              <Field label="Patient ID *"><input required value={outgoingForm.patientId} onChange={(event) => setOutgoingForm({ ...outgoingForm, patientId: event.target.value })} /></Field>
+              <Field label="Encounter / Visit ID"><input value={outgoingForm.encounterId} onChange={(event) => setOutgoingForm({ ...outgoingForm, encounterId: event.target.value })} /></Field>
+              <Field label="Referring Doctor ID"><input value={outgoingForm.referringDoctorId} onChange={(event) => setOutgoingForm({ ...outgoingForm, referringDoctorId: event.target.value })} /></Field>
+              <div className="wide" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", background: "var(--sheet)", borderRadius: 7, border: "1px solid var(--line)" }}>
+                <button type="button" className="prf-btn" style={{ height: 32 }} onClick={() => void loadEmrContext()} disabled={saving === "emr"}>Load EMR Context</button>
+                <small style={{ color: "var(--muted)" }}>{emrContext ? `${emrContext.diagnoses?.length || 0} diagnoses, ${emrContext.investigations?.length || 0} results, ${emrContext.medications?.length || 0} medicines loaded` : "Pulls demographics, diagnoses, results, and medication list."}</small>
+              </div>
+              <Field label="Receiving Facility *" wide><input required list="referral-facility-options" placeholder="Search connected facilities or enter a facility" value={outgoingForm.receivingFacilityName} onChange={(event) => {
+                const facility = facilities.find((row) => row.facilityName === event.target.value);
+                setOutgoingForm((current) => ({
+                  ...current,
+                  receivingFacilityName: event.target.value,
+                  receivingFacilityMfl: facility?.mflCode || current.receivingFacilityMfl,
+                  receivingSpecialist: facility?.specialties?.[0] || current.receivingSpecialist,
+                }));
+              }} /><datalist id="referral-facility-options">{facilities.map((facility) => <option key={facility.id} value={facility.facilityName}>{facility.mflCode || ""}</option>)}</datalist></Field>
+              <Field label="MFL Code"><input value={outgoingForm.receivingFacilityMfl} onChange={(event) => setOutgoingForm({ ...outgoingForm, receivingFacilityMfl: event.target.value })} /></Field>
+              <Field label="Specialist / Unit"><input value={outgoingForm.receivingSpecialist} onChange={(event) => setOutgoingForm({ ...outgoingForm, receivingSpecialist: event.target.value })} /></Field>
+              <Field label="Urgency"><select value={outgoingForm.urgency} onChange={(event) => setOutgoingForm({ ...outgoingForm, urgency: event.target.value })}><option>ROUTINE</option><option>SOON</option><option>URGENT</option><option>EMERGENCY</option><option>CRITICAL</option></select></Field>
+              <Field label="Transport Mode"><select value={outgoingForm.transportMode} onChange={(event) => setOutgoingForm({ ...outgoingForm, transportMode: event.target.value })}><option>AMBULANCE</option><option>PRIVATE</option><option>PATIENT_OWN_TRANSPORT</option><option>AIR_AMBULANCE</option></select></Field>
+              <Field label="Estimated Wait Minutes"><input type="number" min="0" value={outgoingForm.estimatedWaitMinutes} onChange={(event) => setOutgoingForm({ ...outgoingForm, estimatedWaitMinutes: event.target.value })} /></Field>
+              <Field label="Clinical Reason *" wide><textarea required value={outgoingForm.reason} onChange={(event) => setOutgoingForm({ ...outgoingForm, reason: event.target.value })} /></Field>
+              <Field label="Clinical Question / Management Request *" wide><textarea required value={outgoingForm.clinicalQuestion} onChange={(event) => setOutgoingForm({ ...outgoingForm, clinicalQuestion: event.target.value })} /></Field>
+              <Field label="Selected Investigation Results" wide><textarea value={outgoingForm.selectedInvestigations} onChange={(event) => setOutgoingForm({ ...outgoingForm, selectedInvestigations: event.target.value })} /></Field>
+              <label className="referrals-check wide"><input type="checkbox" checked={outgoingForm.transmitNow} onChange={(event) => setOutgoingForm({ ...outgoingForm, transmitNow: event.target.checked })} /> Transmit immediately through Medilink Relay</label>
+              <label className="referrals-check wide"><input type="checkbox" checked={outgoingForm.autoAccept} onChange={(event) => setOutgoingForm({ ...outgoingForm, autoAccept: event.target.checked })} /> Demo-only automatic acknowledgement (leave off in production)</label>
+            </div>
+          ) : null}
 
-      {modal === "incoming" ? (
-        <ReferralModal title="Receive Incoming Referral" tone="blue" onClose={() => setModal("")}>
-          <form className="referrals-form" onSubmit={receiveIncoming}>
-            <Field label="Sending Facility"><input required value={incomingForm.sendingFacilityName} onChange={(event) => setIncomingForm({ ...incomingForm, sendingFacilityName: event.target.value })} /></Field>
-            <Field label="Sending Doctor"><input value={incomingForm.sendingDoctor} onChange={(event) => setIncomingForm({ ...incomingForm, sendingDoctor: event.target.value })} /></Field>
-            <Field label="Doctor Phone"><input value={incomingForm.sendingDoctorPhone} onChange={(event) => setIncomingForm({ ...incomingForm, sendingDoctorPhone: event.target.value })} /></Field>
-            <Field label="Patient Name"><input required value={incomingForm.patientName} onChange={(event) => setIncomingForm({ ...incomingForm, patientName: event.target.value })} /></Field>
-            <Field label="Patient Age"><input type="number" value={incomingForm.patientAge} onChange={(event) => setIncomingForm({ ...incomingForm, patientAge: event.target.value })} /></Field>
-            <Field label="Gender"><select value={incomingForm.patientGender} onChange={(event) => setIncomingForm({ ...incomingForm, patientGender: event.target.value })}><option>UNKNOWN</option><option>MALE</option><option>FEMALE</option><option>OTHER</option></select></Field>
-            <Field label="Urgency"><select value={incomingForm.urgency} onChange={(event) => setIncomingForm({ ...incomingForm, urgency: event.target.value })}><option>ROUTINE</option><option>SOON</option><option>URGENT</option><option>EMERGENCY</option><option>CRITICAL</option></select></Field>
-            <Field label="Specialty Required"><input value={incomingForm.specialtyRequired} onChange={(event) => setIncomingForm({ ...incomingForm, specialtyRequired: event.target.value })} /></Field>
-            <Field label="Expected Arrival"><input type="datetime-local" value={incomingForm.expectedArrival} onChange={(event) => setIncomingForm({ ...incomingForm, expectedArrival: event.target.value })} /></Field>
-            <Field label="Referral Reason" wide><textarea required value={incomingForm.referralReason} onChange={(event) => setIncomingForm({ ...incomingForm, referralReason: event.target.value })} /></Field>
-            <Field label="Clinical Summary" wide><textarea value={incomingForm.clinicalSummary} onChange={(event) => setIncomingForm({ ...incomingForm, clinicalSummary: event.target.value })} /></Field>
-            <div className="referrals-modal-actions"><button type="button" className="referrals-btn is-muted" onClick={() => setModal("")}>Cancel</button><button type="submit" className="referrals-btn is-blue" disabled={saving === "incoming"}>{saving === "incoming" ? "Saving..." : "Queue Referral"}</button></div>
-          </form>
-        </ReferralModal>
-      ) : null}
+          {modal === "incoming" ? (
+            <div className="referrals-form">
+              <Field label="Sending Facility *"><input required value={incomingForm.sendingFacilityName} onChange={(event) => setIncomingForm({ ...incomingForm, sendingFacilityName: event.target.value })} /></Field>
+              <Field label="Sending Doctor"><input value={incomingForm.sendingDoctor} onChange={(event) => setIncomingForm({ ...incomingForm, sendingDoctor: event.target.value })} /></Field>
+              <Field label="Doctor Phone"><input value={incomingForm.sendingDoctorPhone} onChange={(event) => setIncomingForm({ ...incomingForm, sendingDoctorPhone: event.target.value })} /></Field>
+              <Field label="Patient Name *"><input required value={incomingForm.patientName} onChange={(event) => setIncomingForm({ ...incomingForm, patientName: event.target.value })} /></Field>
+              <Field label="Patient Age"><input type="number" min="0" value={incomingForm.patientAge} onChange={(event) => setIncomingForm({ ...incomingForm, patientAge: event.target.value })} /></Field>
+              <Field label="Gender"><select value={incomingForm.patientGender} onChange={(event) => setIncomingForm({ ...incomingForm, patientGender: event.target.value })}><option>UNKNOWN</option><option>MALE</option><option>FEMALE</option><option>OTHER</option></select></Field>
+              <Field label="Urgency"><select value={incomingForm.urgency} onChange={(event) => setIncomingForm({ ...incomingForm, urgency: event.target.value })}><option>ROUTINE</option><option>SOON</option><option>URGENT</option><option>EMERGENCY</option><option>CRITICAL</option></select></Field>
+              <Field label="Specialty Required"><input value={incomingForm.specialtyRequired} onChange={(event) => setIncomingForm({ ...incomingForm, specialtyRequired: event.target.value })} /></Field>
+              <Field label="Expected Arrival"><input type="datetime-local" value={incomingForm.expectedArrival} onChange={(event) => setIncomingForm({ ...incomingForm, expectedArrival: event.target.value })} /></Field>
+              <Field label="Referral Reason *" wide><textarea required value={incomingForm.referralReason} onChange={(event) => setIncomingForm({ ...incomingForm, referralReason: event.target.value })} /></Field>
+              <Field label="Clinical Summary" wide><textarea value={incomingForm.clinicalSummary} onChange={(event) => setIncomingForm({ ...incomingForm, clinicalSummary: event.target.value })} /></Field>
+            </div>
+          ) : null}
 
-      {modal === "availability" ? (
-        <ReferralModal title="Update Facility Availability" tone="blue" onClose={() => setModal("")}>
-          <form className="referrals-form" onSubmit={updateAvailability}>
-            <Field label="Facility" wide><select value={availabilityForm.facilityId || selectedFacility?.id || ""} onChange={(event) => setAvailabilityForm({ ...availabilityForm, facilityId: event.target.value })}>{facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.facilityName}</option>)}</select></Field>
-            <Field label="ICU Beds Available"><input type="number" min="0" value={availabilityForm.icuBedsAvailable} onChange={(event) => setAvailabilityForm({ ...availabilityForm, icuBedsAvailable: event.target.value })} /></Field>
-            <Field label="O-Negative Units"><input type="number" min="0" value={availabilityForm.oNegativeUnits} onChange={(event) => setAvailabilityForm({ ...availabilityForm, oNegativeUnits: event.target.value })} /></Field>
-            <Field label="Blood Bank Status"><select value={availabilityForm.bloodBankStatus} onChange={(event) => setAvailabilityForm({ ...availabilityForm, bloodBankStatus: event.target.value })}><option>AVAILABLE</option><option>LOW_STOCK</option><option>OUT_OF_STOCK</option></select></Field>
-            <Field label="Available Specialists" wide><input value={availabilityForm.availableSpecialists} onChange={(event) => setAvailabilityForm({ ...availabilityForm, availableSpecialists: event.target.value })} /></Field>
-            <label className="referrals-check"><input type="checkbox" checked={availabilityForm.acceptingReferrals} onChange={(event) => setAvailabilityForm({ ...availabilityForm, acceptingReferrals: event.target.checked })} /> Facility accepting referrals</label>
-            <label className="referrals-check"><input type="checkbox" checked={availabilityForm.neurosurgeryAccepting} onChange={(event) => setAvailabilityForm({ ...availabilityForm, neurosurgeryAccepting: event.target.checked })} /> Neurosurgery accepting referrals</label>
-            <div className="referrals-modal-actions"><button type="button" className="referrals-btn is-muted" onClick={() => setModal("")}>Cancel</button><button type="submit" className="referrals-btn is-blue" disabled={saving === "availability"}>{saving === "availability" ? "Saving..." : "Update Availability"}</button></div>
-          </form>
-        </ReferralModal>
+          {modal === "availability" ? (
+            <div className="referrals-form">
+              <Field label="Facility" wide><select value={availabilityForm.facilityId || selectedFacility?.id || ""} onChange={(event) => setAvailabilityForm({ ...availabilityForm, facilityId: event.target.value })}>{facilities.map((facility) => <option key={facility.id} value={facility.id}>{facility.facilityName}</option>)}</select></Field>
+              <Field label="ICU Beds Available"><input type="number" min="0" value={availabilityForm.icuBedsAvailable} onChange={(event) => setAvailabilityForm({ ...availabilityForm, icuBedsAvailable: event.target.value })} /></Field>
+              <Field label="O-Negative Units"><input type="number" min="0" value={availabilityForm.oNegativeUnits} onChange={(event) => setAvailabilityForm({ ...availabilityForm, oNegativeUnits: event.target.value })} /></Field>
+              <Field label="Blood Bank Status"><select value={availabilityForm.bloodBankStatus} onChange={(event) => setAvailabilityForm({ ...availabilityForm, bloodBankStatus: event.target.value })}><option>AVAILABLE</option><option>LOW_STOCK</option><option>OUT_OF_STOCK</option></select></Field>
+              <Field label="Available Specialists" wide><input value={availabilityForm.availableSpecialists} onChange={(event) => setAvailabilityForm({ ...availabilityForm, availableSpecialists: event.target.value })} /></Field>
+              <label className="referrals-check wide"><input type="checkbox" checked={availabilityForm.acceptingReferrals} onChange={(event) => setAvailabilityForm({ ...availabilityForm, acceptingReferrals: event.target.checked })} /> Facility accepting referrals</label>
+              <label className="referrals-check wide"><input type="checkbox" checked={availabilityForm.neurosurgeryAccepting} onChange={(event) => setAvailabilityForm({ ...availabilityForm, neurosurgeryAccepting: event.target.checked })} /> Neurosurgery accepting referrals</label>
+            </div>
+          ) : null}
+        </StagedFormModal>
       ) : null}
     </main>
   );
@@ -546,15 +586,20 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
 
 function ReferralModal({ title, tone, onClose, children }: { title: string; tone: "green" | "blue"; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="referrals-modal-backdrop" role="presentation">
-      <section className={`referrals-modal ${tone}`}>
-        <header>
-          <div><span>Referral Management</span><h2>{title}</h2></div>
-          <div className="referrals-rail-steps" aria-hidden="true"><div className="referrals-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="referrals-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="referrals-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div>
-          <button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button>
-        </header>
-        {children}
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Referral Management"
+      moduleSubtitle="Inter-facility referrals & queue"
+      stages={[{ key: "waiting", title, subtitle: "Active referral queue" }]}
+      activeStage="waiting"
+      banner={{ label: "REFERRALS", title, chip: "ACTIVE", chipTone: tone === "green" ? "ok" : "mid" }}
+      heading={title}
+      description="Review queued referral patients and dispatch intake actions."
+      hideFooter
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
   );
 }

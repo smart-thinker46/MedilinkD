@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { fetchQueueBoard, fetchQueueAnalytics, callNextQueueToken, overrideQueuePriority, createQueueToken, queueCounterSession, apiFetch } from "../lib/apiClient";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { UsersRound, Bell, Calendar, Search, Monitor, Settings } from "lucide-react";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { StatusBadge } from "../components/workspace/WorkspaceUi";
 import { QueuePublicDisplayBoard } from "../components/queue/QueuePublicDisplayBoard";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 function Icon({ type, size = 16 }: { type?: string; size?: number }) {
   if (type === "users") return <UsersRound size={size} />;
@@ -126,6 +129,8 @@ export default function QueueManagementView() {
       setNotice(msg);
     }
   }, [selectedDept]);
+  useLiveRefresh(() => void loadQueue(), { intervalMs: showDisplayBoard ? 4000 : 30000 });
+
   useEffect(() => {
     void loadQueue();
     const intervalMs = showDisplayBoard ? 4000 : 30000;
@@ -162,10 +167,21 @@ export default function QueueManagementView() {
     return () => window.removeEventListener("hmis:open-module-waiting-list", handleOpenWaiting);
   }, [loadQueue]);
 
+  useWorkspaceSectionSync({
+    moduleId: 28,
+    onOverview: () => {
+      setActiveFormKey(null);
+      setShowDisplayBoard(false);
+      setWaitingListOpen(false);
+    },
+  });
+
   useEffect(() => {
     const handleSidebarAction = (event: Event) => {
       const action = String((event as CustomEvent<{ action?: string }>).detail?.action || "");
       if (action === "monitor-patients") {
+        setShowDisplayBoard(false);
+        setWaitingListOpen(false);
         document.querySelector(".queue-web-view .pv-table-wrap")?.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
@@ -185,6 +201,16 @@ export default function QueueManagementView() {
       if (action === "token-issuance") {
         setFormValues({});
         setActiveFormKey("token");
+        return;
+      }
+      if (action === "counter-config") {
+        setFormValues({});
+        setActiveFormKey("counter");
+        return;
+      }
+      if (action === "display-board") {
+        setWaitingListOpen(false);
+        setShowDisplayBoard(true);
       }
     };
     window.addEventListener("hmis:queue-sidebar-action", handleSidebarAction);
@@ -464,20 +490,37 @@ export default function QueueManagementView() {
         syncError={displaySyncError}
         onRefresh={() => void loadQueue()}
       />
-      {activeForm ? (
-        <div className="module-form-overlay queue-form-overlay" role="dialog" aria-modal="true" onClick={() => setActiveFormKey(null)}>
-          <div className="module-form-panel queue-form-panel" style={{ "--queue-accent": activeForm.accent } as React.CSSProperties} onClick={(event) => event.stopPropagation()}>
-            <div className="module-form-header queue-form-header"><div className="module-form-heading queue-form-title-wrap"><div className="module-form-icon queue-form-icon"><Icon type={activeForm.icon} size={24} /></div><div><p className="module-form-kicker">Queue Management</p><h2 className="module-form-title">{activeForm.title}</h2></div></div><button type="button" className="modal-close-btn queue-form-close" onClick={() => setActiveFormKey(null)} aria-label="Close form">×</button></div>
-            <div className="module-form-intro queue-form-intro">{activeForm.description}</div>
-            <form className="module-form-body queue-form-body" onSubmit={submitForm}>
-              <div className="module-form-grid queue-form-grid">
-                {activeForm.fields.map((field) => <label key={field.key} className="module-form-field queue-form-field"><span className="form-label">{field.label}{field.required ? <span className="module-form-required">*</span> : null}</span><small>{field.note}</small>{renderField(field)}</label>)}
-              </div>
-              <div className="module-form-footer queue-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setActiveFormKey(null)}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit">{activeForm.submitLabel}</button></div>
-            </form>
+      <StagedFormModal
+        open={Boolean(activeForm)}
+        onClose={() => setActiveFormKey(null)}
+        moduleTitle="Queue Management"
+        moduleSubtitle="Tokens, counters & live dispatch"
+        stages={[
+          { key: "token", title: "Issue Token", subtitle: "Create queue ticket" },
+          { key: "counter", title: "Counter Session", subtitle: "Open or close desk" },
+        ]}
+        activeStage={activeForm?.key || "token"}
+        onStageChange={(next) => {
+          if (next === "token" || next === "counter") setActiveFormKey(next);
+        }}
+        heading={activeForm?.title || "Queue Form"}
+        description={activeForm?.description}
+        onSubmit={submitForm}
+        submitLabel={activeForm?.submitLabel || "Submit"}
+        hidePrevNext
+      >
+        {activeForm ? (
+          <div className="module-form-grid queue-form-grid">
+            {activeForm.fields.map((field) => (
+              <label key={field.key} className="module-form-field queue-form-field">
+                <span className="form-label">{field.label}{field.required ? <span className="module-form-required">*</span> : null}</span>
+                <small>{field.note}</small>
+                {renderField(field)}
+              </label>
+            ))}
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </StagedFormModal>
 
       <FormDialog
         open={waitingListOpen}

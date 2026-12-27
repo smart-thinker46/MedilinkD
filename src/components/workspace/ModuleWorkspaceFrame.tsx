@@ -191,12 +191,13 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
     setInlineRecord(null);
     setInlineOrderDest(null);
 
+    let sectionHandled = false;
     if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("hmis:workspace-section-select", {
-          detail: { moduleId, itemId: item.id, target: item.target },
-        }),
-      );
+      const sectionEvent = new CustomEvent("hmis:workspace-section-select", {
+        cancelable: true,
+        detail: { moduleId, itemId: item.id, target: item.target },
+      });
+      sectionHandled = !window.dispatchEvent(sectionEvent);
     }
 
     const { target } = item;
@@ -238,14 +239,18 @@ export function ModuleWorkspaceFrame({ moduleId, children, userRole }: ModuleWor
     }
 
     if (target.kind === "action") {
+      if (sectionHandled) return;
+      let handledByListener = false;
       if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("hmis:workspace-action-select", {
-            detail: { moduleId, actionId: item.id, modalKey: target.modalKey, label: target.buttonMatch },
-          }),
-        );
+        const actionEvent = new CustomEvent("hmis:workspace-action-select", {
+          cancelable: true,
+          detail: { moduleId, actionId: item.id, modalKey: target.modalKey, label: target.buttonMatch },
+        });
+        handledByListener = !window.dispatchEvent(actionEvent);
       }
-      triggerMatchingDomControl(target.buttonMatch);
+      if (!handledByListener) {
+        triggerMatchingDomControl(target.buttonMatch);
+      }
     }
   };
 

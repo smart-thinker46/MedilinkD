@@ -76,7 +76,10 @@ export function useWorkspaceSectionSync<T extends string>({
         return;
       }
       if (target?.kind === "action") {
-        handleAction?.(detail.itemId || "", target.modalKey, target.buttonMatch);
+        if (handleAction) {
+          event.preventDefault();
+          handleAction(detail.itemId || "", target.modalKey, target.buttonMatch);
+        }
       }
     };
 
@@ -94,7 +97,10 @@ export function useWorkspaceSectionSync<T extends string>({
         event as CustomEvent<{ moduleId?: number; actionId?: string; modalKey?: string; label?: string }>
       ).detail;
       if (!detail || !matchesModule(detail.moduleId)) return;
-      callbacksRef.current.onAction?.(detail.actionId || "", detail.modalKey, detail.label);
+      if (callbacksRef.current.onAction) {
+        event.preventDefault();
+        callbacksRef.current.onAction(detail.actionId || "", detail.modalKey, detail.label);
+      }
     };
 
     window.addEventListener("hmis:workspace-section-select", handleSection);

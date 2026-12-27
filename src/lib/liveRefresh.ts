@@ -31,7 +31,7 @@ export function useLiveRefresh(
 ) {
   const refreshRef = useRef(refresh);
   const enabled = options.enabled !== false;
-  const intervalMs = options.intervalMs ?? 90000;
+  const intervalMs = options.intervalMs ?? 30000;
   const triggerOnEvent = options.triggerOnEvent !== false;
   const lastRunRef = useRef(0);
 

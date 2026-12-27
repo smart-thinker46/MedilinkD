@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "../lib/navigation";
-import { ArrowLeft, CheckCircle2, Package, RefreshCw, ShieldCheck, Wrench, X } from "lucide-react";
+import { ArrowLeft, Package, RefreshCw, ShieldCheck, Wrench } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -79,6 +81,7 @@ export default function FacilitiesWorkOrdersView() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const createWorkOrder = async (e: FormEvent) => {
     e.preventDefault();
@@ -310,25 +313,27 @@ export default function FacilitiesWorkOrdersView() {
         </aside>
       </section>
 
-      {newWoModal ? (
-        <div className="module-form-overlay" onClick={() => setNewWoModal(false)}>
-          <form onSubmit={createWorkOrder} className="module-form-panel modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="module-form-header">
-              <div className="module-form-heading"><div className="module-form-icon"><CheckCircle2 size={18} /></div><div><div className="module-form-kicker">Corrective Maintenance</div><h2 className="module-form-title">Report Equipment Fault</h2></div></div>
-              <button type="button" className="modal-close-btn" onClick={() => setNewWoModal(false)}><X size={16} /></button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <div className="module-form-field is-wide"><label className="form-label">Asset</label><select className="module-form-input" value={newWoForm.assetId} onChange={(e) => setNewWoForm((f) => ({ ...f, assetId: e.target.value }))} required><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.assetTag || a.id})</option>)}</select></div>
-                <div className="module-form-field"><label className="form-label">Priority</label><select className="module-form-input" value={newWoForm.priority} onChange={(e) => setNewWoForm((f) => ({ ...f, priority: e.target.value }))}>{["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
-                <div className="module-form-field"><label className="form-label">Fault Category</label><input className="module-form-input" value={newWoForm.faultCategory} onChange={(e) => setNewWoForm((f) => ({ ...f, faultCategory: e.target.value }))} /></div>
-                <div className="module-form-field is-wide"><label className="form-label">Fault Description</label><textarea className="module-form-input" value={newWoForm.description} onChange={(e) => setNewWoForm((f) => ({ ...f, description: e.target.value }))} required /></div>
-              </div>
-            </div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setNewWoModal(false)}>Cancel</button><button type="submit" disabled={saving} className="form-btn form-btn-primary module-form-submit">Submit Fault</button></div>
-          </form>
+      <StagedFormModal
+        open={newWoModal}
+        onClose={() => setNewWoModal(false)}
+        moduleTitle="Facility Work Orders"
+        moduleSubtitle="Corrective maintenance intake"
+        stages={[{ key: "fault", title: "Report Fault", subtitle: "Asset, priority & details" }]}
+        activeStage="fault"
+        heading="Report Equipment Fault"
+        description="Log a corrective maintenance fault against a registered facility asset."
+        onSubmit={createWorkOrder}
+        submitLabel="Submit Fault"
+        saving={saving}
+        hidePrevNext
+      >
+        <div className="module-form-grid">
+          <div className="module-form-field is-wide"><label className="form-label">Asset</label><select className="module-form-input" value={newWoForm.assetId} onChange={(e) => setNewWoForm((f) => ({ ...f, assetId: e.target.value }))} required><option value="">Select asset</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.assetTag || a.id})</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Priority</label><select className="module-form-input" value={newWoForm.priority} onChange={(e) => setNewWoForm((f) => ({ ...f, priority: e.target.value }))}>{["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+          <div className="module-form-field"><label className="form-label">Fault Category</label><input className="module-form-input" value={newWoForm.faultCategory} onChange={(e) => setNewWoForm((f) => ({ ...f, faultCategory: e.target.value }))} /></div>
+          <div className="module-form-field is-wide"><label className="form-label">Fault Description</label><textarea className="module-form-input" value={newWoForm.description} onChange={(e) => setNewWoForm((f) => ({ ...f, description: e.target.value }))} required /></div>
         </div>
-      ) : null}
+      </StagedFormModal>
     </main>
   );
 }

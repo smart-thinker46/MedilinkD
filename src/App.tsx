@@ -1409,7 +1409,7 @@ function PatientsView() {
   const [exportingCsv, setExportingCsv] = useState(false);
   const [error, setError] = useState("");
   const [workspaceAction, setWorkspaceAction] = useState<
-    "monitor" | "duplicates" | "insurance" | "portal" | "photo" | "vulnerability" | "merge" | "identity-card" | "status" | null
+    "monitor" | "duplicates" | "documents" | "audit" | "insurance" | "portal" | "photo" | "vulnerability" | "merge" | "identity-card" | "status" | null
   >(null);
   const [workspaceIdentityCard, setWorkspaceIdentityCard] = useState<any>(null);
   const [workspaceQuery, setWorkspaceQuery] = useState("");
@@ -2027,6 +2027,8 @@ function PatientsView() {
   const workspaceTitles: Record<NonNullable<typeof workspaceAction>, string> = {
     monitor: "Monitor Patient Queue",
     duplicates: "Duplicate Patient Detection",
+    documents: "Patient Documents",
+    audit: "Identity Audit History",
     insurance: "Insurance Eligibility Verification",
     portal: "Patient Portal Account",
     photo: "Patient Photo Capture",
@@ -2703,7 +2705,13 @@ function PatientsView() {
                 </td>
               </tr>
             ) : tablePatientsPage.map((p) => (
-                  <tr key={p.id} className="patient-row-clickable" onClick={() => setSelectedPatient(p)}>
+                  <tr
+                    key={p.id}
+                    className="patient-row-clickable"
+                    data-record-id={p.id}
+                    data-patient-id={p.id}
+                    data-patient-mrn={p.regNo || (p as any).patientCode || ""}
+                  >
                 <td className="pv-code">#{p.regNo || p.id.slice(0, 8).toUpperCase()}</td>
                 <td className="pv-name">
                   <div className="pv-avatar">

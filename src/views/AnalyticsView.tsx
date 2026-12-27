@@ -3,6 +3,9 @@
 import { FormEvent, ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { Activity, AlertTriangle, ArrowDown, ArrowUp, Bed, CheckCircle2, Clock, DollarSign, GripVertical, LayoutDashboard, Maximize2, Minimize2, RefreshCw, Save, Search, Settings2, Stethoscope, Users, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
@@ -39,7 +42,23 @@ export default function AnalyticsDashboard() {
   const [period, setPeriod] = useState("month");
   const [autoRefresh, setAutoRefresh] = useState(15);
   const [search, setSearch] = useState("");
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"widget" | "">("");
+
+  useWorkspaceSectionSync({
+    moduleId: 46,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (action === "widget") {
+        setWidgetForm(defaultWidget);
+        setModal("widget");
+      } else if (action === "save-layout") {
+        void saveLayout();
+      } else if (action === "snapshot") {
+        void captureSnapshot();
+      }
+    },
+  });
   const [widgetForm, setWidgetForm] = useState(defaultWidget);
   const [selectedDetail, setSelectedDetail] = useState<any>(null);
   const [draggedWidget, setDraggedWidget] = useState<string | null>(null);
@@ -82,6 +101,7 @@ export default function AnalyticsDashboard() {
   useEffect(() => {
     void loadData();
   }, [role, fromDate, toDate]);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -238,9 +258,13 @@ export default function AnalyticsDashboard() {
         </div>
         <div className="exec-actions">
           <button className="exec-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="exec-btn blue" type="button" onClick={() => { setWidgetForm(defaultWidget); setModal("widget"); }}><Settings2 size={17} /> Add Widget</button>
-          <button className="exec-btn green" type="button" onClick={() => void saveLayout()} disabled={saving}><Save size={17} /> Save Layout</button>
-          <button className="exec-btn purple" type="button" onClick={() => void captureSnapshot()} disabled={saving}><LayoutDashboard size={17} /> Snapshot</button>
+          {!inWorkspace ? (
+            <>
+              <button className="exec-btn blue" type="button" onClick={() => { setWidgetForm(defaultWidget); setModal("widget"); }}><Settings2 size={17} /> Add Widget</button>
+              <button className="exec-btn green" type="button" onClick={() => void saveLayout()} disabled={saving}><Save size={17} /> Save Layout</button>
+              <button className="exec-btn purple" type="button" onClick={() => void captureSnapshot()} disabled={saving}><LayoutDashboard size={17} /> Snapshot</button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -415,7 +439,31 @@ function ExecTable({ children }: { children: ReactNode }) {
 }
 
 function ExecModal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return <div className="exec-modal-backdrop"><section className="exec-modal"><header><div><span>Executive Dashboard</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button></header>{children}</section></div>;
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Executive Dashboard"
+      moduleSubtitle="Governed KPI widgets & board snapshots"
+      stages={[
+        { key: "widget", title: "Configure Widget", subtitle: "Select KPI & period" },
+        { key: "layout", title: "Save Layout", subtitle: "Persist board", disabled: true },
+      ]}
+      activeStage="widget"
+      heading={title}
+      banner={{
+        label: "EXECUTIVE COMMAND",
+        title,
+        line: "Role-scoped KPI view for executive leadership.",
+        chip: "KPI",
+        chipTone: "mid",
+      }}
+      hideFooter
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
+  );
 }
 
 export { AnalyticsDashboard as AnalyticsView };

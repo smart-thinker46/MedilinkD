@@ -1,9 +1,12 @@
 
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, Cable, GraduationCap, PackagePlus, RefreshCw, Search, Settings2, ShieldAlert, X } from "lucide-react";
+import { Activity, AlertTriangle, Cable, GraduationCap, PackagePlus, RefreshCw, Search, Settings2, ShieldAlert } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 const today = new Date().toISOString().slice(0, 10);
 const nowLocal = () => new Date().toISOString().slice(0, 16);
@@ -33,13 +36,15 @@ export default function BiomedicalView() {
   const [riskFilter, setRiskFilter] = useState("ALL");
   const [selected, setSelected] = useState<any>(null);
   const [activeStat, setActiveStat] = useState<string | null>(null);
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"device" | "calibration" | "interface" | "training" | "recall" | "safety" | "incident" | "commission" | "transfer" | "">("");
 
   useWorkspaceSectionSync({
     moduleId: 61,
     onOverview: () => setModal(""),
     onAction: (action) => {
-      if (action === "calibration") { setCalibrationForm(emptyCalibration); setModal("calibration"); }
+      if (action === "device") { setDeviceForm(emptyDevice); setModal("device"); }
+      else if (action === "calibration") { setCalibrationForm(emptyCalibration); setModal("calibration"); }
       else if (action === "interface") { setInterfaceForm(emptyInterface); setModal("interface"); }
       else if (action === "training") { setTrainingForm(emptyTraining); setModal("training"); }
       else if (action === "recall") { setRecallForm(emptyRecall); setModal("recall"); }
@@ -120,6 +125,7 @@ export default function BiomedicalView() {
   useEffect(() => {
     void loadData();
   }, []);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   useEffect(() => {
     const handleSidebarAction = (event: Event) => {
@@ -135,32 +141,7 @@ export default function BiomedicalView() {
       else if (action === "incident") { setIncidentForm(emptyIncident); setModal("incident"); }
     };
     window.addEventListener("hmis:biomedical-sidebar-action", handleSidebarAction);
-    const checkSafetyGate = async (assetId: string) => {
-    try {
-      const res = await api.get(`/facility-ops/biomedical/devices/${assetId}/safety-gate`);
-      const gate = res.data;
-      showNotice(
-        gate.safeToUse
-          ? `${gate.assetName}: APPROVED for clinical use.`
-          : `${gate.assetName}: BLOCKED (${(gate.issues || []).map((i: any) => i.message).join("; ")})`,
-        gate.safeToUse ? "success" : "warning",
-      );
-    } catch (err: any) {
-      showNotice(String(err?.response?.data?.message || err?.message || "Safety gate check failed."), "error");
-    }
-  };
-
-  const authorizeDeviceReturnToService = async (assetId: string) => {
-    try {
-      await api.post(`/facility-ops/asset/${assetId}/return-to-service`, { notes: "Cleared via Biomedical Workbench" });
-      showNotice("Device cleared and returned to ACTIVE clinical service.");
-      await loadData();
-    } catch (err: any) {
-      showNotice(String(err?.response?.data?.message || err?.message || "Return to service blocked by unresolved safety condition."), "error");
-    }
-  };
-
-  return () => window.removeEventListener("hmis:biomedical-sidebar-action", handleSidebarAction);
+    return () => window.removeEventListener("hmis:biomedical-sidebar-action", handleSidebarAction);
   }, []);
 
   const filteredDevices = useMemo(() => {
@@ -168,32 +149,7 @@ export default function BiomedicalView() {
     return devices.filter((row) => {
       const risk = String(row.metadata?.riskClass || row.metadata?.regulatoryClass || "").toUpperCase();
       const hay = [row.name, row.metadata?.deviceModel, row.metadata?.manufacturer, row.metadata?.udi, row.metadata?.serialNumber, row.status, risk].join(" ").toLowerCase();
-      const checkSafetyGate = async (assetId: string) => {
-    try {
-      const res = await api.get(`/facility-ops/biomedical/devices/${assetId}/safety-gate`);
-      const gate = res.data;
-      showNotice(
-        gate.safeToUse
-          ? `${gate.assetName}: APPROVED for clinical use.`
-          : `${gate.assetName}: BLOCKED (${(gate.issues || []).map((i: any) => i.message).join("; ")})`,
-        gate.safeToUse ? "success" : "warning",
-      );
-    } catch (err: any) {
-      showNotice(String(err?.response?.data?.message || err?.message || "Safety gate check failed."), "error");
-    }
-  };
-
-  const authorizeDeviceReturnToService = async (assetId: string) => {
-    try {
-      await api.post(`/facility-ops/asset/${assetId}/return-to-service`, { notes: "Cleared via Biomedical Workbench" });
-      showNotice("Device cleared and returned to ACTIVE clinical service.");
-      await loadData();
-    } catch (err: any) {
-      showNotice(String(err?.response?.data?.message || err?.message || "Return to service blocked by unresolved safety condition."), "error");
-    }
-  };
-
-  return (!q || hay.includes(q)) && (riskFilter === "ALL" || risk === riskFilter);
+      return (!q || hay.includes(q)) && (riskFilter === "ALL" || risk === riskFilter);
     });
   }, [devices, search, riskFilter]);
 
@@ -378,7 +334,9 @@ export default function BiomedicalView() {
         <div><h1>Biomedical Equipment</h1><p>Medical device inventory, UDI recall search, risk classification, calibration, analyser interfaces, and equipment competency tracking.</p></div>
         <div className="biomed-actions">
           <button className="biomed-btn ghost" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={17} /> Refresh</button>
-          <button className="biomed-btn green" type="button" onClick={openDeviceForm}><PackagePlus size={17} /> Device</button>
+          {!inWorkspace ? (
+            <button className="biomed-btn green" type="button" onClick={openDeviceForm}><PackagePlus size={17} /> Device</button>
+          ) : null}
         </div>
       </header>
 
@@ -392,6 +350,46 @@ export default function BiomedicalView() {
       ) : null}
 
       <section className="biomed-stats">{stats.map((stat) => <button type="button" className="biomed-stat" style={{ borderLeftColor: stat.color }} key={stat.label} onClick={() => setActiveStat(stat.label)} aria-label={`View ${stat.label}`}><div><span>{stat.label}</span><strong>{loadError ? (loadDenied ? "Restricted" : "Load failed") : stat.value}</strong></div><i style={{ color: stat.color }}>{stat.icon}</i></button>)}</section>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Device Risk Classification"
+          subtitle="Regulatory risk classes (A–D) across medical fleet"
+          centerLabel="Devices"
+          data={Object.entries(
+            devices.reduce<Record<string, number>>((acc, d) => {
+              const rc = String(d.metadata?.riskClass || d.metadata?.regulatoryClass || "UNCLASSIFIED").toUpperCase();
+              acc[rc] = (acc[rc] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value]) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color:
+              label === "CLASS_D"
+                ? "#dc2626"
+                : label === "CLASS_C"
+                  ? "#ea580c"
+                  : label === "CLASS_B"
+                    ? "#f59e0b"
+                    : label === "CLASS_A"
+                      ? "#16a34a"
+                      : "#64748b",
+          }))}
+        />
+        <BarChartCard
+          title="Calibration & Interface Health"
+          subtitle="Pass/fail calibrations, interfaces & active safety holds"
+          data={[
+            { label: "Calibrations Passed", value: calibrations.filter((c) => String(c.result).toUpperCase() === "PASS").length, color: "#16a34a" },
+            { label: "Calibrations Failed", value: calibrations.filter((c) => String(c.result).toUpperCase() === "FAIL").length, color: "#dc2626" },
+            { label: "Interfaces Connected", value: interfaces.filter((i) => String(i.status).toUpperCase() === "CONNECTED").length, color: "#2563eb" },
+            { label: "Safety Holds", value: safetyHolds.length, color: "#ea580c" },
+            { label: "Active Recalls", value: recalls.length, color: "#7c3aed" },
+            { label: "Open Incidents", value: incidents.length, color: "#f59e0b" },
+          ]}
+        />
+      </ChartRow>
 
       <section className="biomed-filter-panel">
         <label className="biomed-search"><Search size={18} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search UDI, model, device, analyser, staff..." /></label>
@@ -461,17 +459,17 @@ export default function BiomedicalView() {
 
       {notice ? <div className={`biomed-toast ${notice.tone}`}><strong>{notice.tone === "error" ? "Error" : notice.tone === "warning" ? "Attention" : "Saved"}</strong><span>{notice.text}</span><button type="button" onClick={() => setNotice(null)}>x</button></div> : null}
       {loading ? <div className="biomed-loading">Loading biomedical equipment...</div> : null}
-      {activeStat ? <BiomedicalStatModal title={activeStat} rows={activeStatRows} onClose={() => setActiveStat(null)} /> : null}
+      {activeStat ? <BiomedicalStatModal title={activeStat} rows={activeStatRows} onClose={() => setActiveStat(null)} onSelect={(row) => { setSelected(row); setActiveStat(null); }} /> : null}
 
-      {modal === "device" ? <BiomedModal title="Medical Device Registration" tone="green" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitDevice}><Text label="Device name" value={deviceForm.name} onChange={(v) => setDeviceForm((f) => ({ ...f, name: v }))} required /><Text label="Device type" value={deviceForm.deviceType} onChange={(v) => setDeviceForm((f) => ({ ...f, deviceType: v }))} /><Text label="Device model" value={deviceForm.deviceModel} onChange={(v) => setDeviceForm((f) => ({ ...f, deviceModel: v }))} /><Text label="Manufacturer" value={deviceForm.manufacturer} onChange={(v) => setDeviceForm((f) => ({ ...f, manufacturer: v }))} /><Text label="Supplier" value={deviceForm.supplier} onChange={(v) => setDeviceForm((f) => ({ ...f, supplier: v }))} /><Text label="Purchase reference" value={deviceForm.purchaseReference} onChange={(v) => setDeviceForm((f) => ({ ...f, purchaseReference: v }))} /><Text label="Unique Device Identifier (UDI)" value={deviceForm.udi} onChange={(v) => setDeviceForm((f) => ({ ...f, udi: v }))} required /><Text label="Serial number" value={deviceForm.serialNumber} onChange={(v) => setDeviceForm((f) => ({ ...f, serialNumber: v }))} /><Text label="Lot / batch" value={deviceForm.lotBatch} onChange={(v) => setDeviceForm((f) => ({ ...f, lotBatch: v }))} /><Text label="Barcode / QR value" value={deviceForm.barcode} onChange={(v) => setDeviceForm((f) => ({ ...f, barcode: v }))} /><Select label="Risk class" value={deviceForm.riskClass} onChange={(v) => setDeviceForm((f) => ({ ...f, riskClass: v }))} options={["CLASS_A", "CLASS_B", "CLASS_C", "CLASS_D"]} /><Select label="Status" value={deviceForm.status} onChange={(v) => setDeviceForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "OUT_OF_SERVICE", "QUARANTINED"]} /><Text label="Purchase date" type="date" value={deviceForm.purchaseDate} onChange={(v) => setDeviceForm((f) => ({ ...f, purchaseDate: v }))} /><Text label="Installation date" type="date" value={deviceForm.installationDate} onChange={(v) => setDeviceForm((f) => ({ ...f, installationDate: v }))} /><Text label="Commissioning date" type="date" value={deviceForm.commissioningDate} onChange={(v) => setDeviceForm((f) => ({ ...f, commissioningDate: v }))} /><Text label="Warranty end" type="date" value={deviceForm.warrantyEnd} onChange={(v) => setDeviceForm((f) => ({ ...f, warrantyEnd: v }))} /><Text label="Service provider" value={deviceForm.serviceProvider} onChange={(v) => setDeviceForm((f) => ({ ...f, serviceProvider: v }))} /><Text label="Department" value={deviceForm.assignedDepartment} onChange={(v) => setDeviceForm((f) => ({ ...f, assignedDepartment: v }))} /><Text label="Location" value={deviceForm.assignedLocation} onChange={(v) => setDeviceForm((f) => ({ ...f, assignedLocation: v }))} /><Text label="Maintenance frequency months" type="number" value={deviceForm.maintenanceFrequencyMonths} onChange={(v) => setDeviceForm((f) => ({ ...f, maintenanceFrequencyMonths: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Device" /></form></BiomedModal> : null}
-      {modal === "calibration" ? <BiomedModal title="Calibration Record" tone="purple" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitCalibration}><DeviceSelect devices={devices} value={calibrationForm.assetId} onChange={(v) => setCalibrationForm((f) => ({ ...f, assetId: v }))} /><Text label="Calibration date" type="date" value={calibrationForm.calibrationDate} onChange={(v) => setCalibrationForm((f) => ({ ...f, calibrationDate: v }))} /><Text label="Reference standard name" value={calibrationForm.referenceStandardName} onChange={(v) => setCalibrationForm((f) => ({ ...f, referenceStandardName: v }))} /><Text label="Reference standard serial" value={calibrationForm.referenceStandardSerial} onChange={(v) => setCalibrationForm((f) => ({ ...f, referenceStandardSerial: v }))} /><Text label="Traceable certificate number" value={calibrationForm.certificateNumber} onChange={(v) => setCalibrationForm((f) => ({ ...f, certificateNumber: v }))} /><Text label="Certificate file URL" value={calibrationForm.certificateFileUrl} onChange={(v) => setCalibrationForm((f) => ({ ...f, certificateFileUrl: v }))} /><Text label="Calibration provider" value={calibrationForm.calibrationProvider} onChange={(v) => setCalibrationForm((f) => ({ ...f, calibrationProvider: v }))} /><Text label="Approved by" value={calibrationForm.approvedBy} onChange={(v) => setCalibrationForm((f) => ({ ...f, approvedBy: v }))} /><Text label="Next calibration due" type="date" value={calibrationForm.nextCalibrationDue} onChange={(v) => setCalibrationForm((f) => ({ ...f, nextCalibrationDue: v }))} /><Select label="Result" value={calibrationForm.result} onChange={(v) => setCalibrationForm((f) => ({ ...f, result: v }))} options={["PASS", "FAIL"]} /><Text label="Technician" value={calibrationForm.technician} onChange={(v) => setCalibrationForm((f) => ({ ...f, technician: v }))} /><Area label="Measurement points tested" value={calibrationForm.measurementPoints} onChange={(v) => setCalibrationForm((f) => ({ ...f, measurementPoints: v }))} /><Area label="Pre-calibration readings" value={calibrationForm.preCalibrationReadings} onChange={(v) => setCalibrationForm((f) => ({ ...f, preCalibrationReadings: v }))} /><Area label="Adjustments made" value={calibrationForm.adjustmentsMade} onChange={(v) => setCalibrationForm((f) => ({ ...f, adjustmentsMade: v }))} /><Area label="Post-calibration readings" value={calibrationForm.postCalibrationReadings} onChange={(v) => setCalibrationForm((f) => ({ ...f, postCalibrationReadings: v }))} /><Area label="Tolerance limits" value={calibrationForm.toleranceLimits} onChange={(v) => setCalibrationForm((f) => ({ ...f, toleranceLimits: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Calibration" /></form></BiomedModal> : null}
-      {modal === "interface" ? <BiomedModal title="Analyser Interface Configuration" tone="blue" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitInterface}><Text label="Analyser name" value={interfaceForm.analyserName} onChange={(v) => setInterfaceForm((f) => ({ ...f, analyserName: v }))} required /><DeviceSelect devices={devices} value={interfaceForm.assetId} onChange={(v) => setInterfaceForm((f) => ({ ...f, assetId: v }))} required={false} /><Text label="IP address" value={interfaceForm.ipAddress} onChange={(v) => setInterfaceForm((f) => ({ ...f, ipAddress: v }))} /><Text label="Port" type="number" value={interfaceForm.port} onChange={(v) => setInterfaceForm((f) => ({ ...f, port: v }))} /><Text label="Message types" value={interfaceForm.messageTypes} onChange={(v) => setInterfaceForm((f) => ({ ...f, messageTypes: v }))} /><Select label="Status" value={interfaceForm.status} onChange={(v) => setInterfaceForm((f) => ({ ...f, status: v }))} options={["CONNECTED", "DISCONNECTED", "FAILED"]} /><Area label="Test code mapping" value={interfaceForm.testCodeMapping} onChange={(v) => setInterfaceForm((f) => ({ ...f, testCodeMapping: v }))} /><Text label="Last successful message" type="datetime-local" value={interfaceForm.lastSuccessfulMessageAt} onChange={(v) => setInterfaceForm((f) => ({ ...f, lastSuccessfulMessageAt: v }))} /><Area label="Last error response" value={interfaceForm.lastError} onChange={(v) => setInterfaceForm((f) => ({ ...f, lastError: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Interface" /></form></BiomedModal> : null}
-      {modal === "training" ? <BiomedModal title="Equipment Training Record" tone="teal" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitTraining}><DeviceSelect devices={devices} value={trainingForm.assetId} onChange={(v) => setTrainingForm((f) => ({ ...f, assetId: v }))} /><StaffSelect staff={staff} value={trainingForm.staffId} onChange={(v, name) => setTrainingForm((f) => ({ ...f, staffId: v, staffName: name || f.staffName }))} /><Text label="Staff name" value={trainingForm.staffName} onChange={(v) => setTrainingForm((f) => ({ ...f, staffName: v }))} required /><Text label="Training date" type="date" value={trainingForm.trainingDate} onChange={(v) => setTrainingForm((f) => ({ ...f, trainingDate: v }))} /><Text label="Competency valid until" type="date" value={trainingForm.validUntil} onChange={(v) => setTrainingForm((f) => ({ ...f, validUntil: v }))} /><Select label="Training method" value={trainingForm.trainingMethod} onChange={(v) => setTrainingForm((f) => ({ ...f, trainingMethod: v }))} options={["HANDS_ON", "MANUFACTURER_E_LEARNING", "IN_SERVICE"]} /><Select label="Competency result" value={trainingForm.competencyResult} onChange={(v) => setTrainingForm((f) => ({ ...f, competencyResult: v }))} options={["PASS", "FAIL", "PENDING"]} /><Text label="Trainer" value={trainingForm.trainer} onChange={(v) => setTrainingForm((f) => ({ ...f, trainer: v }))} /><Check label="Competency assessed" checked={trainingForm.competencyAssessed} onChange={(v) => setTrainingForm((f) => ({ ...f, competencyAssessed: v }))} /><Area label="Notes" value={trainingForm.notes} onChange={(v) => setTrainingForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Training" /></form></BiomedModal> : null}
-      {modal === "recall" ? <BiomedModal title="Medical Device Recall" tone="red" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitRecall}><Text label="Manufacturer" value={recallForm.manufacturer} onChange={(v) => setRecallForm((f) => ({ ...f, manufacturer: v }))} /><Text label="Model" value={recallForm.model} onChange={(v) => setRecallForm((f) => ({ ...f, model: v }))} /><Text label="UDI" value={recallForm.udi} onChange={(v) => setRecallForm((f) => ({ ...f, udi: v }))} /><Text label="Lot / batch" value={recallForm.lotBatch} onChange={(v) => setRecallForm((f) => ({ ...f, lotBatch: v }))} /><Select label="Severity" value={recallForm.severity} onChange={(v) => setRecallForm((f) => ({ ...f, severity: v }))} options={["LOW", "MEDIUM", "HIGH", "CRITICAL"]} /><Text label="Notice reference" value={recallForm.noticeReference} onChange={(v) => setRecallForm((f) => ({ ...f, noticeReference: v }))} /><Area label="Recall reason" value={recallForm.reason} onChange={(v) => setRecallForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Issue Recall" /></form></BiomedModal> : null}
-      {modal === "safety" ? <BiomedModal title="Device Safety Hold" tone="red" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitSafetyHold}><DeviceSelect devices={devices} value={safetyHoldForm.assetId} onChange={(v) => setSafetyHoldForm((f) => ({ ...f, assetId: v }))} /><Area label="Safety hold reason" value={safetyHoldForm.reason} onChange={(v) => setSafetyHoldForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Place Safety Hold" /></form></BiomedModal> : null}
-      {modal === "incident" ? <BiomedModal title="Report Equipment Incident" tone="red" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitIncident}><DeviceSelect devices={devices} value={incidentForm.assetId} onChange={(v) => setIncidentForm((f) => ({ ...f, assetId: v }))} /><Select label="Incident type" value={incidentForm.incidentType} onChange={(v) => setIncidentForm((f) => ({ ...f, incidentType: v }))} options={["MALFUNCTION", "ADVERSE_EVENT", "DAMAGE", "NEAR_MISS", "OTHER"]} /><Select label="Severity" value={incidentForm.severity} onChange={(v) => setIncidentForm((f) => ({ ...f, severity: v }))} options={["LOW", "MEDIUM", "HIGH", "CRITICAL"]} /><Area label="Incident description" value={incidentForm.description} onChange={(v) => setIncidentForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Report Incident" /></form></BiomedModal> : null}
-      {modal === "commission" ? <BiomedModal title="Device Commissioning Approval" tone="blue" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitCommission}><DeviceSelect devices={devices} value={commissionForm.assetId} onChange={(v) => setCommissionForm((f) => ({ ...f, assetId: v }))} /><Text label="Commissioning engineer" value={commissionForm.engineer} onChange={(v) => setCommissionForm((f) => ({ ...f, engineer: v }))} required /><Check label="Installation verified" checked={commissionForm.installationVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, installationVerified: v }))} /><Check label="Electrical safety passed" checked={commissionForm.electricalSafetyPassed} onChange={(v) => setCommissionForm((f) => ({ ...f, electricalSafetyPassed: v }))} /><Check label="Functional test passed" checked={commissionForm.functionalTestPassed} onChange={(v) => setCommissionForm((f) => ({ ...f, functionalTestPassed: v }))} /><Check label="Accessories verified" checked={commissionForm.accessoriesVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, accessoriesVerified: v }))} /><Check label="Calibration verified" checked={commissionForm.calibrationVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, calibrationVerified: v }))} /><Check label="Training verified" checked={commissionForm.trainingVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, trainingVerified: v }))} /><Area label="Acceptance test / notes" value={commissionForm.acceptanceTest} onChange={(v) => setCommissionForm((f) => ({ ...f, acceptanceTest: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Commissioning" /></form></BiomedModal> : null}
-      {modal === "transfer" ? <BiomedModal title="Transfer Biomedical Device" tone="teal" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitTransfer}><DeviceSelect devices={devices} value={transferForm.assetId} onChange={(v) => setTransferForm((f) => ({ ...f, assetId: v }))} /><Text label="Destination / sub-location" value={transferForm.toLocation} onChange={(v) => setTransferForm((f) => ({ ...f, toLocation: v }))} required /><Area label="Transfer reason" value={transferForm.reason} onChange={(v) => setTransferForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Record Transfer" /></form></BiomedModal> : null}
+      {modal === "device" ? <BiomedModal stage="device" onStageChange={setModal} title="Medical Device Registration" tone="green" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitDevice}><Text label="Device name" value={deviceForm.name} onChange={(v) => setDeviceForm((f) => ({ ...f, name: v }))} required /><Text label="Device type" value={deviceForm.deviceType} onChange={(v) => setDeviceForm((f) => ({ ...f, deviceType: v }))} /><Text label="Device model" value={deviceForm.deviceModel} onChange={(v) => setDeviceForm((f) => ({ ...f, deviceModel: v }))} /><Text label="Manufacturer" value={deviceForm.manufacturer} onChange={(v) => setDeviceForm((f) => ({ ...f, manufacturer: v }))} /><Text label="Supplier" value={deviceForm.supplier} onChange={(v) => setDeviceForm((f) => ({ ...f, supplier: v }))} /><Text label="Purchase reference" value={deviceForm.purchaseReference} onChange={(v) => setDeviceForm((f) => ({ ...f, purchaseReference: v }))} /><Text label="Unique Device Identifier (UDI)" value={deviceForm.udi} onChange={(v) => setDeviceForm((f) => ({ ...f, udi: v }))} required /><Text label="Serial number" value={deviceForm.serialNumber} onChange={(v) => setDeviceForm((f) => ({ ...f, serialNumber: v }))} /><Text label="Lot / batch" value={deviceForm.lotBatch} onChange={(v) => setDeviceForm((f) => ({ ...f, lotBatch: v }))} /><Text label="Barcode / QR value" value={deviceForm.barcode} onChange={(v) => setDeviceForm((f) => ({ ...f, barcode: v }))} /><Select label="Risk class" value={deviceForm.riskClass} onChange={(v) => setDeviceForm((f) => ({ ...f, riskClass: v }))} options={["CLASS_A", "CLASS_B", "CLASS_C", "CLASS_D"]} /><Select label="Status" value={deviceForm.status} onChange={(v) => setDeviceForm((f) => ({ ...f, status: v }))} options={["ACTIVE", "OUT_OF_SERVICE", "QUARANTINED"]} /><Text label="Purchase date" type="date" value={deviceForm.purchaseDate} onChange={(v) => setDeviceForm((f) => ({ ...f, purchaseDate: v }))} /><Text label="Installation date" type="date" value={deviceForm.installationDate} onChange={(v) => setDeviceForm((f) => ({ ...f, installationDate: v }))} /><Text label="Commissioning date" type="date" value={deviceForm.commissioningDate} onChange={(v) => setDeviceForm((f) => ({ ...f, commissioningDate: v }))} /><Text label="Warranty end" type="date" value={deviceForm.warrantyEnd} onChange={(v) => setDeviceForm((f) => ({ ...f, warrantyEnd: v }))} /><Text label="Service provider" value={deviceForm.serviceProvider} onChange={(v) => setDeviceForm((f) => ({ ...f, serviceProvider: v }))} /><Text label="Department" value={deviceForm.assignedDepartment} onChange={(v) => setDeviceForm((f) => ({ ...f, assignedDepartment: v }))} /><Text label="Location" value={deviceForm.assignedLocation} onChange={(v) => setDeviceForm((f) => ({ ...f, assignedLocation: v }))} /><Text label="Maintenance frequency months" type="number" value={deviceForm.maintenanceFrequencyMonths} onChange={(v) => setDeviceForm((f) => ({ ...f, maintenanceFrequencyMonths: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Device" /></form></BiomedModal> : null}
+      {modal === "calibration" ? <BiomedModal stage="calibration" onStageChange={setModal} title="Calibration Record" tone="purple" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitCalibration}><DeviceSelect devices={devices} value={calibrationForm.assetId} onChange={(v) => setCalibrationForm((f) => ({ ...f, assetId: v }))} /><Text label="Calibration date" type="date" value={calibrationForm.calibrationDate} onChange={(v) => setCalibrationForm((f) => ({ ...f, calibrationDate: v }))} /><Text label="Reference standard name" value={calibrationForm.referenceStandardName} onChange={(v) => setCalibrationForm((f) => ({ ...f, referenceStandardName: v }))} /><Text label="Reference standard serial" value={calibrationForm.referenceStandardSerial} onChange={(v) => setCalibrationForm((f) => ({ ...f, referenceStandardSerial: v }))} /><Text label="Traceable certificate number" value={calibrationForm.certificateNumber} onChange={(v) => setCalibrationForm((f) => ({ ...f, certificateNumber: v }))} /><Text label="Certificate file URL" value={calibrationForm.certificateFileUrl} onChange={(v) => setCalibrationForm((f) => ({ ...f, certificateFileUrl: v }))} /><Text label="Calibration provider" value={calibrationForm.calibrationProvider} onChange={(v) => setCalibrationForm((f) => ({ ...f, calibrationProvider: v }))} /><Text label="Approved by" value={calibrationForm.approvedBy} onChange={(v) => setCalibrationForm((f) => ({ ...f, approvedBy: v }))} /><Text label="Next calibration due" type="date" value={calibrationForm.nextCalibrationDue} onChange={(v) => setCalibrationForm((f) => ({ ...f, nextCalibrationDue: v }))} /><Select label="Result" value={calibrationForm.result} onChange={(v) => setCalibrationForm((f) => ({ ...f, result: v }))} options={["PASS", "FAIL"]} /><Text label="Technician" value={calibrationForm.technician} onChange={(v) => setCalibrationForm((f) => ({ ...f, technician: v }))} /><Area label="Measurement points tested" value={calibrationForm.measurementPoints} onChange={(v) => setCalibrationForm((f) => ({ ...f, measurementPoints: v }))} /><Area label="Pre-calibration readings" value={calibrationForm.preCalibrationReadings} onChange={(v) => setCalibrationForm((f) => ({ ...f, preCalibrationReadings: v }))} /><Area label="Adjustments made" value={calibrationForm.adjustmentsMade} onChange={(v) => setCalibrationForm((f) => ({ ...f, adjustmentsMade: v }))} /><Area label="Post-calibration readings" value={calibrationForm.postCalibrationReadings} onChange={(v) => setCalibrationForm((f) => ({ ...f, postCalibrationReadings: v }))} /><Area label="Tolerance limits" value={calibrationForm.toleranceLimits} onChange={(v) => setCalibrationForm((f) => ({ ...f, toleranceLimits: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Calibration" /></form></BiomedModal> : null}
+      {modal === "interface" ? <BiomedModal stage="interface" onStageChange={setModal} title="Analyser Interface Configuration" tone="blue" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitInterface}><Text label="Analyser name" value={interfaceForm.analyserName} onChange={(v) => setInterfaceForm((f) => ({ ...f, analyserName: v }))} required /><DeviceSelect devices={devices} value={interfaceForm.assetId} onChange={(v) => setInterfaceForm((f) => ({ ...f, assetId: v }))} required={false} /><Text label="IP address" value={interfaceForm.ipAddress} onChange={(v) => setInterfaceForm((f) => ({ ...f, ipAddress: v }))} /><Text label="Port" type="number" value={interfaceForm.port} onChange={(v) => setInterfaceForm((f) => ({ ...f, port: v }))} /><Text label="Message types" value={interfaceForm.messageTypes} onChange={(v) => setInterfaceForm((f) => ({ ...f, messageTypes: v }))} /><Select label="Status" value={interfaceForm.status} onChange={(v) => setInterfaceForm((f) => ({ ...f, status: v }))} options={["CONNECTED", "DISCONNECTED", "FAILED"]} /><Area label="Test code mapping" value={interfaceForm.testCodeMapping} onChange={(v) => setInterfaceForm((f) => ({ ...f, testCodeMapping: v }))} /><Text label="Last successful message" type="datetime-local" value={interfaceForm.lastSuccessfulMessageAt} onChange={(v) => setInterfaceForm((f) => ({ ...f, lastSuccessfulMessageAt: v }))} /><Area label="Last error response" value={interfaceForm.lastError} onChange={(v) => setInterfaceForm((f) => ({ ...f, lastError: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Interface" /></form></BiomedModal> : null}
+      {modal === "training" ? <BiomedModal stage="training" onStageChange={setModal} title="Equipment Training Record" tone="teal" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitTraining}><DeviceSelect devices={devices} value={trainingForm.assetId} onChange={(v) => setTrainingForm((f) => ({ ...f, assetId: v }))} /><StaffSelect staff={staff} value={trainingForm.staffId} onChange={(v, name) => setTrainingForm((f) => ({ ...f, staffId: v, staffName: name || f.staffName }))} /><Text label="Staff name" value={trainingForm.staffName} onChange={(v) => setTrainingForm((f) => ({ ...f, staffName: v }))} required /><Text label="Training date" type="date" value={trainingForm.trainingDate} onChange={(v) => setTrainingForm((f) => ({ ...f, trainingDate: v }))} /><Text label="Competency valid until" type="date" value={trainingForm.validUntil} onChange={(v) => setTrainingForm((f) => ({ ...f, validUntil: v }))} /><Select label="Training method" value={trainingForm.trainingMethod} onChange={(v) => setTrainingForm((f) => ({ ...f, trainingMethod: v }))} options={["HANDS_ON", "MANUFACTURER_E_LEARNING", "IN_SERVICE"]} /><Select label="Competency result" value={trainingForm.competencyResult} onChange={(v) => setTrainingForm((f) => ({ ...f, competencyResult: v }))} options={["PASS", "FAIL", "PENDING"]} /><Text label="Trainer" value={trainingForm.trainer} onChange={(v) => setTrainingForm((f) => ({ ...f, trainer: v }))} /><Check label="Competency assessed" checked={trainingForm.competencyAssessed} onChange={(v) => setTrainingForm((f) => ({ ...f, competencyAssessed: v }))} /><Area label="Notes" value={trainingForm.notes} onChange={(v) => setTrainingForm((f) => ({ ...f, notes: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Training" /></form></BiomedModal> : null}
+      {modal === "recall" ? <BiomedModal stage="recall" onStageChange={setModal} title="Medical Device Recall" tone="red" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitRecall}><Text label="Manufacturer" value={recallForm.manufacturer} onChange={(v) => setRecallForm((f) => ({ ...f, manufacturer: v }))} /><Text label="Model" value={recallForm.model} onChange={(v) => setRecallForm((f) => ({ ...f, model: v }))} /><Text label="UDI" value={recallForm.udi} onChange={(v) => setRecallForm((f) => ({ ...f, udi: v }))} /><Text label="Lot / batch" value={recallForm.lotBatch} onChange={(v) => setRecallForm((f) => ({ ...f, lotBatch: v }))} /><Select label="Severity" value={recallForm.severity} onChange={(v) => setRecallForm((f) => ({ ...f, severity: v }))} options={["LOW", "MEDIUM", "HIGH", "CRITICAL"]} /><Text label="Notice reference" value={recallForm.noticeReference} onChange={(v) => setRecallForm((f) => ({ ...f, noticeReference: v }))} /><Area label="Recall reason" value={recallForm.reason} onChange={(v) => setRecallForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Issue Recall" /></form></BiomedModal> : null}
+      {modal === "safety" ? <BiomedModal stage="safety" onStageChange={setModal} title="Device Safety Hold" tone="red" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitSafetyHold}><DeviceSelect devices={devices} value={safetyHoldForm.assetId} onChange={(v) => setSafetyHoldForm((f) => ({ ...f, assetId: v }))} /><Area label="Safety hold reason" value={safetyHoldForm.reason} onChange={(v) => setSafetyHoldForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Place Safety Hold" /></form></BiomedModal> : null}
+      {modal === "incident" ? <BiomedModal stage="incident" onStageChange={setModal} title="Report Equipment Incident" tone="red" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitIncident}><DeviceSelect devices={devices} value={incidentForm.assetId} onChange={(v) => setIncidentForm((f) => ({ ...f, assetId: v }))} /><Select label="Incident type" value={incidentForm.incidentType} onChange={(v) => setIncidentForm((f) => ({ ...f, incidentType: v }))} options={["MALFUNCTION", "ADVERSE_EVENT", "DAMAGE", "NEAR_MISS", "OTHER"]} /><Select label="Severity" value={incidentForm.severity} onChange={(v) => setIncidentForm((f) => ({ ...f, severity: v }))} options={["LOW", "MEDIUM", "HIGH", "CRITICAL"]} /><Area label="Incident description" value={incidentForm.description} onChange={(v) => setIncidentForm((f) => ({ ...f, description: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Report Incident" /></form></BiomedModal> : null}
+      {modal === "commission" ? <BiomedModal stage="commission" onStageChange={setModal} title="Device Commissioning Approval" tone="blue" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitCommission}><DeviceSelect devices={devices} value={commissionForm.assetId} onChange={(v) => setCommissionForm((f) => ({ ...f, assetId: v }))} /><Text label="Commissioning engineer" value={commissionForm.engineer} onChange={(v) => setCommissionForm((f) => ({ ...f, engineer: v }))} required /><Check label="Installation verified" checked={commissionForm.installationVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, installationVerified: v }))} /><Check label="Electrical safety passed" checked={commissionForm.electricalSafetyPassed} onChange={(v) => setCommissionForm((f) => ({ ...f, electricalSafetyPassed: v }))} /><Check label="Functional test passed" checked={commissionForm.functionalTestPassed} onChange={(v) => setCommissionForm((f) => ({ ...f, functionalTestPassed: v }))} /><Check label="Accessories verified" checked={commissionForm.accessoriesVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, accessoriesVerified: v }))} /><Check label="Calibration verified" checked={commissionForm.calibrationVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, calibrationVerified: v }))} /><Check label="Training verified" checked={commissionForm.trainingVerified} onChange={(v) => setCommissionForm((f) => ({ ...f, trainingVerified: v }))} /><Area label="Acceptance test / notes" value={commissionForm.acceptanceTest} onChange={(v) => setCommissionForm((f) => ({ ...f, acceptanceTest: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Save Commissioning" /></form></BiomedModal> : null}
+      {modal === "transfer" ? <BiomedModal stage="transfer" onStageChange={setModal} title="Transfer Biomedical Device" tone="teal" onClose={() => setModal("")}><form className="biomed-form" onSubmit={submitTransfer}><DeviceSelect devices={devices} value={transferForm.assetId} onChange={(v) => setTransferForm((f) => ({ ...f, assetId: v }))} /><Text label="Destination / sub-location" value={transferForm.toLocation} onChange={(v) => setTransferForm((f) => ({ ...f, toLocation: v }))} required /><Area label="Transfer reason" value={transferForm.reason} onChange={(v) => setTransferForm((f) => ({ ...f, reason: v }))} /><Footer saving={saving} onCancel={() => setModal("")} label="Record Transfer" /></form></BiomedModal> : null}
     </main>
   );
 }
@@ -490,12 +488,89 @@ function BiomedTable({ children, compact = false }: { children: ReactNode; compa
   return <div className="biomed-table-wrap"><table className={`biomed-table ${compact ? "compact" : ""}`}>{children}</table></div>;
 }
 
-function BiomedModal({ title, tone, onClose, children }: { title: string; tone: string; onClose: () => void; children: ReactNode }) {
-  return <div className="biomed-modal-backdrop"><section className={`biomed-modal is-${tone}`}><header><div><span>Biomedical Equipment</span><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Close form"><X size={18} /></button></header>{children}</section></div>;
+const BIOMED_STAGES = [
+  { key: "device", title: "Register Device", subtitle: "UDI & risk class" },
+  { key: "commission", title: "Commissioning", subtitle: "Acceptance test" },
+  { key: "calibration", title: "Calibration", subtitle: "Traceable cert" },
+  { key: "interface", title: "Analyser Link", subtitle: "HL7 / ASTM" },
+  { key: "training", title: "Staff Training", subtitle: "Competency" },
+  { key: "transfer", title: "Transfer Device", subtitle: "Move location" },
+  { key: "safety", title: "Safety Hold", subtitle: "Quarantine lock" },
+  { key: "recall", title: "Device Recall", subtitle: "UDI / lot lock" },
+  { key: "incident", title: "Incident Report", subtitle: "Malfunction log" },
+] as const;
+
+type BiomedModalKey = (typeof BIOMED_STAGES)[number]["key"];
+
+function BiomedModal({
+  stage,
+  onStageChange,
+  title,
+  tone,
+  onClose,
+  children,
+}: {
+  stage: BiomedModalKey;
+  onStageChange: (next: BiomedModalKey) => void;
+  title: string;
+  tone: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Biomedical Equipment"
+      moduleSubtitle="Devices, calibration, safety holds & recalls"
+      stages={BIOMED_STAGES}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "BIOMEDICAL EQUIPMENT",
+        title,
+        line: "UDI-tracked lifecycle & patient safety governance.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "red" ? "bad" : tone === "green" || tone === "teal" ? "ok" : "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
+  );
 }
 
-function BiomedicalStatModal({ title, rows, onClose }: { title: string; rows: any[]; onClose: () => void }) {
-  return <div className="biomed-modal-backdrop"><section className="biomed-modal biomed-stat-modal"><header><div><span>Biomedical Equipment</span><h2>{title} records</h2></div><button type="button" onClick={onClose} aria-label="Close records"><X size={18} /></button></header><div className="biomed-stat-results">{rows.length ? <div className="biomed-stat-result-list">{rows.map((row, index) => <button type="button" key={row.id || row.assetId || row.interfaceId || `${title}-${index}`}><strong>{row.name || row.deviceName || row.analyserName || row.asset?.name || row.assetId || "Biomedical record"}</strong><span>{row.metadata?.udi || row.metadata?.deviceModel || row.status || row.result || row.competencyResult || row.description || row.ipAddress || "View record details"}</span></button>)}</div> : <p className="biomed-note">No {title.toLowerCase()} records found.</p>}</div></section></div>;
+function BiomedicalStatModal({ title, rows, onClose, onSelect }: { title: string; rows: any[]; onClose: () => void; onSelect: (row: any) => void }) {
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Biomedical Equipment"
+      moduleSubtitle={`${title} records`}
+      stages={[{ key: "records", title: `${title} Records`, subtitle: `${rows.length} items` }]}
+      activeStage="records"
+      heading={`${title} records`}
+      description="Select any record to inspect full lifecycle details."
+      hideFooter
+      hidePrevNext
+    >
+      <div className="biomed-stat-results">
+        {rows.length ? (
+          <div className="biomed-stat-result-list">
+            {rows.map((row, index) => (
+              <button type="button" key={row.id || row.assetId || row.interfaceId || `${title}-${index}`} onClick={() => onSelect(row)}>
+                <strong>{row.name || row.deviceName || row.analyserName || row.asset?.name || row.assetId || "Biomedical record"}</strong>
+                <span>{row.metadata?.udi || row.metadata?.deviceModel || row.status || row.result || row.competencyResult || row.description || row.ipAddress || "View record details"}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="biomed-note">No {title.toLowerCase()} records found.</p>
+        )}
+      </div>
+    </StagedFormModal>
+  );
 }
 
 function DeviceSelect({ devices, value, onChange, required = true }: { devices: any[]; value: string; onChange: (value: string) => void; required?: boolean }) {

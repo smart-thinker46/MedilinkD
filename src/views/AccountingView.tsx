@@ -5,6 +5,8 @@ import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { decSum, formatMoneyExact } from "../lib/decimalMoney";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const unwrapRows = (value: any) => {
   if (Array.isArray(value)) return value;
@@ -83,7 +85,44 @@ export default function AccountingView() {
   const [mappings, setMappings] = useState<any[]>([]);
   const [invValuation, setInvValuation] = useState<any>(null);
 
+  const { inWorkspace } = useWorkspaceShell();
   const [modal, setModal] = useState<"journal" | "period" | "statement" | "coa" | "apInvoice" | "expense" | "entBudget" | "pettyCash" | "taxRule" | "exchangeRate" | "mapping" | "">("");
+
+  useWorkspaceSectionSync<"overview" | "gl" | "ap_ar" | "treasury" | "budgets_exp" | "config">({
+    moduleId: 39,
+    validTabs: ["overview", "gl", "ap_ar", "treasury", "budgets_exp", "config"],
+    onTab: (tab) => {
+      setModal("");
+      setActiveWorkspace(tab);
+    },
+    onOverview: () => {
+      setModal("");
+      setActiveWorkspace("overview");
+    },
+    onAction: (action) => {
+      const normalized =
+        action === "ap" ? "apInvoice"
+          : action === "budget" ? "entBudget"
+            : action === "statements" ? "statement"
+              : action === "treasury" ? "pettyCash"
+                : action;
+      const validModals = [
+        "journal",
+        "period",
+        "statement",
+        "coa",
+        "apInvoice",
+        "expense",
+        "entBudget",
+        "pettyCash",
+        "taxRule",
+        "exchangeRate",
+        "mapping",
+      ] as const;
+      const matched = validModals.find((m) => m === normalized);
+      if (matched) setModal(matched);
+    },
+  });
   const [coaForm, setCoaForm] = useState({ code: "", name: "", type: "EXPENSE", parentAccountCode: "", costCenterCode: "", isControlAccount: false });
   const [apForm, setApForm] = useState({ supplierId: "", supplierName: "", invoiceNumber: "", poId: "", grnId: "", totalAmount: "", costCenterCode: "GENERAL", dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), description: "" });
   const [expenseForm, setExpenseForm] = useState({ category: "UTILITIES", costCenterCode: "GENERAL", payeeName: "", amount: "", description: "" });
@@ -497,14 +536,16 @@ export default function AccountingView() {
         showSearch={false}
         afterSearchContent={
           <div className="accounting-module-body">
-            <div className="flex flex-wrap gap-2 mb-4">
-              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "overview" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("overview")}>Overview &amp; Statements</button>
-              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "gl" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("gl")}>Enterprise GL, COA &amp; Periods</button>
-              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "ap_ar" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("ap_ar")}>AP 3-Way Match, AR &amp; Billing Sync</button>
-              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "treasury" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("treasury")}>Treasury, Bank Rec &amp; Petty Cash</button>
-              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "budgets_exp" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("budgets_exp")}>Expenses &amp; Enterprise Budgets</button>
-              <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "config" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("config")}>Config, Tax, Mappings &amp; Integrations</button>
-            </div>
+            {!inWorkspace ? (
+              <div className="flex flex-wrap gap-2 mb-4">
+                <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "overview" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("overview")}>Overview &amp; Statements</button>
+                <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "gl" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("gl")}>Enterprise GL, COA &amp; Periods</button>
+                <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "ap_ar" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("ap_ar")}>AP 3-Way Match, AR &amp; Billing Sync</button>
+                <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "treasury" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("treasury")}>Treasury, Bank Rec &amp; Petty Cash</button>
+                <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "budgets_exp" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("budgets_exp")}>Expenses &amp; Enterprise Budgets</button>
+                <button type="button" className={`nursing-secondary-btn ${activeWorkspace === "config" ? "!bg-slate-900 !text-white" : ""}`} onClick={() => setActiveWorkspace("config")}>Config, Tax, Mappings &amp; Integrations</button>
+              </div>
+            ) : null}
 
             {activeWorkspace === "gl" ? (
               <div className="space-y-4 mb-6">
@@ -807,20 +848,24 @@ export default function AccountingView() {
             <button className="accounting-action-btn is-refresh" type="button" onClick={() => void loadAccountingData()} disabled={loading}>
               <ModuleIcon name="refresh" /> Refresh
             </button>
-            <button className="accounting-action-btn is-journal" type="button" onClick={() => setModal("journal")}>
-              <ModuleIcon name="description" /> Journal Entry
-            </button>
-            <button className="accounting-action-btn is-period" type="button" onClick={() => setModal("period")}>
-              <ModuleIcon name="lock" /> Close Period
-            </button>
-            <button className="accounting-action-btn is-statement" type="button" onClick={() => setModal("statement")}>
-              <ModuleIcon name="receipt_long" /> Generate Statements
-            </button>
+            {!inWorkspace ? (
+              <>
+                <button className="accounting-action-btn is-journal" type="button" onClick={() => setModal("journal")}>
+                  <ModuleIcon name="description" /> Journal Entry
+                </button>
+                <button className="accounting-action-btn is-period" type="button" onClick={() => setModal("period")}>
+                  <ModuleIcon name="lock" /> Close Period
+                </button>
+                <button className="accounting-action-btn is-statement" type="button" onClick={() => setModal("statement")}>
+                  <ModuleIcon name="receipt_long" /> Generate Statements
+                </button>
+              </>
+            ) : null}
           </div>
         }
       />
       {modal === "journal" ? (
-        <AccountingModal title="Automatic Journal Entry" tone="journal" onClose={() => setModal("")}>
+        <AccountingModal stage="journal" onStageChange={setModal} title="Automatic Journal Entry" tone="journal" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={submitJournal}>
             <label><span>Journal date</span><input type="date" value={journalForm.journalDate} onChange={(event) => setJournalForm((form) => ({ ...form, journalDate: event.target.value }))} required /></label>
             <label><span>Source module</span><select value={journalForm.referenceModule} onChange={(event) => setJournalForm((form) => ({ ...form, referenceModule: event.target.value }))}><option>BILLING</option><option>PHARMACY</option><option>INVENTORY</option><option>PAYROLL</option><option>BANK</option><option>MANUAL_ADJUSTMENT</option></select></label>
@@ -838,7 +883,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "period" ? (
-        <AccountingModal title="Period Close Management" tone="period" onClose={() => setModal("")}>
+        <AccountingModal stage="period" onStageChange={setModal} title="Period Close Management" tone="period" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={submitPeriodClose}>
             <label><span>Period from</span><input type="date" value={periodForm.fromDate} onChange={(event) => setPeriodForm((form) => ({ ...form, fromDate: event.target.value }))} required /></label>
             <label><span>Period to</span><input type="date" value={periodForm.toDate} onChange={(event) => setPeriodForm((form) => ({ ...form, toDate: event.target.value }))} required /></label>
@@ -849,7 +894,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "statement" ? (
-        <AccountingModal title="Financial Statement Generation" tone="statement" onClose={() => setModal("")}>
+        <AccountingModal stage="statement" onStageChange={setModal} title="Financial Statement Generation" tone="statement" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={submitStatement}>
             <label><span>Statement type</span><select value={statementForm.reportType} onChange={(event) => setStatementForm((form) => ({ ...form, reportType: event.target.value }))}><option value="PROFIT_LOSS">Income Statement</option><option value="BALANCE_SHEET">Balance Sheet</option><option value="CASH_FLOW">Cash Flow Statement</option></select></label>
             <label><span>From</span><input type="date" value={statementForm.fromDate} onChange={(event) => setStatementForm((form) => ({ ...form, fromDate: event.target.value }))} /></label>
@@ -866,7 +911,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "coa" ? (
-        <AccountingModal title="Create Chart of Account" tone="journal" onClose={() => setModal("")}>
+        <AccountingModal stage="coa" onStageChange={setModal} title="Create Chart of Account" tone="journal" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/coa", coaForm), "Chart of Account created."); }}>
             <label><span>Code</span><input value={coaForm.code} onChange={(e) => setCoaForm({ ...coaForm, code: e.target.value })} required /></label>
             <label><span>Name</span><input value={coaForm.name} onChange={(e) => setCoaForm({ ...coaForm, name: e.target.value })} required /></label>
@@ -877,7 +922,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "apInvoice" ? (
-        <AccountingModal title="Register Supplier AP Invoice" tone="period" onClose={() => setModal("")}>
+        <AccountingModal stage="apInvoice" onStageChange={setModal} title="Register Supplier AP Invoice" tone="period" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/ap/invoices-register", apForm), "AP invoice registered."); }}>
             <label><span>Supplier ID</span><input value={apForm.supplierId} onChange={(e) => setApForm({ ...apForm, supplierId: e.target.value })} required /></label>
             <label><span>Supplier Name</span><input value={apForm.supplierName} onChange={(e) => setApForm({ ...apForm, supplierName: e.target.value })} required /></label>
@@ -890,7 +935,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "expense" ? (
-        <AccountingModal title="Submit Expense Request" tone="statement" onClose={() => setModal("")}>
+        <AccountingModal stage="expense" onStageChange={setModal} title="Submit Expense Request" tone="statement" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/expenses", expenseForm), "Expense request submitted."); }}>
             <label><span>Category</span><select value={expenseForm.category} onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}><option>UTILITIES</option><option>MAINTENANCE</option><option>MEDICAL_SUPPLIES</option><option>OFFICE_SUPPLIES</option><option>TRANSPORT</option><option>CONTRACTED_SERVICES</option></select></label>
             <label><span>Cost Center</span><input value={expenseForm.costCenterCode} onChange={(e) => setExpenseForm({ ...expenseForm, costCenterCode: e.target.value })} required /></label>
@@ -902,7 +947,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "entBudget" ? (
-        <AccountingModal title="Prepare Enterprise Budget" tone="journal" onClose={() => setModal("")}>
+        <AccountingModal stage="entBudget" onStageChange={setModal} title="Prepare Enterprise Budget" tone="journal" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/enterprise-budgets", entBudgetForm), "Budget prepared in DRAFT."); }}>
             <label><span>Budget Name</span><input value={entBudgetForm.budgetName} onChange={(e) => setEntBudgetForm({ ...entBudgetForm, budgetName: e.target.value })} required /></label>
             <label><span>Type</span><select value={entBudgetForm.budgetType} onChange={(e) => setEntBudgetForm({ ...entBudgetForm, budgetType: e.target.value })}><option>OPERATING</option><option>CAPEX</option><option>ANNUAL</option><option>PROJECT</option></select></label>
@@ -913,7 +958,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "pettyCash" ? (
-        <AccountingModal title="Record Petty Cash Operation" tone="period" onClose={() => setModal("")}>
+        <AccountingModal stage="pettyCash" onStageChange={setModal} title="Record Petty Cash Operation" tone="period" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/petty-cash", pettyForm), "Petty cash entry recorded."); }}>
             <label><span>Bank / Till Account ID</span><input value={pettyForm.bankAccountId} onChange={(e) => setPettyForm({ ...pettyForm, bankAccountId: e.target.value })} required /></label>
             <label><span>Type</span><select value={pettyForm.txnType} onChange={(e) => setPettyForm({ ...pettyForm, txnType: e.target.value })}><option>DISBURSEMENT</option><option>REPLENISHMENT</option><option>CASH_COUNT</option></select></label>
@@ -924,7 +969,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "taxRule" ? (
-        <AccountingModal title="Configure Tax Rule" tone="statement" onClose={() => setModal("")}>
+        <AccountingModal stage="taxRule" onStageChange={setModal} title="Configure Tax Rule" tone="statement" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/tax-rules", taxForm), "Tax rule saved."); }}>
             <label><span>Tax Code</span><input value={taxForm.taxCode} onChange={(e) => setTaxForm({ ...taxForm, taxCode: e.target.value })} required /></label>
             <label><span>Tax Name</span><input value={taxForm.taxName} onChange={(e) => setTaxForm({ ...taxForm, taxName: e.target.value })} required /></label>
@@ -935,7 +980,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "exchangeRate" ? (
-        <AccountingModal title="Add Approved Exchange Rate" tone="statement" onClose={() => setModal("")}>
+        <AccountingModal stage="exchangeRate" onStageChange={setModal} title="Add Approved Exchange Rate" tone="statement" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/exchange-rates", rateForm), "Exchange rate added."); }}>
             <label><span>From Currency</span><input value={rateForm.fromCurrency} onChange={(e) => setRateForm({ ...rateForm, fromCurrency: e.target.value })} required /></label>
             <label><span>To Currency</span><input value={rateForm.toCurrency} onChange={(e) => setRateForm({ ...rateForm, toCurrency: e.target.value })} required /></label>
@@ -945,7 +990,7 @@ export default function AccountingView() {
         </AccountingModal>
       ) : null}
       {modal === "mapping" ? (
-        <AccountingModal title="Configure Event-to-GL Account Mapping" tone="journal" onClose={() => setModal("")}>
+        <AccountingModal stage="mapping" onStageChange={setModal} title="Configure Event-to-GL Account Mapping" tone="journal" onClose={() => setModal("")}>
           <form className="accounting-modal-form" onSubmit={(e) => { e.preventDefault(); void runGovAction(api.post("/finance-accounting/mappings", mappingForm), "Account mapping updated."); }}>
             <label><span>Source Module</span><select value={mappingForm.sourceModule} onChange={(e) => setMappingForm({ ...mappingForm, sourceModule: e.target.value })}><option>BILLING</option><option>PROCUREMENT</option><option>INVENTORY</option><option>PAYROLL</option><option>ASSETS</option></select></label>
             <label><span>Event Type</span><input value={mappingForm.eventType} onChange={(e) => setMappingForm({ ...mappingForm, eventType: e.target.value })} required /></label>
@@ -959,24 +1004,57 @@ export default function AccountingView() {
   );
 }
 
-function AccountingModal({ title, tone, onClose, children }: { title: string; tone: string; onClose: () => void; children: ReactNode }) {
+const ACCOUNTING_STAGES = [
+  { key: "journal", title: "Journal Entry", subtitle: "Double-entry GL" },
+  { key: "coa", title: "Chart of Account", subtitle: "Account master" },
+  { key: "apInvoice", title: "AP Invoice", subtitle: "3-way match" },
+  { key: "expense", title: "Expense Request", subtitle: "Cost center" },
+  { key: "pettyCash", title: "Petty Cash", subtitle: "Till ops" },
+  { key: "entBudget", title: "Enterprise Budget", subtitle: "Annual plan" },
+  { key: "period", title: "Close Period", subtitle: "Period lock" },
+  { key: "statement", title: "Statements", subtitle: "P&L / BS / CF" },
+  { key: "taxRule", title: "Tax Rule", subtitle: "Statutory rate" },
+  { key: "exchangeRate", title: "Exchange Rate", subtitle: "Multi-currency" },
+  { key: "mapping", title: "GL Mapping", subtitle: "Event posting" },
+] as const;
+
+type AccountingModalKey = (typeof ACCOUNTING_STAGES)[number]["key"];
+
+function AccountingModal({
+  stage,
+  onStageChange,
+  title,
+  tone,
+  onClose,
+  children,
+}: {
+  stage: AccountingModalKey;
+  onStageChange: (next: AccountingModalKey) => void;
+  title: string;
+  tone: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="accounting-modal-backdrop">
-      <section className={`accounting-modal is-${tone}`}>
-        <header>
-          <div className="accounting-modal-heading">
-            <div className="accounting-modal-icon">
-              <ModuleIcon name={tone === "journal" ? "description" : tone === "period" ? "lock" : "receipt_long"} />
-            </div>
-            <div>
-              <span>Financial Accounting</span>
-              <h2>{title}</h2>
-            </div>
-          </div>
-          <button type="button" className="accounting-modal-close" onClick={onClose} aria-label="Close form">x</button>
-        </header>
-        {children}
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Financial Accounting"
+      moduleSubtitle="General ledger, AP/AR, treasury & budgets"
+      stages={ACCOUNTING_STAGES}
+      activeStage={stage}
+      onStageChange={onStageChange}
+      heading={title}
+      banner={{
+        label: "FINANCIAL ACCOUNTING",
+        title,
+        line: "Double-entry validated and audit logged.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "period" ? "warn" : "mid",
+      }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }

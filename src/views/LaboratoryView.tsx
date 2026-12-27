@@ -19,9 +19,10 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { ModuleReferenceForms } from "../components/ModuleReferenceForms";
 import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
-import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { parseApiFailure, WorkspaceErrorBanner, WorkspacePagination } from "../components/workspace/WorkspaceUi";
 
 type LabModal = "collect" | "result" | "verify" | "reject" | "qc" | "barcode" | "catalog" | null;
@@ -280,7 +281,11 @@ export default function LaboratoryView() {
       }
       if (action === "queue-patient") setWorkflow("queue");
     };
-    const onWaitingList = () => setWorkflow("waiting");
+    const onWaitingList = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleKey?: string; departmentId?: string }>).detail || {};
+      if (detail.moduleKey && detail.moduleKey !== "lab" && detail.departmentId !== "LABORATORY") return;
+      setWorkflow("waiting");
+    };
     const onPatientQueued = () => void load();
     window.addEventListener("hmis:lab-sidebar-action", onSidebarAction);
     window.addEventListener("hmis:open-module-waiting-list", onWaitingList);
@@ -598,19 +603,33 @@ export default function LaboratoryView() {
     }
   };
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onSection = (event: Event) => {
-      const detail = (event as CustomEvent<{ moduleId?: number; itemId?: string }>).detail;
-      if (detail?.moduleId !== 8) return;
-      if (detail.itemId === "overview") {
-        setModal(null);
-        setWorkflow(null);
+  useWorkspaceSectionSync({
+    moduleId: 8,
+    onOverview: () => {
+      setModal(null);
+      setWorkflow(null);
+      setSelected(null);
+    },
+    onAction: (action) => {
+      setWorkflow(null);
+      if (action === "catalog") {
+        setModal("catalog");
+        return;
       }
-    };
-    window.addEventListener("hmis:workspace-section-select", onSection);
-    return () => window.removeEventListener("hmis:workspace-section-select", onSection);
-  }, []);
+      if (action === "qc") {
+        setModal("qc");
+        return;
+      }
+      if (action === "collect" || action === "barcode" || action === "result" || action === "verify" || action === "reject") {
+        const target = selected || requests[0] || null;
+        if (!target) {
+          setToast("Select a laboratory order from the worklist first.");
+          return;
+        }
+        openModal(action as LabModal, target);
+      }
+    },
+  });
 
   const activeForm = modal ? labFormStages[modal] : null;
 
@@ -853,28 +872,31 @@ export default function LaboratoryView() {
       </section>
       </div>
 
-      <FormDialog
+      <StagedFormModal
         open={Boolean(modal)}
         onClose={() => setModal(null)}
-        title={
-          modal === "qc"
-            ? "Quality Control"
-            : modal === "catalog"
-            ? "Test Catalogue"
-            : modal === "reject"
-            ? "Specimen Rejection"
-            : modal === "verify"
-            ? "Verify / Release Result"
-            : modal === "barcode"
-            ? "Barcode Scan"
-            : modal === "collect"
-            ? "Specimen Collection"
-            : "Result Entry"
-        }
-        kicker="Laboratory"
-        subtitle={activeForm?.subtitle}
-        icon={<FlaskConical size={18} />}
-        size="xl"
+        moduleTitle="Laboratory"
+        moduleSubtitle="Diagnostic workflow stages"
+        stages={[
+          { key: "collect", title: "Collection", subtitle: "Specimen & tube", disabled: !selected, requiresSelection: true },
+          { key: "barcode", title: "Barcode Scan", subtitle: "Chain of custody", disabled: !selected, requiresSelection: true },
+          { key: "result", title: "Result Entry", subtitle: "Value & flag", disabled: !selected, requiresSelection: true },
+          { key: "verify", title: "Verify / Release", subtitle: "Publish to EMR", disabled: !selected, requiresSelection: true },
+          { key: "reject", title: "Reject Sample", subtitle: "Recollection reason", disabled: !selected, requiresSelection: true },
+          { key: "catalog", title: "Test Catalogue", subtitle: "Add test item" },
+          { key: "qc", title: "Quality Control", subtitle: "Westgard QC run" },
+        ]}
+        activeStage={modal || "collect"}
+        onStageChange={(stage) => setModal(stage as LabModal)}
+        heading={activeForm?.title}
+        description={activeForm?.subtitle}
+        banner={{
+          label: "SELECTED LAB ORDER",
+          title: selected ? patientName(selected) : "No order selected",
+          line: selected ? `${selected.testName || "Laboratory test"}` : "Select an order or manage Catalogue/QC",
+          chip: selected ? statusLabel(selected) : "READY",
+          chipTone: selected && statusLabel(selected) === "CRITICAL" ? "bad" : selected ? "ok" : "mid",
+        }}
         saving={Boolean(saving)}
         onSubmit={
           modal === "collect"
@@ -893,30 +915,7 @@ export default function LaboratoryView() {
         }
         submitLabel={activeForm?.submitLabel || "Save"}
       >
-        <div className={`lab-form-layout lab-form-layout-${modal || "default"}`}>
-          <aside className="lab-form-stage-rail" aria-label="Laboratory form workflow">
-            <div className="lab-form-stage-kicker">Laboratory workflow</div>
-            <div className="lab-form-stage-title">{activeForm?.title || "Laboratory form"}</div>
-            <div className="lab-form-stage-list">
-              {activeForm?.steps.map((step, index) => (
-                <div className={`lab-form-stage ${index === 0 ? "is-active" : ""}`} key={step}>
-                  <span>{index + 1}</span>
-                  <div><strong>{step}</strong><small>{index === 0 ? "Current section" : "Completed next"}</small></div>
-                </div>
-              ))}
-            </div>
-            <div className="lab-form-stage-summary">
-              <span>Selected order</span>
-              <strong>{selected ? patientName(selected) : "No order selected"}</strong>
-              <small>{selected ? `${selected.testName || "Laboratory test"} · ${statusLabel(selected)}` : "Choose a worklist order to continue."}</small>
-            </div>
-          </aside>
-          <div className="lab-form-content">
-            <div className="lab-form-context">
-              <div><span className="lab-form-context-label">FORM WORKFLOW</span><strong>{activeForm?.title}</strong></div>
-              <span className="lab-form-context-status">{selected ? statusLabel(selected) : "READY"}</span>
-            </div>
-            <div className="module-form-grid">
+        <div className="module-form-grid">
           {modal === "collect" ? <>
             <Field label="Sample type"><input className="module-form-input" value={collectForm.sampleType} onChange={(e) => setCollectForm({ ...collectForm, sampleType: e.target.value })} /></Field>
             <Field label="Condition"><select className="module-form-input" value={collectForm.sampleCondition} onChange={(e) => setCollectForm({ ...collectForm, sampleCondition: e.target.value })}><option>ACCEPTABLE</option><option>CLOTTED</option><option>HAEMOLYSED</option><option>INSUFFICIENT_VOLUME</option><option>WRONG_TUBE</option></select></Field>
@@ -925,12 +924,12 @@ export default function LaboratoryView() {
             <Field label="Notes" wide><textarea className="module-form-input" value={collectForm.notes} onChange={(e) => setCollectForm({ ...collectForm, notes: e.target.value })} /></Field>
           </> : null}
           {modal === "barcode" ? <>
-            <Field label="Barcode"><input className="module-form-input" value={barcodeForm.barcode} onChange={(e) => setBarcodeForm({ ...barcodeForm, barcode: e.target.value })} required /></Field>
+            <Field label="Barcode *"><input className="module-form-input" value={barcodeForm.barcode} onChange={(e) => setBarcodeForm({ ...barcodeForm, barcode: e.target.value })} required /></Field>
             <Field label="Stage"><select className="module-form-input" value={barcodeForm.stage} onChange={(e) => setBarcodeForm({ ...barcodeForm, stage: e.target.value })}><option>COLLECTION</option><option>RECEIPT</option><option>ANALYSER_LOADING</option><option>RESULT_ENTRY</option></select></Field>
             <Field label="Notes" wide><textarea className="module-form-input" value={barcodeForm.notes} onChange={(e) => setBarcodeForm({ ...barcodeForm, notes: e.target.value })} /></Field>
           </> : null}
           {modal === "result" ? <>
-            <Field label="Measured value"><input className="module-form-input" value={resultForm.measuredValue} onChange={(e) => setResultForm({ ...resultForm, measuredValue: e.target.value, resultFlag: autoFlag(e.target.value, resultForm.referenceRange) })} required /></Field>
+            <Field label="Measured value *"><input className="module-form-input" value={resultForm.measuredValue} onChange={(e) => setResultForm({ ...resultForm, measuredValue: e.target.value, resultFlag: autoFlag(e.target.value, resultForm.referenceRange) })} required /></Field>
             <Field label="Unit"><input className="module-form-input" value={resultForm.unit} onChange={(e) => setResultForm({ ...resultForm, unit: e.target.value })} /></Field>
             <Field label="Reference range"><input className="module-form-input" value={resultForm.referenceRange} onChange={(e) => setResultForm({ ...resultForm, referenceRange: e.target.value, resultFlag: autoFlag(resultForm.measuredValue, e.target.value) })} /></Field>
             <Field label="Flag"><select className="module-form-input" value={resultForm.resultFlag} onChange={(e) => setResultForm({ ...resultForm, resultFlag: e.target.value })}><option>NORMAL</option><option>ABNORMAL</option><option>CRITICAL</option></select></Field>
@@ -939,7 +938,7 @@ export default function LaboratoryView() {
             <Field label="Notes" wide><textarea className="module-form-input" value={resultForm.interpretationNotes} onChange={(e) => setResultForm({ ...resultForm, interpretationNotes: e.target.value })} /></Field>
           </> : null}
           {modal === "verify" ? <>
-            <Field label="Release now"><label className="lab-check"><input type="checkbox" checked={releaseNow} onChange={(e) => setReleaseNow(e.target.checked)} /> Release to EMR after verification</label></Field>
+            <Field label="Release now" wide><label className="lab-check"><input type="checkbox" checked={releaseNow} onChange={(e) => setReleaseNow(e.target.checked)} /> Release to EMR after verification</label></Field>
             <Field label="Verification notes" wide><textarea className="module-form-input" value={verifyNotes} onChange={(e) => setVerifyNotes(e.target.value)} /></Field>
           </> : null}
           {modal === "reject" ? <>
@@ -949,7 +948,7 @@ export default function LaboratoryView() {
           </> : null}
           {modal === "catalog" ? <>
             <Field label="Test code"><input className="module-form-input" value={catalogForm.testCode} onChange={(e) => setCatalogForm({ ...catalogForm, testCode: e.target.value.toUpperCase() })} placeholder="CBC" /></Field>
-            <Field label="Test name"><input className="module-form-input" value={catalogForm.testName} onChange={(e) => setCatalogForm({ ...catalogForm, testName: e.target.value })} required /></Field>
+            <Field label="Test name *"><input className="module-form-input" value={catalogForm.testName} onChange={(e) => setCatalogForm({ ...catalogForm, testName: e.target.value })} required /></Field>
             <Field label="Category"><select className="module-form-input" value={catalogForm.category} onChange={(e) => setCatalogForm({ ...catalogForm, category: e.target.value })}>{["Haematology", "Chemistry", "Microbiology", "Serology / Immunology", "Parasitology", "Urinalysis", "Coagulation", "Blood Gas", "Histopathology", "Cytology"].map((item) => <option key={item}>{item}</option>)}</select></Field>
             <Field label="Specimen type"><input className="module-form-input" value={catalogForm.sampleType} onChange={(e) => setCatalogForm({ ...catalogForm, sampleType: e.target.value })} placeholder="EDTA blood, serum..." /></Field>
             <Field label="Reference range"><input className="module-form-input" value={catalogForm.referenceRange} onChange={(e) => setCatalogForm({ ...catalogForm, referenceRange: e.target.value })} placeholder="4.0 - 11.0" /></Field>
@@ -967,10 +966,8 @@ export default function LaboratoryView() {
             <Field label="Westgard rule"><select className="module-form-input" value={qcForm.westgardRuleViolated} onChange={(e) => setQcForm({ ...qcForm, westgardRuleViolated: e.target.value })}><option value="">None - pass</option><option>1-3S</option><option>2-2S</option><option>R-4S</option></select></Field>
             <Field label="Action taken" wide><textarea className="module-form-input" value={qcForm.actionTaken} onChange={(e) => setQcForm({ ...qcForm, actionTaken: e.target.value })} /></Field>
           </> : null}
-            </div>
-          </div>
         </div>
-      </FormDialog>
+      </StagedFormModal>
     </div>
   );
 }

@@ -262,6 +262,28 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
     return String(v);
   };
 
+  const formatSafeDate = (raw: any, withTime = false, fallback = "Date not recorded") => {
+    if (!raw) return fallback;
+    const d = new Date(raw);
+    if (!Number.isFinite(d.getTime())) return fallback;
+    return withTime ? d.toLocaleString() : d.toLocaleDateString();
+  };
+
+  const cleanTableFieldValue = (label: string, rawVal: string) => {
+    const val = String(rawVal || "").trim();
+    if (!val) return "—";
+    if (/^name$/i.test(label.trim()) && patient?.name) {
+      const stripped = val.replace(/^[A-Z]{1,3}\s+/, "");
+      if (stripped.toLowerCase() === String(patient.name).trim().toLowerCase()) {
+        return String(patient.name).trim();
+      }
+    }
+    if (/patient\s*id|mrn/i.test(label.trim())) {
+      return val.replace(/^#\s*/, "");
+    }
+    return val;
+  };
+
   // Render content depending on activeTabId
   const renderTabContent = () => {
     const tabKey = activeTabId.toLowerCase();
@@ -818,14 +840,19 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
               {visits.length > 0 ? (
                 <div className="hmis-ws-list">
                   {visits.map((v: any, idx: number) => (
-                    <div key={v.id || idx} className="hmis-ws-list-item">
-                      <div>
-                        <strong>{v.visitType || "Clinical Consultation"}</strong>
-                        <small>{v.department || "OPD"} · {v.visitDate ? new Date(v.visitDate).toLocaleDateString() : "Recent"}</small>
-                        <div className="text-xs text-slate-500 mt-0.5">Attending: {v.attendingDoctor || v.clinicianName || "Primary Care Clinician"}</div>
+                      <div key={v.id || idx} className="hmis-ws-list-item">
+                        <div>
+                          <strong>{v.visitType || "Clinical Consultation"}</strong>
+                          <small>
+                            {v.department || v.location || "OPD"} ·{" "}
+                            {formatSafeDate(v.visitDate || v.startedAt || v.checkInAt || v.createdAt)}
+                          </small>
+                          <div className="text-xs text-slate-500 mt-0.5">
+                            Attending: {v.attendingDoctor || v.clinicianName || "Not assigned"}
+                          </div>
+                        </div>
+                        <span className="hmis-status-pill hmis-status-info">{v.status || "Completed"}</span>
                       </div>
-                      <span className="hmis-status-pill hmis-status-info">{v.status || "Completed"}</span>
-                    </div>
                   ))}
                 </div>
               ) : (
@@ -1052,10 +1079,10 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
 
           {/* Card 2: Clinical & Care Ownership Context */}
           <div className="hmis-workspace-card hmis-card-clinical">
-            <div className="hmis-workspace-card-title hmis-title-clinical flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-white">
-                <CheckCircle className="w-4 h-4 text-white" />
-                CLINICAL &amp; CARE OWNERSHIP CONTEXT
+            <div className="hmis-workspace-card-title">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle className="w-4 h-4 text-teal-600" />
+                Clinical &amp; Care Ownership Context
               </span>
             </div>
             <div className="hmis-workspace-field-row">
@@ -1082,18 +1109,26 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
         {/* Table Row Attributes specific to this click if present */}
         {tableFields.length > 0 && (
           <div className="hmis-workspace-card mt-3">
-            <div className="hmis-workspace-card-title font-bold text-slate-800">
-              Recorded {config.moduleName} Attributes ({tableFields.length})
+            <div className="hmis-workspace-card-title">
+              <span>Recorded {config.moduleName} Attributes</span>
+              <span className="hmis-card-count-pill">{tableFields.length}</span>
             </div>
-            <div className="hmis-record-fields-grid">
-              {tableFields.map((field, idx) => (
-                <div key={idx} className="hmis-field-card">
-                  <span className="hmis-field-label">{field.label}</span>
-                  <span className={`hmis-field-value ${field.isBadge ? `hmis-status-pill hmis-status-${field.badgeType || "neutral"}` : ""}`}>
-                    {field.value || "—"}
-                  </span>
-                </div>
-              ))}
+            <div className="hmis-attr-grid">
+              {tableFields.map((field, idx) => {
+                const displayVal = cleanTableFieldValue(field.label, field.value);
+                return (
+                  <div key={idx} className="hmis-attr-item">
+                    <span className="hmis-attr-label">{field.label}</span>
+                    <span
+                      className={`hmis-attr-value ${
+                        field.isBadge ? `hmis-status-pill hmis-status-${field.badgeType || "neutral"}` : ""
+                      }`}
+                    >
+                      {displayVal}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1101,14 +1136,20 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
         {/* Authoritative Longitudinal Records from Backend */}
         <div className="hmis-workspace-grid-2col mt-3">
           <div className="hmis-workspace-card">
-            <div className="hmis-workspace-card-title font-bold text-slate-800">Visits &amp; Encounters ({visits.length})</div>
+            <div className="hmis-workspace-card-title">
+              <span>Visits &amp; Encounters</span>
+              <span className="hmis-card-count-pill">{visits.length}</span>
+            </div>
             {visits.length > 0 ? (
               <div className="hmis-ws-list">
                 {visits.slice(0, 6).map((v: any, idx: number) => (
                   <div key={v.id || idx} className="hmis-ws-list-item">
                     <div>
                       <strong>{v.visitType || "Clinical Visit"}</strong>
-                      <small>{v.department || "Facility"} · {v.visitDate ? new Date(v.visitDate).toLocaleDateString() : "—"}</small>
+                      <small>
+                        {v.department || v.location || "Facility"} ·{" "}
+                        {formatSafeDate(v.visitDate || v.startedAt || v.checkInAt || v.createdAt)}
+                      </small>
                     </div>
                     <span className="hmis-status-pill hmis-status-info">{v.status || "Recorded"}</span>
                   </div>
@@ -1120,19 +1161,21 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
           </div>
 
           <div className="hmis-workspace-card">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <div className="hmis-workspace-card-title font-bold text-slate-800">Clinical Orders &amp; Results ({orders.length})</div>
+            <div className="hmis-workspace-card-title">
+              <span className="flex items-center gap-2">
+                <span>Clinical Orders &amp; Results</span>
+                <span className="hmis-card-count-pill">{orders.length}</span>
+              </span>
               <button
                 type="button"
                 onClick={() => setIsOrderModalOpen(true)}
-                className="text-xs bg-emerald-600 text-white px-2.5 py-1 font-bold hover:bg-emerald-700 transition-colors"
-                style={{ borderRadius: "0px" }}
+                className="hmis-card-inline-action"
               >
                 + Place Order
               </button>
             </div>
             {orders.length > 0 ? (
-              <div className="hmis-ws-list mt-2">
+              <div className="hmis-ws-list">
                 {orders.slice(0, 8).map((o: any, idx: number) => {
                   const summary = Array.isArray(o.metadata?.items)
                     ? o.metadata.items.map((i: any) => i.name).join(", ")
@@ -1141,12 +1184,11 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
                     <div
                       key={o.id || idx}
                       onClick={() => setSelectedPatientOrder(o)}
-                      className="hmis-ws-list-item hover:bg-slate-50 cursor-pointer transition-colors p-2 border border-slate-100"
-                      style={{ borderRadius: "0px" }}
+                      className="hmis-ws-list-item is-clickable"
                     >
                       <div>
-                        <strong className="text-slate-900">{o.orderType || o.destinationModule || "Order"} #{o.orderNumber || (o.id ? o.id.slice(0, 8) : "")}</strong>
-                        <small className="block text-slate-500">{summary} · {o.orderedAt ? new Date(o.orderedAt).toLocaleString() : "—"}</small>
+                        <strong>{o.orderType || o.destinationModule || "Order"} #{o.orderNumber || (o.id ? o.id.slice(0, 8) : "")}</strong>
+                        <small>{summary} · {formatSafeDate(o.orderedAt || o.createdAt, true)}</small>
                       </div>
                       <span className="hmis-status-pill hmis-status-neutral font-bold uppercase text-[10px]">{o.status || "Pending"}</span>
                     </div>
@@ -1154,19 +1196,22 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
                 })}
               </div>
             ) : (
-              <p className="hmis-ws-empty mt-2">No clinical orders recorded for this patient.</p>
+              <p className="hmis-ws-empty">No clinical orders recorded for this patient.</p>
             )}
           </div>
 
           <div className="hmis-workspace-card">
-            <div className="hmis-workspace-card-title font-bold text-slate-800">Appointments ({appointments.length})</div>
+            <div className="hmis-workspace-card-title">
+              <span>Appointments</span>
+              <span className="hmis-card-count-pill">{appointments.length}</span>
+            </div>
             {appointments.length > 0 ? (
               <div className="hmis-ws-list">
                 {appointments.slice(0, 6).map((a: any, idx: number) => (
                   <div key={a.id || idx} className="hmis-ws-list-item">
                     <div>
                       <strong>{a.reason || a.department || "Scheduled Appointment"}</strong>
-                      <small>{a.dateTime ? new Date(a.dateTime).toLocaleString() : "—"}</small>
+                      <small>{formatSafeDate(a.dateTime || a.scheduledAt || a.createdAt, true)}</small>
                     </div>
                     <span className="hmis-status-pill hmis-status-info">{a.status || "Scheduled"}</span>
                   </div>
@@ -1178,14 +1223,17 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
           </div>
 
           <div className="hmis-workspace-card">
-            <div className="hmis-workspace-card-title font-bold text-slate-800">Movements &amp; Admissions ({movements.length + admissions.length})</div>
+            <div className="hmis-workspace-card-title">
+              <span>Movements &amp; Admissions</span>
+              <span className="hmis-card-count-pill">{movements.length + admissions.length}</span>
+            </div>
             {movements.length > 0 || admissions.length > 0 ? (
               <div className="hmis-ws-list">
                 {admissions.slice(0, 3).map((adm: any, idx: number) => (
                   <div key={`adm-${adm.id || idx}`} className="hmis-ws-list-item">
                     <div>
                       <strong>Admission · {adm.wardName || adm.wardId || "Inpatient"}</strong>
-                      <small>{adm.admittedAt ? new Date(adm.admittedAt).toLocaleDateString() : "—"}</small>
+                      <small>{formatSafeDate(adm.admittedAt || adm.admissionDate || adm.createdAt)}</small>
                     </div>
                     <span className="hmis-status-pill hmis-status-success">{adm.status || "Admitted"}</span>
                   </div>
@@ -1194,7 +1242,7 @@ export const ModulePatientWorkspace: React.FC<ModulePatientWorkspaceProps> = ({
                   <div key={`mov-${m.id || idx}`} className="hmis-ws-list-item">
                     <div>
                       <strong>Transfer: {m.source || "Origin"} → {m.destination || "Destination"}</strong>
-                      <small>{m.requestedAt ? new Date(m.requestedAt).toLocaleString() : "—"}</small>
+                      <small>{formatSafeDate(m.requestedAt || m.createdAt, true)}</small>
                     </div>
                     <span className="hmis-status-pill hmis-status-warning">{m.status || "Routed"}</span>
                   </div>

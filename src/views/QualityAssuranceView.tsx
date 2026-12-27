@@ -27,6 +27,7 @@ import {
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 
 const unwrapRows = (value: any): any[] => {
   const data = value?.data ?? value;
@@ -68,8 +69,24 @@ export default function QualityAssuranceView() {
   useWorkspaceSectionSync<"incidents" | "rca" | "risks" | "capa_audits" | "governance" | "safety_mm" | "indicators">({
     moduleId: 33,
     validTabs: ["incidents", "rca", "risks", "capa_audits", "governance", "safety_mm", "indicators"],
-    onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("incidents"),
+    onTab: (next) => {
+      setModal("");
+      setActiveTab(next);
+    },
+    onOverview: () => {
+      setModal("");
+      setActiveTab("incidents");
+    },
+    onAction: (actionId, modalKey) => {
+      const action = modalKey || actionId;
+      if (action === "incident" || action === "risk" || action === "audit") {
+        setModal(action);
+        return;
+      }
+      if (action === "export") {
+        void exportManagementReport();
+      }
+    },
   });
   const [dashboard, setDashboard] = useState<any>({});
   const [enterpriseDash, setEnterpriseDash] = useState<any>({});
@@ -628,6 +645,28 @@ export default function QualityAssuranceView() {
     }
   };
 
+  const handleStageSwitch = (stage: string) => {
+    setSelectedRecord(null);
+    if ((stage === "classify" || stage === "escalate") && !selectedIncident) {
+      setToast("Select a safety incident first before classifying or escalating.");
+      return;
+    }
+    if (stage === "verifyCapa" && !actions.length) {
+      setToast("Create a CAPA action first before verifying effectiveness.");
+      return;
+    }
+    if (stage === "classify" && selectedIncident) {
+      setClassifyForm((current: any) => ({ ...current, incidentId: selectedIncident.id }));
+    }
+    if (stage === "escalate" && selectedIncident) {
+      setEscalateForm((current: any) => ({ ...current, incidentId: selectedIncident.id }));
+    }
+    if (stage === "verifyCapa" && actions[0]?.id) {
+      setVerifyForm((current: any) => ({ ...current, actionId: current.actionId || actions[0].id }));
+    }
+    setModal(stage);
+  };
+
   return (
     <div className="nursing-view qa-view">
       <div className="pv-header">
@@ -638,10 +677,14 @@ export default function QualityAssuranceView() {
         <div className="pv-header-actions">
           <button type="button" className="nursing-action-btn is-muted" onClick={load}><RefreshCw size={15} /> Refresh</button>
           <button type="button" className="nursing-action-btn is-muted" disabled={saving === "mgmtExport"} onClick={() => void exportManagementReport()}><FileArchive size={15} /> Export Report</button>
-          <button type="button" className="nursing-action-btn is-danger" onClick={() => setModal("incident")}><Siren size={15} /> Report Incident</button>
-          <button type="button" className="nursing-action-btn is-warning" onClick={() => setModal("risk")}><AlertTriangle size={15} /> Log Risk</button>
-          <button type="button" className="nursing-action-btn is-primary" onClick={() => setModal("audit")}><ClipboardCheck size={15} /> Execute Audit</button>
-          <button type="button" className="nursing-action-btn is-info" onClick={() => setModal("meeting")}><FileText size={15} /> Governance Meeting</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="nursing-action-btn is-danger" onClick={() => setModal("incident")}><Siren size={15} /> Report Incident</button>
+              <button type="button" className="nursing-action-btn is-warning" onClick={() => setModal("risk")}><AlertTriangle size={15} /> Log Risk</button>
+              <button type="button" className="nursing-action-btn is-primary" onClick={() => setModal("audit")}><ClipboardCheck size={15} /> Execute Audit</button>
+              <button type="button" className="nursing-action-btn is-info" onClick={() => setModal("meeting")}><FileText size={15} /> Governance Meeting</button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -1601,16 +1644,61 @@ function DataPanel({ id, title, expanded, onToggle, children }: { id: string; ti
   );
 }
 
-function QaModal({ title, icon, tone, onClose, children }: { title: string; icon: ReactNode; tone: string; onClose: () => void; children: ReactNode }) {
+function QaModal({ title, icon, tone, onClose, onStageChange, children }: { title: string; icon: ReactNode; tone: string; onClose: () => void; onStageChange?: (stage: string) => void; children: ReactNode }) {
+  void icon;
+  const stageKey =
+    title.includes("Report Patient Safety") ? "incident"
+      : title.includes("Classify") ? "classify"
+      : title.includes("Escalation") ? "escalate"
+      : title.includes("Review, Approve") ? "rcaReview"
+      : title.includes("Edit Investigation") ? "rcaEdit"
+      : title.includes("Investigation") ? "rca"
+      : title.includes("Verification") ? "verifyCapa"
+      : title.includes("CAPA") ? "action"
+      : title.includes("Template") ? "template"
+      : title.includes("Execute Clinical Quality") ? "audit"
+      : title.includes("Register Clinical") ? "risk"
+      : title.includes("Reassess") ? "riskReview"
+      : title.includes("Meeting") ? "meeting"
+      : title.includes("PDSA") ? "qipMeasure"
+      : title.includes("QIP") ? "qip"
+      : title.includes("Define Configurable") ? "indicator"
+      : title.includes("Measurement") ? "measure"
+      : title.includes("KQMH") ? "standard"
+      : title.includes("Complaint") ? "feedbackLink"
+      : title.includes("Taxonomy") ? "taxonomy"
+      : title.includes("Statutory") ? "externalReport"
+      : title.includes("M&M") ? "mm"
+      : "detail";
+  const chipTone = tone === "red" ? "bad" : tone === "orange" ? "warn" : "ok";
   return (
-    <div className="module-modal-backdrop qa-modal-backdrop">
-      <div className={`module-modal qa-modal is-${tone}`}>
-        <div className="module-modal-header qa-modal-header">
-          <div>{icon}<h2>{title}</h2></div>
-          <button type="button" className="module-modal-close qa-modal-close" onClick={onClose} aria-label="Close form"><X size={18} /></button>
-        </div>
-        <div className="qa-modal-body">{children}</div>
-      </div>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Quality Assurance"
+      moduleSubtitle="Patient safety & governance"
+      stages={[
+        { key: "incident", title: "Incident", subtitle: "Report & log" },
+        { key: "classify", title: "Classify", subtitle: "Severity & harm" },
+        { key: "escalate", title: "Escalate", subtitle: "Leadership alert" },
+        { key: "rca", title: "RCA / Inv.", subtitle: "Root cause" },
+        { key: "action", title: "CAPA Action", subtitle: "Assign & track" },
+        { key: "verifyCapa", title: "Verify CAPA", subtitle: "Effectiveness" },
+        { key: "risk", title: "Risk Register", subtitle: "Likelihood × impact" },
+        { key: "audit", title: "Quality Audit", subtitle: "Checklist run" },
+        { key: "meeting", title: "Governance", subtitle: "Committee log" },
+        { key: "qip", title: "QIP / PDSA", subtitle: "Improvement" },
+        { key: "indicator", title: "Indicators", subtitle: "KPI & KQMH" },
+        { key: "mm", title: "M&M Review", subtitle: "Peer review" },
+      ]}
+      activeStage={stageKey}
+      onStageChange={onStageChange}
+      heading={title}
+      description="Complete the quality governance details below before saving."
+      banner={{ label: "QUALITY & SAFETY", title, chip: tone === "red" ? "URGENT" : "ACTIVE", chipTone }}
+      hideFooter
+    >
+      {children}
+    </StagedFormModal>
   );
 }

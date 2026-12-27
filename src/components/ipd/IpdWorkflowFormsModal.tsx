@@ -3,6 +3,7 @@ import "../patients/PatientRegistrationForm.css";
 import { X } from "lucide-react";
 
 export type IpdModal =
+  | "waiting"
   | "admission"
   | "allocate"
   | "transfer"
@@ -19,6 +20,13 @@ export const IPD_FORM_STAGES: Array<{
   heading: string;
   description: string;
 }> = [
+  {
+    key: "waiting",
+    title: "Waiting list",
+    subtitle: "Queued arrivals",
+    heading: "Inpatient waiting list",
+    description: "Review patients queued for inpatient admission and admit directly into a ward.",
+  },
   {
     key: "admission",
     title: "Admission",
@@ -79,6 +87,15 @@ export interface IpdWorkflowFormsModalProps {
   selectedAdmission: any;
   activeAdmissions: any[];
   availableBeds: any[];
+  patients?: any[];
+  admissionPatientId?: string;
+  onAdmissionPatientIdChange?: (id: string) => void;
+  onSelectAdmission?: (admission: any) => void;
+  onRequestDischarge?: (admission: any) => void;
+  waitingTokens?: any[];
+  waitingLoading?: boolean;
+  onRefreshWaiting?: () => void;
+  onAdmitWaitingToken?: (token: any) => void;
   patientNameFn: (row: any) => string;
   admissionBedLabelFn: (row: any) => string;
   losLabelFn: (days: number) => string;
@@ -123,6 +140,15 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
     selectedAdmission,
     activeAdmissions,
     availableBeds,
+    patients = [],
+    admissionPatientId = "",
+    onAdmissionPatientIdChange,
+    onSelectAdmission,
+    onRequestDischarge,
+    waitingTokens = [],
+    waitingLoading = false,
+    onRefreshWaiting,
+    onAdmitWaitingToken,
     patientNameFn,
     admissionBedLabelFn,
     losLabelFn,
@@ -151,8 +177,37 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
   } = props;
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [waitingSearch, setWaitingSearch] = useState("");
 
   if (!modal) return null;
+
+  const filteredWaiting = waitingTokens.filter((token: any) => {
+    const q = waitingSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      token?.patientName,
+      token?.patient?.firstName,
+      token?.patient?.lastName,
+      token?.patientCode,
+      token?.mrn,
+      token?.tokenNumber,
+      token?.status,
+    ]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q));
+  });
+
+  const selectedPatientRecord = patients.find(
+    (p: any) => String(p?.id || p?.patientId || "") === String(admissionPatientId || ""),
+  );
+  const selectedPatientLabel = selectedPatientRecord
+    ? [selectedPatientRecord.firstName, selectedPatientRecord.middleName, selectedPatientRecord.lastName]
+        .filter(Boolean)
+        .join(" ") ||
+      selectedPatientRecord.name ||
+      selectedPatientRecord.patientCode ||
+      "Selected patient"
+    : "";
 
   const activeIndex = Math.max(
     0,
@@ -176,6 +231,12 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
 
   const validateAndSubmitAdmission = () => {
     const nextErr: Record<string, string> = {};
+    const resolvedPatientId = String(
+      admissionPatientId || checkedInPatient?.patientId || checkedInPatient?.id || "",
+    ).trim();
+    if (!resolvedPatientId) {
+      nextErr.admissionPatientId = "Select a patient to admit.";
+    }
     if (!String(admissionForm.admittingClinician || "").trim()) {
       nextErr.admittingClinician = "Admitting clinician is required.";
     }
@@ -309,17 +370,29 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
 
   const summaryName =
     modal === "admission"
-      ? String(checkedInPatient?.patientName || checkedInPatient?.name || "Checked-in patient")
-      : selectedAdmission
-        ? patientNameFn(selectedAdmission)
-        : "No admission selected";
+      ? selectedPatientLabel ||
+        String(checkedInPatient?.patientName || checkedInPatient?.name || "Select patient")
+      : modal === "waiting"
+        ? `${waitingTokens.length} queued`
+        : selectedAdmission
+          ? patientNameFn(selectedAdmission)
+          : "No admission selected";
 
   const summarySub =
     modal === "admission"
-      ? String(checkedInPatient?.mrn || checkedInPatient?.patientCode || checkedInPatient?.idNumber || "Pending MRN")
-      : selectedAdmission
-        ? admissionBedLabelFn(selectedAdmission)
-        : "Select an inpatient row";
+      ? String(
+          selectedPatientRecord?.patientCode ||
+            selectedPatientRecord?.mrn ||
+            checkedInPatient?.mrn ||
+            checkedInPatient?.patientCode ||
+            checkedInPatient?.idNumber ||
+            "Choose patient to admit",
+        )
+      : modal === "waiting"
+        ? "Inpatient arrival queue"
+        : selectedAdmission
+          ? admissionBedLabelFn(selectedAdmission)
+          : "Select an inpatient row";
 
   const statusText =
     modal === "admission"
@@ -413,10 +486,133 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
           </header>
 
           <div className="prf-body">
+            {/* 0. INPATIENT WAITING LIST */}
+            {modal === "waiting" && (
+              <div className="prf-panel">
+                <section className="prf-group" style={{ paddingTop: "8px" }}>
+                  <h3>Waiting list filter</h3>
+                  <p>Patients queued from OPD, Emergency, or Registration awaiting inpatient admission.</p>
+                  <div className="prf-fields">
+                    <div className="prf-field prf-s5">
+                      <label className="prf-label" htmlFor="ipdWaitingSearch">Search waiting patients</label>
+                      <input
+                        id="ipdWaitingSearch"
+                        type="search"
+                        placeholder="Search patient name, MRN, or token..."
+                        value={waitingSearch}
+                        onChange={(e) => setWaitingSearch(e.target.value)}
+                      />
+                    </div>
+                    <div className="prf-field prf-s1" style={{ justifyContent: "flex-end" }}>
+                      <button
+                        type="button"
+                        className="prf-btn"
+                        disabled={waitingLoading}
+                        onClick={() => onRefreshWaiting?.()}
+                      >
+                        {waitingLoading ? "Loading..." : "Refresh"}
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="prf-group">
+                  <h3>Queued for inpatient ({filteredWaiting.length})</h3>
+                  {waitingLoading ? (
+                    <p className="prf-empty">Loading inpatient queue...</p>
+                  ) : filteredWaiting.length === 0 ? (
+                    <p className="prf-empty">No patients are currently waiting for inpatient admission. You can still open the Admission step to admit any registered patient.</p>
+                  ) : (
+                    <div className="opd-waiting-list">
+                      {filteredWaiting.map((token: any, idx: number) => {
+                        const display =
+                          String(
+                            token?.patientName ||
+                              [token?.patient?.firstName, token?.patient?.lastName].filter(Boolean).join(" ") ||
+                              token?.patientCode ||
+                              "Patient",
+                          ).trim();
+                        return (
+                          <div className="opd-waiting-row" key={token?.tokenId || token?.id || idx}>
+                            <div className="opd-waiting-select" style={{ cursor: "default" }}>
+                              <strong>{display}</strong>
+                              <span>
+                                <b>{token?.tokenNumber || "Queued"}</b>
+                                <em>{token?.priority || "NORMAL"}</em>
+                                <i>{token?.status || "WAITING"}</i>
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="prf-btn pri prf-btn-sm"
+                              onClick={() => onAdmitWaitingToken?.(token)}
+                            >
+                              Admit
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
             {/* 1. ELECTRONIC ADMISSION */}
             {modal === "admission" && (
               <div className="prf-panel">
                 <section className="prf-group" style={{ paddingTop: "8px" }}>
+                  <h3>Patient to admit</h3>
+                  <p>Select a registered patient (or the checked-in patient pre-filled below). Fields with * are mandatory.</p>
+                  <div className="prf-fields">
+                    <div className={`prf-field prf-s6 ${errors.admissionPatientId ? "invalid" : ""}`}>
+                      <label className="prf-label" htmlFor="ipdAdmPatient">
+                        Patient<span className="prf-req">*</span>
+                      </label>
+                      <select
+                        id="ipdAdmPatient"
+                        value={admissionPatientId}
+                        onChange={(e) => {
+                          onAdmissionPatientIdChange?.(e.target.value);
+                          clearError("admissionPatientId");
+                        }}
+                      >
+                        <option value="">Select a registered patient</option>
+                        {checkedInPatient?.patientId || checkedInPatient?.id ? (
+                          <option value={String(checkedInPatient.patientId || checkedInPatient.id)}>
+                            {String(checkedInPatient.patientName || checkedInPatient.name || "Checked-in patient")}
+                            {checkedInPatient.patientCode || checkedInPatient.mrn
+                              ? ` · ${checkedInPatient.patientCode || checkedInPatient.mrn}`
+                              : ""} (Checked in)
+                          </option>
+                        ) : null}
+                        {patients
+                          .filter(
+                            (p: any) =>
+                              String(p?.id || p?.patientId || "") !==
+                              String(checkedInPatient?.patientId || checkedInPatient?.id || ""),
+                          )
+                          .map((p: any) => {
+                            const id = String(p?.id || p?.patientId || "");
+                            const label =
+                              [p?.firstName, p?.middleName, p?.lastName].filter(Boolean).join(" ") ||
+                              p?.name ||
+                              p?.patientCode ||
+                              id;
+                            const code = p?.patientCode || p?.mrn || "";
+                            return (
+                              <option key={id} value={id}>
+                                {label}{code ? ` · ${code}` : ""}
+                              </option>
+                            );
+                          })}
+                      </select>
+                      <div className="prf-err">{errors.admissionPatientId}</div>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="prf-group">
                   <h3>Admission classification &amp; care level</h3>
                   <p>How the patient is being admitted and the required nursing acuity. Fields with * are mandatory.</p>
                   <div className="prf-fields">
@@ -695,8 +891,46 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
               </div>
             )}
 
+            {/* Active admission picker helper when a record-scoped step is open */}
+            {["allocate", "transfer", "charge", "discharge"].includes(modal) && (
+              <section className="prf-group" style={{ paddingTop: "8px", paddingBottom: "8px" }}>
+                {activeAdmissions.length === 0 ? (
+                  <div className="prf-note warn" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+                    <div>
+                      <b>No active inpatient admissions</b>
+                      <span>Admit a patient first before allocating a bed, transferring, posting charges, or discharging.</span>
+                    </div>
+                    <button type="button" className="prf-btn pri prf-btn-sm" onClick={() => handleStageSwitch("admission")}>
+                      Open Admission
+                    </button>
+                  </div>
+                ) : (
+                  <div className="prf-fields">
+                    <div className="prf-field prf-s6">
+                      <label className="prf-label" htmlFor="ipdTargetAdmission">Active admission</label>
+                      <select
+                        id="ipdTargetAdmission"
+                        value={String(selectedAdmission?.id || "")}
+                        onChange={(e) => {
+                          const found = activeAdmissions.find((row: any) => String(row.id) === e.target.value);
+                          if (found) onSelectAdmission?.(found);
+                        }}
+                      >
+                        {!selectedAdmission ? <option value="">Select an active admission</option> : null}
+                        {activeAdmissions.map((row: any) => (
+                          <option key={row.id} value={row.id}>
+                            {patientNameFn(row)} · {admissionBedLabelFn(row)} · {row.status}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
             {/* 2. BED ALLOCATION & RESERVATION */}
-            {modal === "allocate" && (
+            {modal === "allocate" && activeAdmissions.length > 0 && selectedAdmission && (
               <div className="prf-panel">
                 <section className="prf-group" style={{ paddingTop: "8px" }}>
                   <h3>Allocation mode</h3>
@@ -756,7 +990,7 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
             )}
 
             {/* 3. WARD & BED TRANSFER */}
-            {modal === "transfer" && (
+            {modal === "transfer" && activeAdmissions.length > 0 && selectedAdmission && (
               <div className="prf-panel">
                 <div className="prf-note" style={{ marginBottom: "12px" }}>
                   <b>Current location: {selectedAdmission ? admissionBedLabelFn(selectedAdmission) : "—"}</b>
@@ -859,7 +1093,7 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
             )}
 
             {/* 5. DAILY BED CHARGE */}
-            {modal === "charge" && (
+            {modal === "charge" && activeAdmissions.length > 0 && selectedAdmission && (
               <div className="prf-panel">
                 <section className="prf-group" style={{ paddingTop: "8px" }}>
                   <h3>Inpatient accommodation charge</h3>
@@ -985,8 +1219,24 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
             )}
 
             {/* 7. OFFICIAL INPATIENT DISCHARGE */}
-            {modal === "discharge" && (
+            {modal === "discharge" && activeAdmissions.length > 0 && selectedAdmission && (
               <div className="prf-panel">
+                {String(selectedAdmission?.status || "").toUpperCase() !== "DISCHARGE_REQUESTED" && (
+                  <div className="prf-note warn" style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+                    <div>
+                      <b>Discharge clearance not yet requested</b>
+                      <span>Current status: {selectedAdmission?.status}. Start discharge planning to trigger Pharmacy, Nursing, and Billing clearances before final discharge.</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="prf-btn pri prf-btn-sm"
+                      disabled={saving}
+                      onClick={() => onRequestDischarge?.(selectedAdmission)}
+                    >
+                      Start Discharge Planning
+                    </button>
+                  </div>
+                )}
                 <div className="prf-note" style={{ marginBottom: "12px" }}>
                   <b>Discharge clearance gates</b>
                   <span>Doctor order · Pharmacy meds reconciliation · Nursing education · Billing clearance</span>
@@ -1303,6 +1553,16 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
               Cancel
             </button>
             <div className="prf-acts">
+              {modal === "waiting" && (
+                <button
+                  type="button"
+                  className="prf-btn pri"
+                  onClick={() => handleStageSwitch("admission")}
+                >
+                  New Admission Order
+                </button>
+              )}
+
               {modal === "admission" && (
                 <button
                   type="button"
@@ -1314,7 +1574,7 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
                 </button>
               )}
 
-              {modal === "allocate" && (
+              {modal === "allocate" && selectedAdmission && (
                 <button
                   type="button"
                   className="prf-btn pri"
@@ -1329,7 +1589,7 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
                 </button>
               )}
 
-              {modal === "transfer" && (
+              {modal === "transfer" && selectedAdmission && (
                 <button
                   type="button"
                   className="prf-btn pri"
@@ -1350,7 +1610,7 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
                 </button>
               )}
 
-              {modal === "charge" && (
+              {modal === "charge" && selectedAdmission && (
                 <button
                   type="button"
                   className="prf-btn pri"
@@ -1372,7 +1632,7 @@ export function IpdWorkflowFormsModal(props: IpdWorkflowFormsModalProps) {
                 </button>
               )}
 
-              {modal === "discharge" && (
+              {modal === "discharge" && selectedAdmission && (
                 <button
                   type="button"
                   className="prf-btn pri"

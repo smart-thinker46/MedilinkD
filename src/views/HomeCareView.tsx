@@ -20,6 +20,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const today = new Date().toISOString().slice(0, 10);
 const defaultVisitTime = `${today}T09:00`;
@@ -205,13 +208,24 @@ export default function HomeCareView() {
   useEffect(() => {
     const handleSidebarAction = (event: Event) => {
       const action = String((event as CustomEvent<{ action?: string }>).detail?.action || "");
-      if (["dispatch", "checkin", "checkout", "visitStatus", "escalation", "operation"].includes(action)) {
+      if (["plan", "schedule", "dispatch", "checkin", "checkout", "visitStatus", "escalation", "operation"].includes(action)) {
         setModal(action as typeof modal);
       }
     };
     window.addEventListener("hmis:home-care-sidebar-action", handleSidebarAction);
     return () => window.removeEventListener("hmis:home-care-sidebar-action", handleSidebarAction);
   }, []);
+
+  const { inWorkspace } = useWorkspaceShell();
+  useWorkspaceSectionSync({
+    moduleId: 60,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      if (["plan", "schedule", "dispatch", "checkin", "checkout", "visitStatus", "escalation", "operation"].includes(action)) {
+        setModal(action as typeof modal);
+      }
+    },
+  });
 
   useLiveRefresh(load, { intervalMs: 60000 });
 
@@ -429,10 +443,44 @@ export default function HomeCareView() {
         </div>
         <div className="homecare-actions">
           <button type="button" className="homecare-btn ghost" onClick={() => void load()}><RefreshCw size={16} /> Refresh</button>
-          <button type="button" className="homecare-btn green" onClick={() => setModal("plan")}><ClipboardPlus size={16} /> New Plan</button>
-          <button type="button" className="homecare-btn blue" onClick={() => setModal("schedule")}><CalendarClock size={16} /> Schedule</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="homecare-btn green" onClick={() => setModal("plan")}><ClipboardPlus size={16} /> New Plan</button>
+              <button type="button" className="homecare-btn blue" onClick={() => setModal("schedule")}><CalendarClock size={16} /> Schedule</button>
+            </>
+          ) : null}
         </div>
       </header>
+
+      <ChartRow>
+        <DonutChartCard
+          title="Home Visit Status Mix"
+          subtitle="Scheduled, active, completed & missed field visits"
+          centerLabel="Visits"
+          data={Object.entries(
+            visits.reduce((acc: Record<string, number>, row: any) => {
+              const st = pretty(row.status || "SCHEDULED");
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {} as Record<string, number>),
+          ).map(([label, value], idx) => ({
+            label,
+            value: Number(value),
+            color: /complet|done/i.test(label) ? "#16a34a" : /miss|cancel|escalat/i.test(label) ? "#dc2626" : ["#2563eb", "#f59e0b", "#0d9488"][idx % 3],
+          }))}
+          emptyText="No home visits scheduled yet."
+        />
+        <BarChartCard
+          title="Care Plan & Operations Load"
+          subtitle="Total plans, visits & recent clinical records"
+          data={[
+            { label: "Care Plans", value: plans.length, color: "#0d9488" },
+            { label: "Visits", value: visits.length, color: "#2563eb" },
+            { label: "Active Plans", value: plans.filter((r: any) => r.status === "ACTIVE").length, color: "#16a34a" },
+            { label: "Clinical Logs", value: operationalRows.length, color: "#7c3aed" },
+          ]}
+        />
+      </ChartRow>
 
       <section className="homecare-stats">
         {stats.map((stat) => {
@@ -752,18 +800,43 @@ function HomeCareModal({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const stageFromTitle =
+    /schedule/i.test(title) ? "schedule"
+    : /dispatch/i.test(title) ? "dispatch"
+    : /check in/i.test(title) ? "checkin"
+    : /complete home visit/i.test(title) ? "checkout"
+    : /escalate/i.test(title) ? "escalation"
+    : /status/i.test(title) ? "visitStatus"
+    : /activity/i.test(title) ? "operation"
+    : "plan";
   return (
-    <div className="homecare-modal-backdrop">
-      <section className={`homecare-modal is-${tone}`}>
-        <header>
-          <div>
-            <span>Home Care Workflow</span>
-            <h2>{title}</h2>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button>
-        </header>
-        {children}
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Home Care Workflow"
+      moduleSubtitle="Post-discharge plans, GPS visits & escalations"
+      stages={[
+        { key: "plan", title: "New Care Plan", subtitle: "Post-discharge setup" },
+        { key: "schedule", title: "Schedule Visit", subtitle: "Assign nurse & zone" },
+        { key: "dispatch", title: "Dispatch Route", subtitle: "Geographic batch" },
+        { key: "checkin", title: "GPS Check In", subtitle: "Arrival confirmation" },
+        { key: "checkout", title: "Complete Visit", subtitle: "Vitals & notes" },
+        { key: "visitStatus", title: "Visit Status", subtitle: "Update outcome" },
+        { key: "escalation", title: "Escalate Patient", subtitle: "Clinical red-flag" },
+        { key: "operation", title: "Care Records", subtitle: "Logs & interventions" },
+      ]}
+      activeStage={stageFromTitle}
+      onStageChange={(stage) => {
+        window.dispatchEvent(new CustomEvent("hmis:home-care-sidebar-action", { detail: { action: stage } }));
+      }}
+      banner={{ label: "HOME CARE", title, chip: tone.toUpperCase(), chipTone: tone === "red" ? "bad" : tone === "green" ? "ok" : "mid" }}
+      heading={title}
+      description="All field care actions are audited against the patient care plan."
+      hideFooter
+      hidePrevNext
+      maxWidthClass="max-w-4xl"
+    >
+      <div className={`homecare-modal-stage is-${tone}`}>{children}</div>
+    </StagedFormModal>
   );
 }

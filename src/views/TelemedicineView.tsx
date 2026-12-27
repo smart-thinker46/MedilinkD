@@ -24,6 +24,9 @@ const useRouter = () => ({ push: (path: string) => window.dispatchEvent(new Cust
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisConfirm } from "../components/workspace/ConfirmDialogProvider";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 type TeleModal = "create" | "room" | "consent" | "recording" | "connection" | "complete" | "async" | "file" | "participant" | "follow-up" | "emergency" | "chat" | "";
 
@@ -96,11 +99,26 @@ const noticeTone = (message: string) => {
   return "success";
 };
 
+const TELE_STAGES = [
+  { key: "create", title: "New Session", subtitle: "Schedule virtual visit" },
+  { key: "room", title: "Video Room", subtitle: "Launch Jitsi / link" },
+  { key: "consent", title: "Tele-Consent", subtitle: "Informed consent" },
+  { key: "participant", title: "Participants", subtitle: "Add caregiver / specialist" },
+  { key: "chat", title: "Session Chat", subtitle: "Clinical messages" },
+  { key: "file", title: "Shared Files", subtitle: "Labs & images" },
+  { key: "async", title: "Async Review", subtitle: "Store-and-forward" },
+  { key: "recording", title: "Recording", subtitle: "Audit consent" },
+  { key: "connection", title: "Connection", subtitle: "Quality metrics" },
+  { key: "follow-up", title: "Follow-Up", subtitle: "Next appointment" },
+  { key: "emergency", title: "Escalate ED", subtitle: "Urgent referral" },
+  { key: "complete", title: "Complete", subtitle: "Close & sign" },
+] as const;
+
 function ModalShell({
   modal,
   title,
   subtitle,
-  icon,
+  icon: _icon,
   children,
   onClose,
   onSubmit,
@@ -117,36 +135,34 @@ function ModalShell({
   saving?: boolean;
   saveText: string;
 }) {
-  const tone = modal === "create" ? "blue" : modal === "room" ? "purple" : modal === "consent" ? "orange" : modal === "complete" ? "green" : "blue";
   return (
-    <div className="module-form-backdrop telemedicine-modal" onClick={onClose}>
-      <section className={`module-form-panel telemedicine-modal-panel telemedicine-modal-${tone}`} onClick={(e) => e.stopPropagation()}>
-        <header className="module-form-header">
-          <div className="module-form-heading">
-            <div className="module-form-icon">{icon}</div>
-            <div>
-              <p className="module-form-kicker">Telemedicine</p>
-              <h2 className="module-form-title">{title}</h2>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close form" className="module-form-close">
-            <X size={18} />
-          </button>
-        </header>
-        <form onSubmit={onSubmit} className="module-form-body telemedicine-modal-body">
-          <div className="telemedicine-modal-note">{subtitle}</div>
-          <div className="module-form-grid telemedicine-modal-grid w-full">
-            {children}
-          </div>
-          <footer className="module-form-footer telemedicine-modal-footer">
-            <button type="button" onClick={onClose} className="module-form-cancel">Cancel</button>
-            <button type="submit" disabled={saving} className="module-form-submit">
-              {saving ? "Saving..." : saveText}
-            </button>
-          </footer>
-        </form>
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Telemedicine"
+      moduleSubtitle="Virtual consultations, consent & async review"
+      stages={TELE_STAGES}
+      activeStage={(modal || "create") as Exclude<TeleModal, "">}
+      onStageChange={(next) => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("hmis:telemed-stage", { detail: { stage: next } }));
+        }
+      }}
+      heading={title}
+      description={subtitle}
+      banner={{
+        label: "TELEMEDICINE",
+        title,
+        line: subtitle,
+        chip: String(modal || "SESSION").toUpperCase(),
+        chipTone: modal === "emergency" ? "bad" : modal === "consent" ? "warn" : modal === "complete" ? "ok" : "mid",
+      }}
+      onSubmit={onSubmit}
+      saving={Boolean(saving)}
+      submitLabel={saveText}
+    >
+      <div className="module-form-grid telemedicine-modal-grid w-full">{children}</div>
+    </StagedFormModal>
   );
 }
 
@@ -178,6 +194,24 @@ export default function TelemedicineView() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [modal, setModal] = useState<TeleModal>("");
+
+  useWorkspaceSectionSync({
+    moduleId: 21,
+    onOverview: () => setModal(""),
+    onAction: (action) => {
+      const matched = TELE_STAGES.find((s) => s.key === action);
+      if (matched) setModal(matched.key);
+    },
+  });
+
+  useEffect(() => {
+    const onStage = (event: Event) => {
+      const stage = (event as CustomEvent<{ stage?: TeleModal }>).detail?.stage;
+      if (stage) setModal(stage);
+    };
+    window.addEventListener("hmis:telemed-stage", onStage);
+    return () => window.removeEventListener("hmis:telemed-stage", onStage);
+  }, []);
   const [dashboard, setDashboard] = useState<any>({});
   const [sessions, setSessions] = useState<any[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
@@ -769,6 +803,44 @@ export default function TelemedicineView() {
             </button>
           ))}
         </div>
+
+        <ChartRow>
+          <DonutChartCard
+            title="Telemedicine Session Status"
+            subtitle="Booked, active, completed & escalated virtual visits"
+            centerLabel="Sessions"
+            data={Object.entries(
+              sessions.reduce<Record<string, number>>((acc, s: any) => {
+                const st = String(s.status || "BOOKED").toUpperCase();
+                acc[st] = (acc[st] || 0) + 1;
+                return acc;
+              }, {}),
+            ).map(([label, value]) => ({
+              label: label.replace(/_/g, " "),
+              value,
+              color: label === "COMPLETED" ? "#16a34a" : label === "IN_PROGRESS" ? "#2563eb" : label === "CANCELLED" || label === "EMERGENCY" ? "#dc2626" : "#f59e0b",
+            }))}
+            emptyText="No telemedicine sessions scheduled yet."
+          />
+          <BarChartCard
+            title="Sessions by Modality"
+            subtitle="Video, audio & asynchronous review volume"
+            data={Object.entries(
+              sessions.reduce<Record<string, number>>((acc, s: any) => {
+                const t = String(s.sessionType || s.appointmentMode || "VIDEO").toUpperCase();
+                acc[t] = (acc[t] || 0) + 1;
+                return acc;
+              }, {}),
+            )
+              .sort((a, b) => b[1] - a[1])
+              .map(([label, value], idx) => ({
+                label: label.replace(/_/g, " "),
+                value,
+                color: ["#059669", "#2563eb", "#7c3aed", "#0d9488"][idx % 4],
+              }))}
+            emptyText="No virtual consultation modalities recorded yet."
+          />
+        </ChartRow>
 
         <div className="nursing-layout telemedicine-layout">
           <section className="nursing-worklist telemedicine-worklist">

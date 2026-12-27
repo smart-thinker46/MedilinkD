@@ -5,7 +5,8 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { LoadingSpinner } from "../components/loading/LoadingSpinner";
 import { FormDialog } from "../components/workspace/FormDialog";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 const channels = ["SMS", "WHATSAPP", "EMAIL", "IN_APP"];
 const languages = ["en-KE", "sw-KE"];
@@ -15,6 +16,7 @@ const pretty = (v: unknown) => String(v || "").replace(/_/g, " ").toLowerCase().
 const fmt = (v: unknown) => { const d = new Date(String(v || "")); return Number.isFinite(d.getTime()) ? d.toLocaleString() : "-"; };
 
 export default function MessagingView() {
+  const { inWorkspace } = useWorkspaceShell();
   const [messages, setMessages] = useState<any[]>([]), [templates, setTemplates] = useState<any[]>([]), [totals, setTotals] = useState<any>({});
   const [search, setSearch] = useState(""), [channel, setChannel] = useState("ALL"), [modal, setModal] = useState("");
   const [notice, setNotice] = useState(""), [loading, setLoading] = useState(true), [saving, setSaving] = useState("");
@@ -48,11 +50,40 @@ export default function MessagingView() {
   const submit = async (event: FormEvent, kind: string) => { event.preventDefault(); setSaving(kind); try { if (kind === "template") await api.post("/messaging/templates", template); if (kind === "send") await api.post("/messaging/send", { ...send, variables }); if (kind === "preference") await api.post("/messaging/preferences", preference); if (kind === "campaign") await api.post("/messaging/campaigns", { ...campaign, audience: JSON.parse(campaign.audience || "{}") }); setModal(""); setVariables({}); setToast(kind === "send" ? "Message queued and tracked." : `${pretty(kind)} saved.`); await load(); } catch (e: any) { setToast(e?.response?.data?.message || e?.message || "Messaging action failed."); } finally { setSaving(""); } };
   const runAction = async (action: string, id: string, status?: string) => { setSaving(action); try { if (action === "resend") await api.post(`/messaging/messages/${id}/resend`); else await api.post(`/messaging/templates/${id}/status`, { status }); setToast(action === "resend" ? "Message resent and tracked." : `Template ${String(status).toLowerCase()}.`); await load(); } catch (e: any) { setToast(e?.response?.data?.message || e?.message || "Messaging action failed."); } finally { setSaving(""); } };
   const stats = [["Messages", totals.messages || 0], ["Delivered", totals.delivered || 0], ["Failed", totals.failed || 0], ["Opt-ins", totals.optIns || 0], ["Templates", totals.templates || templates.length], ["Campaigns", totals.campaigns || 0]];
-  return <main className="messaging-page"><header className="messaging-header"><div><span>SMS & WhatsApp Messaging</span><h1>Communication Centre</h1><p>Templates, delivery tracking, patient preferences, campaigns, and outbound messaging.</p></div><div className="messaging-actions"><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15}/> Refresh</button><button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => setModal("send")}><Send size={15}/> Send Message</button><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal("template")}><FileText size={15}/> New Template</button><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal("campaign")}><MessageCircle size={15}/> New Campaign</button></div></header>
-  {notice ? <div className="messaging-toast"><CheckCircle2 size={17}/><span>{notice}</span><button onClick={() => setNotice("")}><X size={15}/></button></div> : null}
+  return <main className="messaging-page"><header className="messaging-header"><div><span>SMS & WhatsApp Messaging</span><h1>Communication Centre</h1><p>Templates, delivery tracking, patient preferences, campaigns, and outbound messaging.</p></div><div className="messaging-actions"><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15}/> Refresh</button>{!inWorkspace ? <><button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => setModal("send")}><Send size={15}/> Send Message</button><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal("template")}><FileText size={15}/> New Template</button><button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setModal("campaign")}><MessageCircle size={15}/> New Campaign</button></> : null}</div></header>
+  {notice ? <div className="messaging-toast"><CheckCircle2 size={17}/><span>{notice}</span><button type="button" onClick={() => setNotice("")}><X size={15}/></button></div> : null}
   <div>
   <section className="messaging-stats">{stats.map(([label, value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}</section>
-  <section className="messaging-toolbar"><label><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search recipient, template, module, message..."/></label><select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="ALL">All channels</option>{channels.map((c) => <option key={c}>{c}</option>)}</select><button onClick={() => void load()}><Search size={15}/> Search</button><button onClick={() => setModal("preference")}><Settings2 size={15}/> Preferences</button></section>
+  <ChartRow>
+    <DonutChartCard
+      title="Delivery Status Mix"
+      subtitle="Outbound SMS, WhatsApp & email outcomes"
+      centerLabel="Messages"
+      data={Object.entries(
+        messages.reduce((acc: Record<string, number>, row: any) => {
+          const st = String(row.status || "QUEUED").toUpperCase();
+          acc[st] = (acc[st] || 0) + 1;
+          return acc;
+        }, {} as Record<string, number>),
+      ).map(([label, value], idx) => ({
+        label: pretty(label),
+        value: Number(value),
+        color: /DELIVERED|SENT|READ/.test(label) ? "#16a34a" : /FAIL|ERROR|BOUNCE/.test(label) ? "#dc2626" : ["#f59e0b", "#2563eb", "#7c3aed"][idx % 3],
+      }))}
+      emptyText="No messages recorded yet."
+    />
+    <BarChartCard
+      title="Messages by Channel"
+      subtitle="Channel volume across SMS, WhatsApp, email & in-app"
+      data={channels.map((ch, idx) => ({
+        label: pretty(ch),
+        value: messages.filter((m) => String(m.channel || "").toUpperCase() === ch).length,
+        color: ["#16a34a", "#0d9488", "#2563eb", "#7c3aed"][idx % 4],
+      }))}
+      emptyText="No channel activity yet."
+    />
+  </ChartRow>
+  <section className="messaging-toolbar"><label><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search recipient, template, module, message..."/></label><select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="ALL">All channels</option>{channels.map((c) => <option key={c}>{c}</option>)}</select><button type="button" onClick={() => void load()}><Search size={15}/> Search</button><button type="button" onClick={() => setModal("preference")}><Settings2 size={15}/> Preferences</button></section>
   <section className="messaging-panel"><div className="messaging-title"><MessageCircle size={18}/><div><h2>Communication History</h2><p>{messages.length} message records</p></div></div><div className="messaging-table-wrap"><table className="messaging-table"><thead><tr><th>Recipient</th><th>Channel</th><th>Template</th><th>Message</th><th>Status</th><th>Sent</th><th>Action</th></tr></thead><tbody>{messages.length ? messages.map((row) => <tr key={row.id}><td>{row.recipient}<small>{row.patientId || row.module || "-"}</small></td><td>{row.channel}</td><td>{row.templateCode}</td><td>{String(row.messageBody || "").slice(0, 80)}</td><td>{row.status}</td><td>{fmt(row.sentAt)}</td><td><button className="messaging-table-action" disabled={!!saving} onClick={() => void runAction("resend", row.id)}>Resend</button></td></tr>) : <tr><td colSpan={7}>{loading ? <><LoadingSpinner size="md" /> Loading messages…</> : "No messages found."}</td></tr>}</tbody></table></div></section>
   <section className="messaging-panel"><div className="messaging-title"><FileText size={18}/><div><h2>Notification Template Library</h2><p>{templates.length} templates</p></div></div><div className="messaging-table-wrap"><table className="messaging-table"><thead><tr><th>Code</th><th>Channel</th><th>Language</th><th>Body</th><th>Status</th><th>Action</th></tr></thead><tbody>{templates.length ? templates.map((row) => <tr key={row.id}><td>{row.templateCode}</td><td>{row.channel}</td><td>{row.language}</td><td>{String(row.bodyTemplate || "").slice(0, 100)}</td><td>{row.isActive ? "ACTIVE" : "INACTIVE"}</td><td><button className="messaging-table-action" disabled={!!saving} onClick={() => void runAction("template", row.id, row.isActive ? "RETIRED" : "ACTIVE")}>{row.isActive ? "Retire" : "Activate"}</button></td></tr>) : <tr><td colSpan={6}>No templates found.</td></tr>}</tbody></table></div></section>
   </div>
@@ -61,6 +92,16 @@ export default function MessagingView() {
     onClose={() => setModal("")}
     title={modal === "send" ? "Send Message" : modal === "template" ? "New Notification Template" : modal === "preference" ? "Patient Messaging Preference" : "New Patient Campaign"}
     kicker="Messaging Control"
+    railTitle="Communication Desk"
+    railSubtitle="Outbound messaging & governance"
+    stages={[
+      { key: "send", title: "Send Message", subtitle: "SMS, WhatsApp or email" },
+      { key: "template", title: "Templates", subtitle: "Reusable message copy" },
+      { key: "campaign", title: "Campaigns", subtitle: "Scheduled outreach" },
+      { key: "preference", title: "Opt-In Rules", subtitle: "Consent preferences" },
+    ]}
+    activeStage={modal || "send"}
+    onStageChange={(stage) => setModal(stage)}
     size="lg"
     saving={Boolean(saving)}
     onSubmit={(e) => modal && void submit(e, modal)}

@@ -2,9 +2,12 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { hmisAlert, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
+import { BarChartCard, ChartRow, DonutChartCard } from "../components/workspace/ModuleCharts";
 
 const money = (value: unknown) =>
   `Ksh ${Number(value || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
@@ -113,9 +116,46 @@ export default function InsuranceView() {
     moduleId: 14,
     validTabs: ["overview", "payers", "contracts", "cob", "coding", "remittance"],
     onTab: (next) => setActiveTab(next),
-    onOverview: () => setActiveTab("overview"),
+    onOverview: () => {
+      setActiveTab("overview");
+      setRcmModal("");
+      setClaimModal(false);
+      setPreauthModal(false);
+      setPaymentModal(false);
+      setCoverageModal(false);
+    },
     onAction: (action) => {
-      if (action === "billGen") setRcmModal("billGen");
+      setClaimModal(false);
+      setPreauthModal(false);
+      setPaymentModal(false);
+      setCoverageModal(false);
+      if (action === "claim") {
+        setRcmModal("");
+        openClaimModal(selectedClaim || undefined);
+      } else if (action === "preauth") {
+        setRcmModal("");
+        openPreauthModal(selectedClaim || undefined);
+      } else if (action === "payment") {
+        setRcmModal("");
+        openPaymentModal(selectedClaim || undefined);
+      } else if (action === "coverage") {
+        setRcmModal("");
+        openCoverageModal(selectedClaim || undefined);
+      } else if (action === "coding-assign") {
+        setRcmModal("coding");
+      } else if (action === "remittance-import") {
+        setRcmModal("remittance");
+      } else if (
+        action === "billGen" ||
+        action === "payer" ||
+        action === "plan" ||
+        action === "contract" ||
+        action === "coding" ||
+        action === "remittance" ||
+        action === "adjudicate"
+      ) {
+        setRcmModal(action);
+      }
     },
   });
   const [rcmState, setRcmState] = useState({
@@ -214,6 +254,7 @@ export default function InsuranceView() {
   useEffect(() => {
     void loadData();
   }, [status, provider]);
+  useLiveRefresh(() => void loadData(), { intervalMs: 30000 });
 
   const filteredClaims = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -654,6 +695,52 @@ export default function InsuranceView() {
         ))}
       </section>
 
+      <ChartRow>
+        <DonutChartCard
+          title="Claims Status Mix"
+          subtitle="Lifecycle distribution of claims in view"
+          centerLabel="Claims"
+          data={Object.entries(
+            filteredClaims.reduce<Record<string, number>>((acc, c: any) => {
+              const st = String(c?.status || c?.claimStatus || "DRAFT").toUpperCase();
+              acc[st] = (acc[st] || 0) + 1;
+              return acc;
+            }, {}),
+          ).map(([label, value]) => ({
+            label: label.replace(/_/g, " "),
+            value,
+            color:
+              label === "APPROVED" || label === "PAID" || label === "SETTLED"
+                ? "#16a34a"
+                : label === "DENIED" || label === "REJECTED"
+                  ? "#dc2626"
+                  : label === "PENDING_PREAUTH" || label === "UNDER_REVIEW"
+                    ? "#f59e0b"
+                    : label === "SUBMITTED"
+                      ? "#2563eb"
+                      : "#64748b",
+          }))}
+        />
+        <BarChartCard
+          title="Claim Value by Payer"
+          subtitle="Top insurers by billed claim amount"
+          formatValue={(v) => money(v)}
+          data={Object.entries(
+            filteredClaims.reduce<Record<string, number>>((acc, c: any) => {
+              const p = String(c?.provider || c?.payerName || c?.insurer || "Unspecified");
+              acc[p] = (acc[p] || 0) + Number(c?.claimAmount ?? c?.totalBilled ?? c?.amount ?? 0);
+              return acc;
+            }, {}),
+          )
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, value], idx) => ({
+              label,
+              value,
+              color: ["#059669", "#2563eb", "#7c3aed", "#0d9488", "#f59e0b", "#dc2626"][idx % 6],
+            }))}
+        />
+      </ChartRow>
+
       {!inWorkspace ? (
         <nav className="insurance-tabs" aria-label="Enterprise Insurance and RCM Workspaces" style={{ display: "flex", gap: "8px", flexWrap: "wrap", margin: "12px 0" }}>
           {INSURANCE_TABS.map((tab) => (
@@ -670,13 +757,7 @@ export default function InsuranceView() {
             Generate Claim from Bill
           </button>
         </nav>
-      ) : (
-        <div className="flex justify-end my-2">
-          <button type="button" className="ml-btn ml-btn-primary" onClick={() => setRcmModal("billGen")}>
-            Generate Claim from Bill
-          </button>
-        </div>
-      )}
+      ) : null}
 
       {activeTab === "overview" ? (
       <>
@@ -1234,19 +1315,30 @@ function InsuranceModal({
   saveText: string;
 }) {
   return (
-    <div className="insurance-modal-backdrop" onClick={onClose}>
-      <form className={`insurance-modal is-${tone}`} onSubmit={onSubmit} onClick={(event) => event.stopPropagation()}>
-        <header>
-          <h2>{title}</h2>
-          <div className="unified-rail-details tone-blue" aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div></div>
-          <button type="button" onClick={onClose} aria-label="Close form">x</button>
-        </header>
-        <div className="insurance-form-grid">{children}</div>
-        <footer>
-          <button type="button" className="insurance-cancel" onClick={onClose}>Cancel</button>
-          <button type="submit" className="insurance-save" disabled={saving}>{saving ? "Saving..." : saveText}</button>
-        </footer>
-      </form>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Insurance & Claims"
+      moduleSubtitle="Payers, contracts, pre-auth, coding & remittance"
+      stages={[
+        { key: "details", title: "Form Data", subtitle: "Complete required fields" },
+        { key: "review", title: "Checks & Submit", subtitle: "Audit & save", disabled: true },
+      ]}
+      activeStage="details"
+      heading={title}
+      banner={{
+        label: "INSURANCE & RCM",
+        title,
+        line: "All submissions are validated and audited against payer policies.",
+        chip: tone.toUpperCase(),
+        chipTone: tone === "green" || tone === "teal" ? "ok" : "mid",
+      }}
+      onSubmit={onSubmit}
+      saving={saving}
+      submitLabel={saveText}
+      hidePrevNext
+    >
+      <div className="insurance-form-grid">{children}</div>
+    </StagedFormModal>
   );
 }

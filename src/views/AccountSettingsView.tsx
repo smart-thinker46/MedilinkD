@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Bell, KeyRound, RefreshCw, Settings, Shield, UserCircle, X } from "lucide-react";
 import { useRouter, useSearchParams, HMIS_HISTORY_BACK_EVENT } from "../lib/navigation";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { useAppStore } from "../store/appStore";
 
 type Section = "account" | "security" | "notifications" | "display" | "sessions";
@@ -162,6 +163,8 @@ export default function AccountSettingsView() {
       void loadSessions();
     }
   }, [section]);
+
+  useLiveRefresh(() => void loadSessions(), { enabled: section === "sessions", intervalMs: 30000 });
 
   const savePreference = (key: string, value: string | boolean) => {
     window.localStorage.setItem(key, String(value));

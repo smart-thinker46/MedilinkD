@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { ModuleReferenceForms } from "../components/ModuleReferenceForms";
 import { OrderInbox } from "../components/layout/OrderInbox";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { Layers } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
@@ -215,6 +216,54 @@ export default function WardView() {
     validTabs: ["map", "requests", "housekeeping", "maintenance", "dashboard"],
     onTab: (next) => setActiveTab(next),
     onOverview: () => setActiveTab("dashboard"),
+    onAction: (action) => {
+      if (action === "new_request") {
+        setModal({ type: "new_request" });
+        return;
+      }
+      const resolveWard = (bed?: BedRecord) =>
+        bed?.ward || wards.find((w) => w.beds?.some((b) => b.id === bed?.id)) || wards[0];
+      if (action === "assign") {
+        const bed = availableBeds[0];
+        if (!bed) {
+          setNotice("No available beds right now. Raise a bed request instead.");
+          return;
+        }
+        openAssignModal(resolveWard(bed), bed);
+        return;
+      }
+      if (action === "reserve") {
+        const bed = availableBeds[0];
+        const ward = resolveWard(bed);
+        if (!bed || !ward) {
+          setNotice("No available bed to reserve right now.");
+          return;
+        }
+        openReserveModal(ward, bed);
+        return;
+      }
+      if (action === "cleaning_inspect") {
+        const bed = cleaningBeds[0];
+        const ward = resolveWard(bed);
+        if (!bed || !ward) {
+          setActiveTab("housekeeping");
+          setNotice("No beds are currently awaiting cleaning inspection.");
+          return;
+        }
+        openCleaningInspect(ward, bed);
+        return;
+      }
+      if (action === "maintenance_start") {
+        const bed = availableBeds[0] || allBeds[0];
+        const ward = resolveWard(bed);
+        if (!bed || !ward) {
+          setActiveTab("maintenance");
+          setNotice("No bed records available to log a repair against.");
+          return;
+        }
+        openMaintenanceStart(ward, bed);
+      }
+    },
   });
   const [wards, setWards] = useState<WardRecord[]>([]);
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
@@ -1278,582 +1327,174 @@ export default function WardView() {
       {/* Modals */}
       {/* ========================================================================= */}
 
-      {/* 1. Direct Assignment Modal */}
-      {modal?.type === "assign" ? (
-        <div className="module-form-overlay">
-          <form className="module-form-panel modal-panel module-form-panel-wards" onSubmit={handleAssignBed}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon">
-                  <ModuleIcon name="add_circle" />
-                </div>
-                <div>
-                  <div className="module-form-kicker">Bed request and allocation</div>
-                  <h2 className="module-form-title">{modal.ward?.name || "Available beds"}</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)} aria-label="Close">
-                x
-              </button>
+      {/* Unified Staged Bed & Ward Workflow Modal */}
+      {modal ? (
+        <StagedFormModal
+          open={Boolean(modal)}
+          onClose={() => setModal(null)}
+          moduleTitle="Bed & Ward"
+          moduleSubtitle="Allocation & turnover stages"
+          stages={[
+            { key: "new_request", title: "Bed Request", subtitle: "Intake admission" },
+            { key: "assign", title: "Assign Bed", subtitle: "Occupy bed" },
+            { key: "reserve", title: "Reserve Bed", subtitle: "Hold duration", disabled: !(modal.type === "reserve" || (modal as any).bed) && !availableBeds[0], requiresSelection: true },
+            { key: "status", title: "Bed Status", subtitle: "State & notes", disabled: !((modal as any).bed || availableBeds[0]), requiresSelection: true },
+            { key: "cleaning_inspect", title: "Cleaning Signoff", subtitle: "Turnover checklist", disabled: !((modal as any).bed || availableBeds[0]), requiresSelection: true },
+            { key: "maintenance_start", title: "Start Maint.", subtitle: "Log work order", disabled: !((modal as any).bed || availableBeds[0]), requiresSelection: true },
+            { key: "maintenance_complete", title: "Return Service", subtitle: "Engineer signoff", disabled: !((modal as any).bed || availableBeds[0]), requiresSelection: true },
+          ]}
+          activeStage={modal.type}
+          onStageChange={(stage) => {
+            const bed = (modal as any).bed || availableBeds[0];
+            const ward = (modal as any).ward || bed?.ward || wards[0];
+            if (stage === "new_request") setModal({ type: "new_request" });
+            else if (stage === "assign") setModal({ type: "assign", bed, ward });
+            else if (stage === "reserve" && bed && ward) setModal({ type: "reserve", bed, ward });
+            else if (stage === "status" && bed && ward) setModal({ type: "status", bed, ward });
+            else if (stage === "cleaning_inspect" && bed && ward) setModal({ type: "cleaning_inspect", bed, ward });
+            else if (stage === "maintenance_start" && bed && ward) setModal({ type: "maintenance_start", bed, ward });
+            else if (stage === "maintenance_complete" && bed && ward) setModal({ type: "maintenance_complete", bed, ward });
+          }}
+          heading={
+            modal.type === "assign" ? "Direct Bed Assignment"
+              : modal.type === "status" ? `Bed ${(modal as any).bed?.bedNumber || ""} Status`
+              : modal.type === "reserve" ? `Reserve Bed ${(modal as any).bed?.bedNumber || ""}`
+              : modal.type === "cleaning_inspect" ? `Cleaning Inspection — Bed ${(modal as any).bed?.bedNumber || ""}`
+              : modal.type === "maintenance_start" ? `Start Maintenance — Bed ${(modal as any).bed?.bedNumber || ""}`
+              : modal.type === "maintenance_complete" ? `Return Bed ${(modal as any).bed?.bedNumber || ""} to Service`
+              : "Raise Admission Bed Request"
+          }
+          banner={{
+            label: (modal as any).ward?.name || "WARD OPERATIONS",
+            title: (modal as any).bed?.bedNumber ? `Bed ${(modal as any).bed.bedNumber}` : "Bed Management",
+            line: (modal as any).ward?.name || `${availableBeds.length} beds available`,
+            chip: modal.type.replace(/_/g, " ").toUpperCase(),
+            chipTone: modal.type === "maintenance_start" ? "warn" : modal.type === "assign" || modal.type === "maintenance_complete" ? "ok" : "mid",
+          }}
+          saving={saving}
+          submitDisabled={modal.type === "assign" && assignableAdmissions.length === 0}
+          onSubmit={
+            modal.type === "assign" ? handleAssignBed
+              : modal.type === "status" ? handleSaveStatus
+              : modal.type === "reserve" ? handleReserveBed
+              : modal.type === "cleaning_inspect" ? handleCompleteCleaning
+              : modal.type === "maintenance_start" ? handleStartMaintenance
+              : modal.type === "maintenance_complete" ? handleCompleteMaintenance
+              : handleCreateRequest
+          }
+          submitLabel={
+            modal.type === "assign" ? "Assign Bed"
+              : modal.type === "status" ? "Save Status"
+              : modal.type === "reserve" ? "Confirm Reservation"
+              : modal.type === "cleaning_inspect" ? "Signoff & Set Available"
+              : modal.type === "maintenance_start" ? "Create Work Order"
+              : modal.type === "maintenance_complete" ? "Authorize Return to Service"
+              : "Submit Bed Request"
+          }
+        >
+          {modal.type === "assign" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span className="form-label">Admission awaiting bed *</span>
+                <select className="module-form-input" value={selectedAdmissionId} onChange={(event) => setSelectedAdmissionId(event.target.value)} required>
+                  <option value="">Select admission</option>
+                  {assignableAdmissions.map((row) => <option key={row.id} value={row.id}>{patientName(row)} - {diagnosisText(row)}</option>)}
+                </select>
+              </label>
+              <label className="module-form-field">
+                <span className="form-label">Available bed *</span>
+                <select className="module-form-input" value={modal.bed?.id || ""} onChange={(event) => {
+                  const next = availableBeds.find((bed) => bed.id === event.target.value);
+                  if (next) setModal({ type: "assign", bed: next, ward: next.ward });
+                }} required>
+                  <option value="">Select bed</option>
+                  {availableBeds.map((bed) => <option key={bed.id} value={bed.id}>{bedLabel(bed)}</option>)}
+                </select>
+              </label>
             </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field">
-                  <span className="form-label">Admission awaiting bed</span>
-                  <select
-                    className="module-form-input"
-                    value={selectedAdmissionId}
-                    onChange={(event) => setSelectedAdmissionId(event.target.value)}
-                    required
-                  >
-                    <option value="">Select admission</option>
-                    {assignableAdmissions.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {patientName(row)} - {diagnosisText(row)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Available bed</span>
-                  <select
-                    className="module-form-input"
-                    value={modal.bed?.id || ""}
-                    onChange={(event) => {
-                      const next = availableBeds.find((bed) => bed.id === event.target.value);
-                      if (next) setModal({ type: "assign", bed: next, ward: next.ward });
-                    }}
-                    required
-                  >
-                    <option value="">Select bed</option>
-                    {availableBeds.map((bed) => (
-                      <option key={bed.id} value={bed.id}>
-                        {bedLabel(bed)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="form-btn form-btn-primary module-form-submit"
-                disabled={saving || assignableAdmissions.length === 0}
-              >
-                {saving ? "Assigning..." : "Assign Bed"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+          ) : null}
 
-      {/* 2. Status Modal */}
-      {modal?.type === "status" ? (
-        <div className="module-form-overlay">
-          <form className="module-form-panel modal-panel module-form-panel-wards" onSubmit={handleSaveStatus}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon">
-                  <ModuleIcon name="hotel" />
-                </div>
-                <div>
-                  <div className="module-form-kicker">{modal.ward.name}</div>
-                  <h2 className="module-form-title">Bed {modal.bed.bedNumber || ""} Status</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)} aria-label="Close">
-                x
-              </button>
-            </div>
-            <div className="module-form-body">
+          {modal.type === "status" ? (
+            <div className="module-form-grid">
               {hasActivePatient(modal.bed) ? (
-                <div className="bed-occupancy-alert">
+                <div className="bed-occupancy-alert is-wide">
                   <ModuleIcon name="description" />
                   {patientName(bedPatient(modal.bed))} is currently assigned to this bed. Use IPD discharge or transfer to release it.
                 </div>
               ) : null}
-              <div className="module-form-grid">
-                <label className="module-form-field">
-                  <span className="form-label">Status</span>
-                  <select
-                    className="module-form-input"
-                    value={statusValue}
-                    onChange={(event) => setStatusValue(event.target.value as BedStatus)}
-                    required
-                    disabled={hasActivePatient(modal.bed)}
-                  >
-                    {hasActivePatient(modal.bed) && <option value="OCCUPIED">Occupied</option>}
-                    {!hasActivePatient(modal.bed) && (
-                      <>
-                        <option value="AVAILABLE">Available</option>
-                        <option value="CLEANING">Cleaning</option>
-                        <option value="RESERVED">Reserved</option>
-                        <option value="MAINTENANCE">Maintenance</option>
-                        <option value="BLOCKED">Blocked</option>
-                        <option value="OUT_OF_SERVICE">Out of service</option>
-                      </>
-                    )}
-                  </select>
-                </label>
-                <label className="module-form-field is-wide">
-                  <span className="form-label">Notes</span>
-                  <textarea
-                    className="module-form-input min-h-[90px]"
-                    value={statusNote}
-                    onChange={(event) => setStatusNote(event.target.value)}
-                    placeholder="Status notes..."
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>
-                {saving ? "Saving..." : "Save Status"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
-
-      {/* 3. Bed Reservation Modal */}
-      {modal?.type === "reserve" ? (
-        <div className="module-form-overlay">
-          <form className="module-form-panel modal-panel module-form-panel-wards" onSubmit={handleReserveBed}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon">
-                  <ModuleIcon name="lock" />
-                </div>
-                <div>
-                  <div className="module-form-kicker">{modal.ward.name}</div>
-                  <h2 className="module-form-title">Reserve Bed {modal.bed.bedNumber}</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)} aria-label="Close">
-                x
-              </button>
-            </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field">
-                  <span className="form-label">Patient Name</span>
-                  <input
-                    className="module-form-input"
-                    value={reservationForm.patientName}
-                    onChange={(e) => setReservationForm({ ...reservationForm, patientName: e.target.value })}
-                    placeholder="Patient full name"
-                    required
-                  />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Patient MRN (Optional)</span>
-                  <input
-                    className="module-form-input"
-                    value={reservationForm.mrn}
-                    onChange={(e) => setReservationForm({ ...reservationForm, mrn: e.target.value })}
-                    placeholder="MRN / Patient ID"
-                  />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Admitting Department</span>
-                  <select
-                    className="module-form-input"
-                    value={reservationForm.admittingDept}
-                    onChange={(e) => setReservationForm({ ...reservationForm, admittingDept: e.target.value })}
-                  >
-                    <option value="EMERGENCY">Emergency (ED)</option>
-                    <option value="OPD">Outpatient (OPD)</option>
-                    <option value="THEATRE">Operating Theatre (OT)</option>
-                    <option value="ICU">ICU Transfer</option>
-                    <option value="MATERNITY">Maternity & Labour</option>
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Hold Duration (Minutes)</span>
-                  <input
-                    type="number"
-                    min="15"
-                    max="1440"
-                    className="module-form-input"
-                    value={reservationForm.durationMinutes}
-                    onChange={(e) => setReservationForm({ ...reservationForm, durationMinutes: Number(e.target.value) })}
-                    required
-                  />
-                </label>
-                <label className="module-form-field is-wide">
-                  <span className="form-label">Reservation Notes</span>
-                  <textarea
-                    className="module-form-input"
-                    value={reservationForm.notes}
-                    onChange={(e) => setReservationForm({ ...reservationForm, notes: e.target.value })}
-                    placeholder="Reason for hold, expected ETA, clinical requirements..."
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>
-                {saving ? "Reserving..." : "Confirm Reservation"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
-
-      {/* 4. Cleaning Inspection Modal */}
-      {modal?.type === "cleaning_inspect" ? (
-        <div className="module-form-overlay">
-          <form className="module-form-panel modal-panel module-form-panel-wards" onSubmit={handleCompleteCleaning}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon">
-                  <ModuleIcon name="cleaning_services" />
-                </div>
-                <div>
-                  <div className="module-form-kicker">{modal.ward.name}</div>
-                  <h2 className="module-form-title">Bed {modal.bed.bedNumber} Cleaning Inspection & Signoff</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)} aria-label="Close">
-                x
-              </button>
-            </div>
-            <div className="module-form-body space-y-4">
               <label className="module-form-field">
-                <span className="form-label">Inspector / Supervisor Name</span>
-                <input
-                  className="module-form-input"
-                  value={cleaningForm.inspectorName}
-                  onChange={(e) => setCleaningForm({ ...cleaningForm, inspectorName: e.target.value })}
-                  placeholder="e.g. Nurse In-Charge / Housekeeping Supervisor"
-                  required
-                />
+                <span className="form-label">Status *</span>
+                <select className="module-form-input" value={statusValue} onChange={(event) => setStatusValue(event.target.value as BedStatus)} required disabled={hasActivePatient(modal.bed)}>
+                  {hasActivePatient(modal.bed) && <option value="OCCUPIED">Occupied</option>}
+                  {!hasActivePatient(modal.bed) && <>
+                    <option value="AVAILABLE">Available</option>
+                    <option value="CLEANING">Cleaning</option>
+                    <option value="RESERVED">Reserved</option>
+                    <option value="MAINTENANCE">Maintenance</option>
+                    <option value="BLOCKED">Blocked</option>
+                    <option value="OUT_OF_SERVICE">Out of service</option>
+                  </>}
+                </select>
               </label>
+              <label className="module-form-field is-wide">
+                <span className="form-label">Notes</span>
+                <textarea className="module-form-input" value={statusNote} onChange={(event) => setStatusNote(event.target.value)} placeholder="Status notes..." />
+              </label>
+            </div>
+          ) : null}
 
-              <div className="border border-border rounded p-3 space-y-2">
-                <span className="font-semibold text-sm">Disinfection & Turnover Checklist</span>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={cleaningForm.linenChanged}
-                    onChange={(e) => setCleaningForm({ ...cleaningForm, linenChanged: e.target.checked })}
-                  />
-                  Bed stripped, freshly laundered linen & pillows fitted
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={cleaningForm.surfacesDisinfected}
-                    onChange={(e) => setCleaningForm({ ...cleaningForm, surfacesDisinfected: e.target.checked })}
-                  />
-                  Mattress, bed rails, headboard disinfected with hospital-grade agent
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={cleaningForm.equipmentSanitized}
-                    onChange={(e) => setCleaningForm({ ...cleaningForm, equipmentSanitized: e.target.checked })}
-                  />
-                  IV poles, call bell, oxygen flowmeter, suction canisters sanitized
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={cleaningForm.floorMopped}
-                    onChange={(e) => setCleaningForm({ ...cleaningForm, floorMopped: e.target.checked })}
-                  />
-                  Floor mopped with neutral detergent / chlorine solution
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={cleaningForm.suppliesRestocked}
-                    onChange={(e) => setCleaningForm({ ...cleaningForm, suppliesRestocked: e.target.checked })}
-                  />
-                  Bedside cabinet cleaned and hygiene supplies restocked
-                </label>
-              </div>
+          {modal.type === "reserve" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field"><span className="form-label">Patient Name *</span><input className="module-form-input" value={reservationForm.patientName} onChange={(e) => setReservationForm({ ...reservationForm, patientName: e.target.value })} placeholder="Patient full name" required /></label>
+              <label className="module-form-field"><span className="form-label">Patient MRN (Optional)</span><input className="module-form-input" value={reservationForm.mrn} onChange={(e) => setReservationForm({ ...reservationForm, mrn: e.target.value })} placeholder="MRN / Patient ID" /></label>
+              <label className="module-form-field"><span className="form-label">Admitting Department</span><select className="module-form-input" value={reservationForm.admittingDept} onChange={(e) => setReservationForm({ ...reservationForm, admittingDept: e.target.value })}><option value="EMERGENCY">Emergency (ED)</option><option value="OPD">Outpatient (OPD)</option><option value="THEATRE">Operating Theatre (OT)</option><option value="ICU">ICU Transfer</option><option value="MATERNITY">Maternity &amp; Labour</option></select></label>
+              <label className="module-form-field"><span className="form-label">Hold Duration (Minutes) *</span><input type="number" min="15" max="1440" className="module-form-input" value={reservationForm.durationMinutes} onChange={(e) => setReservationForm({ ...reservationForm, durationMinutes: Number(e.target.value) })} required /></label>
+              <label className="module-form-field is-wide"><span className="form-label">Reservation Notes</span><textarea className="module-form-input" value={reservationForm.notes} onChange={(e) => setReservationForm({ ...reservationForm, notes: e.target.value })} placeholder="Reason for hold, expected ETA, clinical requirements..." /></label>
             </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>
-                {saving ? "Verifying..." : "Signoff & Set Available"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+          ) : null}
 
-      {/* 5. Maintenance Start Modal */}
-      {modal?.type === "maintenance_start" ? (
-        <div className="module-form-overlay">
-          <form className="module-form-panel modal-panel module-form-panel-wards" onSubmit={handleStartMaintenance}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon">
-                  <ModuleIcon name="build" />
-                </div>
-                <div>
-                  <div className="module-form-kicker">{modal.ward.name}</div>
-                  <h2 className="module-form-title">Take Bed {modal.bed.bedNumber} Out for Maintenance</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)} aria-label="Close">
-                x
-              </button>
+          {modal.type === "cleaning_inspect" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field is-wide"><span className="form-label">Inspector / Supervisor Name *</span><input className="module-form-input" value={cleaningForm.inspectorName} onChange={(e) => setCleaningForm({ ...cleaningForm, inspectorName: e.target.value })} placeholder="e.g. Nurse In-Charge / Housekeeping Supervisor" required /></label>
+              <h4 className="is-wide">Disinfection &amp; Turnover Checklist</h4>
+              <label className="is-wide"><input type="checkbox" checked={cleaningForm.linenChanged} onChange={(e) => setCleaningForm({ ...cleaningForm, linenChanged: e.target.checked })} /> Bed stripped, freshly laundered linen &amp; pillows fitted</label>
+              <label className="is-wide"><input type="checkbox" checked={cleaningForm.surfacesDisinfected} onChange={(e) => setCleaningForm({ ...cleaningForm, surfacesDisinfected: e.target.checked })} /> Mattress, bed rails, headboard disinfected with hospital-grade agent</label>
+              <label className="is-wide"><input type="checkbox" checked={cleaningForm.equipmentSanitized} onChange={(e) => setCleaningForm({ ...cleaningForm, equipmentSanitized: e.target.checked })} /> IV poles, call bell, oxygen flowmeter, suction canisters sanitized</label>
+              <label className="is-wide"><input type="checkbox" checked={cleaningForm.floorMopped} onChange={(e) => setCleaningForm({ ...cleaningForm, floorMopped: e.target.checked })} /> Floor mopped with neutral detergent / chlorine solution</label>
+              <label className="is-wide"><input type="checkbox" checked={cleaningForm.suppliesRestocked} onChange={(e) => setCleaningForm({ ...cleaningForm, suppliesRestocked: e.target.checked })} /> Bedside cabinet cleaned and hygiene supplies restocked</label>
             </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field">
-                  <span className="form-label">Work Order #</span>
-                  <input
-                    className="module-form-input"
-                    value={maintenanceForm.workOrderNumber}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, workOrderNumber: e.target.value })}
-                    required
-                  />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Priority</span>
-                  <select
-                    className="module-form-input"
-                    value={maintenanceForm.priority}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, priority: e.target.value })}
-                  >
-                    <option value="CRITICAL">Critical (Impacts patient safety)</option>
-                    <option value="HIGH">High (Electrical / mechanical fault)</option>
-                    <option value="MEDIUM">Medium (Routine defect / wear)</option>
-                    <option value="LOW">Low (Cosmetic)</option>
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Assigned Technician / Team</span>
-                  <input
-                    className="module-form-input"
-                    value={maintenanceForm.technician}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, technician: e.target.value })}
-                    placeholder="Biomedical engineering / Facilities"
-                  />
-                </label>
-                <label className="module-form-field is-wide">
-                  <span className="form-label">Issue Description</span>
-                  <textarea
-                    className="module-form-input"
-                    value={maintenanceForm.issueDescription}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, issueDescription: e.target.value })}
-                    placeholder="Describe mechanical malfunction, oxygen port failure, wheel lock issue..."
-                    required
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>
-                {saving ? "Logging..." : "Create Work Order"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+          ) : null}
 
-      {/* 6. Maintenance Complete Modal */}
-      {modal?.type === "maintenance_complete" ? (
-        <div className="module-form-overlay">
-          <form className="module-form-panel modal-panel module-form-panel-wards" onSubmit={handleCompleteMaintenance}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon">
-                  <ModuleIcon name="check_circle" />
-                </div>
-                <div>
-                  <div className="module-form-kicker">{modal.ward.name}</div>
-                  <h2 className="module-form-title">Return Bed {modal.bed.bedNumber} to Service</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)} aria-label="Close">
-                x
-              </button>
+          {modal.type === "maintenance_start" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field"><span className="form-label">Work Order # *</span><input className="module-form-input" value={maintenanceForm.workOrderNumber} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, workOrderNumber: e.target.value })} required /></label>
+              <label className="module-form-field"><span className="form-label">Priority</span><select className="module-form-input" value={maintenanceForm.priority} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, priority: e.target.value })}><option value="CRITICAL">Critical (Impacts patient safety)</option><option value="HIGH">High (Electrical / mechanical fault)</option><option value="MEDIUM">Medium (Routine defect / wear)</option><option value="LOW">Low (Cosmetic)</option></select></label>
+              <label className="module-form-field is-wide"><span className="form-label">Assigned Technician / Team</span><input className="module-form-input" value={maintenanceForm.technician} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, technician: e.target.value })} placeholder="Biomedical engineering / Facilities" /></label>
+              <label className="module-form-field is-wide"><span className="form-label">Issue Description *</span><textarea className="module-form-input" value={maintenanceForm.issueDescription} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, issueDescription: e.target.value })} placeholder="Describe mechanical malfunction, oxygen port failure, wheel lock issue..." required /></label>
             </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field">
-                  <span className="form-label">Biomedical Engineer Signoff</span>
-                  <input
-                    className="module-form-input"
-                    value={maintenanceForm.signoffBy}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, signoffBy: e.target.value })}
-                    placeholder="Engineer full name"
-                    required
-                  />
-                </label>
-                <label className="module-form-field is-wide">
-                  <span className="form-label">Resolution Notes</span>
-                  <textarea
-                    className="module-form-input"
-                    value={maintenanceForm.resolutionNotes}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, resolutionNotes: e.target.value })}
-                    placeholder="Repairs performed, replacement parts installed, safety checks completed..."
-                    required
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-sm is-wide">
-                  <input
-                    type="checkbox"
-                    checked={maintenanceForm.requiresCleaning}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, requiresCleaning: e.target.checked })}
-                  />
-                  Route through Housekeeping for Terminal Cleaning before patient admission (Recommended)
-                </label>
-              </div>
-            </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>
-                {saving ? "Authorizing..." : "Authorize Return to Service"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+          ) : null}
 
-      {/* 7. New Bed Request Modal */}
-      {modal?.type === "new_request" ? (
-        <div className="module-form-overlay">
-          <form className="module-form-panel modal-panel module-form-panel-wards" onSubmit={handleCreateRequest}>
-            <div className="module-form-header">
-              <div className="module-form-heading">
-                <div className="module-form-icon">
-                  <ModuleIcon name="add_circle" />
-                </div>
-                <div>
-                  <div className="module-form-kicker">Bed Management Intake</div>
-                  <h2 className="module-form-title">Raise Admission Bed Request</h2>
-                </div>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={() => setModal(null)} aria-label="Close">
-                x
-              </button>
+          {modal.type === "maintenance_complete" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field is-wide"><span className="form-label">Biomedical Engineer Signoff *</span><input className="module-form-input" value={maintenanceForm.signoffBy} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, signoffBy: e.target.value })} placeholder="Engineer full name" required /></label>
+              <label className="module-form-field is-wide"><span className="form-label">Resolution Notes *</span><textarea className="module-form-input" value={maintenanceForm.resolutionNotes} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, resolutionNotes: e.target.value })} placeholder="Repairs performed, replacement parts installed, safety checks completed..." required /></label>
+              <label className="is-wide"><input type="checkbox" checked={maintenanceForm.requiresCleaning} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, requiresCleaning: e.target.checked })} /> Route through Housekeeping for Terminal Cleaning before patient admission (Recommended)</label>
             </div>
-            <div className="module-form-body">
-              <div className="module-form-grid">
-                <label className="module-form-field">
-                  <span className="form-label">Patient Full Name</span>
-                  <input
-                    className="module-form-input"
-                    value={newRequestForm.patientName}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, patientName: e.target.value })}
-                    required
-                  />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">MRN / Patient ID</span>
-                  <input
-                    className="module-form-input"
-                    value={newRequestForm.mrn}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, mrn: e.target.value })}
-                    placeholder="e.g. PAT-00123"
-                  />
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Originating Department</span>
-                  <select
-                    className="module-form-input"
-                    value={newRequestForm.admittingDept}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, admittingDept: e.target.value })}
-                  >
-                    <option value="EMERGENCY">Emergency (ED / Resus)</option>
-                    <option value="OPD">Outpatient Clinics (OPD)</option>
-                    <option value="THEATRE">Operating Theatre (Post-Op)</option>
-                    <option value="ICU">ICU Step-down</option>
-                    <option value="MATERNITY">Maternity & Labour</option>
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Acuity / Priority</span>
-                  <select
-                    className="module-form-input"
-                    value={newRequestForm.priority}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, priority: e.target.value })}
-                  >
-                    <option value="P1_STAT">P1 STAT (Immediate / Resuscitation / ICU)</option>
-                    <option value="P2_URGENT">P2 Urgent (Emergency admission / Theatre post-op)</option>
-                    <option value="P3_ROUTINE">P3 Routine (Elective admission / Ward transfer)</option>
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Requested Bed Type</span>
-                  <select
-                    className="module-form-input"
-                    value={newRequestForm.requestedBedType}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, requestedBedType: e.target.value })}
-                  >
-                    <option value="STANDARD">Standard Ward Bed</option>
-                    <option value="ICU">ICU Bed (Ventilator & Telemetry)</option>
-                    <option value="HDU">HDU Bed (High Dependency)</option>
-                    <option value="MATERNITY">Maternity Bed</option>
-                    <option value="PAEDIATRIC">Paediatric Bed</option>
-                    <option value="ISOLATION">Negative Pressure Isolation</option>
-                  </select>
-                </label>
-                <label className="module-form-field">
-                  <span className="form-label">Patient Gender</span>
-                  <select
-                    className="module-form-input"
-                    value={newRequestForm.gender}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, gender: e.target.value })}
-                  >
-                    <option value="MALE">Male</option>
-                    <option value="FEMALE">Female</option>
-                    <option value="UNISEX">Unisex / Not Applicable</option>
-                  </select>
-                </label>
-                <label className="flex items-center gap-2 text-sm is-wide">
-                  <input
-                    type="checkbox"
-                    checked={newRequestForm.isolationRequired}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, isolationRequired: e.target.checked })}
-                  />
-                  Infection Control Isolation Required (Airborne / Contact precautions)
-                </label>
-                <label className="module-form-field is-wide">
-                  <span className="form-label">Clinical Indication & Diagnosis</span>
-                  <textarea
-                    className="module-form-input"
-                    value={newRequestForm.clinicalIndication}
-                    onChange={(e) => setNewRequestForm({ ...newRequestForm, clinicalIndication: e.target.value })}
-                    placeholder="Admitting diagnosis, oxygen requirements, monitoring needed..."
-                    required
-                  />
-                </label>
-              </div>
+          ) : null}
+
+          {modal.type === "new_request" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field"><span className="form-label">Patient Full Name *</span><input className="module-form-input" value={newRequestForm.patientName} onChange={(e) => setNewRequestForm({ ...newRequestForm, patientName: e.target.value })} required /></label>
+              <label className="module-form-field"><span className="form-label">MRN / Patient ID</span><input className="module-form-input" value={newRequestForm.mrn} onChange={(e) => setNewRequestForm({ ...newRequestForm, mrn: e.target.value })} placeholder="e.g. PAT-00123" /></label>
+              <label className="module-form-field"><span className="form-label">Originating Department</span><select className="module-form-input" value={newRequestForm.admittingDept} onChange={(e) => setNewRequestForm({ ...newRequestForm, admittingDept: e.target.value })}><option value="EMERGENCY">Emergency (ED / Resus)</option><option value="OPD">Outpatient Clinics (OPD)</option><option value="THEATRE">Operating Theatre (Post-Op)</option><option value="ICU">ICU Step-down</option><option value="MATERNITY">Maternity &amp; Labour</option></select></label>
+              <label className="module-form-field"><span className="form-label">Acuity / Priority</span><select className="module-form-input" value={newRequestForm.priority} onChange={(e) => setNewRequestForm({ ...newRequestForm, priority: e.target.value })}><option value="P1_STAT">P1 STAT (Immediate / Resuscitation / ICU)</option><option value="P2_URGENT">P2 Urgent (Emergency admission / Theatre post-op)</option><option value="P3_ROUTINE">P3 Routine (Elective admission / Ward transfer)</option></select></label>
+              <label className="module-form-field"><span className="form-label">Requested Bed Type</span><select className="module-form-input" value={newRequestForm.requestedBedType} onChange={(e) => setNewRequestForm({ ...newRequestForm, requestedBedType: e.target.value })}><option value="STANDARD">Standard Ward Bed</option><option value="ICU">ICU Bed (Ventilator &amp; Telemetry)</option><option value="HDU">HDU Bed (High Dependency)</option><option value="MATERNITY">Maternity Bed</option><option value="PAEDIATRIC">Paediatric Bed</option><option value="ISOLATION">Negative Pressure Isolation</option></select></label>
+              <label className="module-form-field"><span className="form-label">Patient Gender</span><select className="module-form-input" value={newRequestForm.gender} onChange={(e) => setNewRequestForm({ ...newRequestForm, gender: e.target.value })}><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="UNISEX">Unisex / Not Applicable</option></select></label>
+              <label className="is-wide"><input type="checkbox" checked={newRequestForm.isolationRequired} onChange={(e) => setNewRequestForm({ ...newRequestForm, isolationRequired: e.target.checked })} /> Infection Control Isolation Required (Airborne / Contact precautions)</label>
+              <label className="module-form-field is-wide"><span className="form-label">Clinical Indication &amp; Diagnosis *</span><textarea className="module-form-input" value={newRequestForm.clinicalIndication} onChange={(e) => setNewRequestForm({ ...newRequestForm, clinicalIndication: e.target.value })} placeholder="Admitting diagnosis, oxygen requirements, monitoring needed..." required /></label>
             </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setModal(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>
-                {saving ? "Submitting..." : "Submit Bed Request"}
-              </button>
-            </div>
-          </form>
-        </div>
+          ) : null}
+        </StagedFormModal>
       ) : null}
 
       {/* Toast Notification */}

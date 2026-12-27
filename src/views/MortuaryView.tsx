@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { api } from "../lib/api";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { useLiveRefresh } from "../lib/liveRefresh";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 
 type MortuaryRecord = {
   id: string;
@@ -118,6 +120,9 @@ export default function MortuaryView() {
   const [checkedInPatient, setCheckedInPatient] = useState<any>({});
   const [storageCollapsed, setStorageCollapsed] = useState(false);
   const [detailRecord, setDetailRecord] = useState<MortuaryRecord | null>(null);
+  const [waitingListOpen, setWaitingListOpen] = useState(false);
+  const [waitingListLoading, setWaitingListLoading] = useState(false);
+  const [waitingListRows, setWaitingListRows] = useState<any[]>([]);
 
   const [reception, setReception] = useState({
     source: "INTERNAL",
@@ -213,6 +218,67 @@ export default function MortuaryView() {
     // Search and status are authoritative backend filters; refresh the register when either changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, status]);
+
+  const loadWaitingList = async () => {
+    setWaitingListLoading(true);
+    try {
+      const response = await api.get("/opd/queue/board", { params: { departmentId: "MORTUARY" } });
+      const payload = response.data?.data || response.data || {};
+      setWaitingListRows(Array.isArray(payload?.tokens) ? payload.tokens : Array.isArray(payload) ? payload : []);
+    } catch (error: any) {
+      setWaitingListRows([]);
+      setNotice(`Mortuary waiting list could not be loaded: ${error?.response?.data?.message || error?.message || "retry"}`);
+    } finally {
+      setWaitingListLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleWaitingList = (event: Event) => {
+      const detail = (event as CustomEvent<{ moduleId?: number; departmentId?: string }>).detail || {};
+      if (Number(detail.moduleId) !== 27 && detail.departmentId !== "MORTUARY") return;
+      setModal(null);
+      setDetailRecord(null);
+      setWaitingListOpen(true);
+      void loadWaitingList();
+    };
+    window.addEventListener("hmis:open-module-waiting-list", handleWaitingList);
+    return () => window.removeEventListener("hmis:open-module-waiting-list", handleWaitingList);
+  }, []);
+
+  useWorkspaceSectionSync({
+    moduleId: 27,
+    onOverview: () => {
+      setModal(null);
+      setDetailRecord(null);
+      setWaitingListOpen(false);
+    },
+    onAction: (action) => {
+      setWaitingListOpen(false);
+      const targetRecord =
+        selected ||
+        detailRecord ||
+        records.find((row) => !row.bodyReleased) ||
+        records[0] ||
+        undefined;
+      if (action === "reception") {
+        setDetailRecord(null);
+        openModal("reception");
+      } else if (
+        action === "allocate" ||
+        action === "movement" ||
+        action === "belongings" ||
+        action === "releaseBelongings" ||
+        action === "certificate" ||
+        action === "police" ||
+        action === "embalming" ||
+        action === "release"
+      ) {
+        setDetailRecord(null);
+        openModal(action, targetRecord);
+      }
+    },
+  });
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -584,11 +650,7 @@ export default function MortuaryView() {
       </div>
 
       {modal === "reception" ? (
-        <div className="module-form-overlay"><form className="module-form-panel has-rail mortuary-modal" onSubmit={submitReception}>
-          <MortuaryFormRail title="Body Reception" icon="add_circle" />
-          <div className="module-form-main">
-          <MortuaryModalHeader title="Body Reception" icon="add_circle" onClose={() => setModal(null)} />
-          <div className="module-form-body">
+        <MortuaryFormShell title="Body Reception" icon="add_circle" saving={saving} submitLabel="Register Body" onClose={() => setModal(null)} onSubmit={submitReception} activeStage="reception" onStageChange={(stage) => openModal(stage as Modal, selected || records[0])} hasRecord={Boolean(selected || records[0])}>
             {checkedInPatient?.patientId || checkedInPatient?.id ? <div className="mortuary-alert is-info"><ModuleIcon name="verified" /> Checked-in patient details were pre-filled for reception.</div> : null}
             <div className="module-form-grid">
               <MortuaryCheckbox label="Unidentified / Unknown deceased (generates TEMP-DECEASED ID)" checked={reception.isUnidentified} onChange={(v) => setReception({ ...reception, isUnidentified: v, source: v ? "EXTERNAL" : reception.source, deceasedName: v ? "" : reception.deceasedName })} />
@@ -625,10 +687,7 @@ export default function MortuaryView() {
               <MortuaryInput label="Police case number" value={reception.policeCaseNumber} onChange={(v) => setReception({ ...reception, policeCaseNumber: v })} />
               <MortuaryTextarea label="Notes" value={reception.notes} onChange={(v) => setReception({ ...reception, notes: v })} />
             </div>
-          </div>
-          <MortuaryFooter saving={saving} label="Register Body" onCancel={() => setModal(null)} />
-          </div>
-        </form></div>
+        </MortuaryFormShell>
       ) : null}
 
       {modal && modal !== "reception" && !selected ? (
@@ -672,7 +731,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "allocate" && selected ? (
-        <MortuaryFormShell title="Cold Storage Assignment" icon="hotel" saving={saving} submitLabel="Assign Compartment" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "allocate")}>
+        <MortuaryFormShell title="Cold Storage Assignment" icon="hotel" saving={saving} submitLabel="Assign Compartment" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "allocate")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="module-form-grid">
             <MortuaryInput label="Storage unit" value={allocation.storageUnit} onChange={(v) => setAllocation({ ...allocation, storageUnit: v })} required />
             <MortuaryInput label="Room" value={allocation.storageRoom} onChange={(v) => setAllocation({ ...allocation, storageRoom: v })} />
@@ -685,7 +744,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "certificate" && selected ? (
-        <MortuaryFormShell title="Death Certificate" icon="badge" saving={saving} submitLabel="Issue Certificate" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "certificate")}>
+        <MortuaryFormShell title="Death Certificate" icon="badge" saving={saving} submitLabel="Issue Certificate" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "certificate")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="module-form-grid">
             <MortuaryInput label="Certificate serial" value={certificate.certificateSerial} onChange={(v) => setCertificate({ ...certificate, certificateSerial: v })} required />
             <MortuaryInput label="Issued date" type="date" value={certificate.issuedAt} onChange={(v) => setCertificate({ ...certificate, issuedAt: v })} />
@@ -700,7 +759,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "police" && selected ? (
-        <MortuaryFormShell title="Police / Coroner Case" icon="shield" saving={saving} submitLabel="Save Police Case" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "police")}>
+        <MortuaryFormShell title="Police / Coroner Case" icon="shield" saving={saving} submitLabel="Save Police Case" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "police")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="module-form-grid">
             <MortuaryInput label="Police case / OB number" value={police.policeCaseNumber} onChange={(v) => setPolice({ ...police, policeCaseNumber: v })} required />
             <MortuaryInput label="Investigating officer" value={police.investigatingOfficer} onChange={(v) => setPolice({ ...police, investigatingOfficer: v })} />
@@ -714,7 +773,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "embalming" && selected ? (
-        <MortuaryFormShell title="Embalming Record" icon="clinical_clipboard" saving={saving} submitLabel="Save Embalming" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "embalming")}>
+        <MortuaryFormShell title="Embalming Record" icon="clinical_clipboard" saving={saving} submitLabel="Save Embalming" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "embalming")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="module-form-grid">
             <MortuaryInput label="Date/time" type="datetime-local" value={embalming.embalmedAt} onChange={(v) => setEmbalming({ ...embalming, embalmedAt: v })} />
             <MortuaryInput label="Fluid type" value={embalming.fluidType} onChange={(v) => setEmbalming({ ...embalming, fluidType: v })} required />
@@ -728,7 +787,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "movement" && selected ? (
-        <MortuaryFormShell title="Continuous Chain-of-Custody Movement" icon="sync" saving={saving} submitLabel="Log Movement" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "movement")}>
+        <MortuaryFormShell title="Continuous Chain-of-Custody Movement" icon="sync" saving={saving} submitLabel="Log Movement" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "movement")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="module-form-grid">
             <MortuaryInput label="From location" value={movement.fromLocation} onChange={(v) => setMovement({ ...movement, fromLocation: v })} required />
             <MortuarySelect label="To location" value={movement.toLocation} onChange={(v) => setMovement({ ...movement, toLocation: v })} options={["Cold Room A", "Cold Room B", "Autopsy Suite", "Embalming Bay", "Viewing Room", "Forensic Lab", "Hearse Bay"]} />
@@ -741,7 +800,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "belongings" && selected ? (
-        <MortuaryFormShell title="Dual-Control Belongings & Valuables Register" icon="inventory" saving={saving} submitLabel="Save Belongings" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "belongings")}>
+        <MortuaryFormShell title="Dual-Control Belongings & Valuables Register" icon="inventory" saving={saving} submitLabel="Save Belongings" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "belongings")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="module-form-grid">
             <MortuaryInput label="Sealed bag tag number" value={belongings.bagTagNumber} onChange={(v) => setBelongings({ ...belongings, bagTagNumber: v })} placeholder="e.g. BAG-00918" required />
             <MortuaryInput label="Intake nurse / staff name" value={belongings.intakeStaffName} onChange={(v) => setBelongings({ ...belongings, intakeStaffName: v })} placeholder="Ward Nurse / Transferring Staff" required />
@@ -753,7 +812,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "releaseBelongings" && selected ? (
-        <MortuaryFormShell title="Release Personal Belongings" icon="check_circle" saving={saving} submitLabel="Handover Belongings" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "releaseBelongings")}>
+        <MortuaryFormShell title="Release Personal Belongings" icon="check_circle" saving={saving} submitLabel="Handover Belongings" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "releaseBelongings")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="module-form-grid">
             <MortuaryInput label="Released to (Claimant Name)" value={releaseBelongings.releasedToName} onChange={(v) => setReleaseBelongings({ ...releaseBelongings, releasedToName: v })} required />
             <MortuaryInput label="Claimant national ID" value={releaseBelongings.releasedToNationalId} onChange={(v) => setReleaseBelongings({ ...releaseBelongings, releasedToNationalId: v })} required />
@@ -766,7 +825,7 @@ export default function MortuaryView() {
       ) : null}
 
       {modal === "release" && selected ? (
-        <MortuaryFormShell title="Body Release 4-Gate Clearance" icon="verified" saving={saving} submitLabel="Release Body" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "release")}>
+        <MortuaryFormShell title="Body Release 4-Gate Clearance" icon="verified" saving={saving} submitLabel="Release Body" onClose={() => setModal(null)} onSubmit={(e) => submitForRecord(e, "release")} onStageChange={(stage) => openModal(stage as Modal, selected)}>
           <div className="mortuary-clearance-grid">
             <MortuaryCheckbox label="Gate 1: Death certificate issued & doctor signed" checked={release.deathCertificateIssued} onChange={(v) => setRelease({ ...release, deathCertificateIssued: v, docsVerified: v })} />
             <MortuaryCheckbox label="Gate 2: Medico-legal / Police clearance cleared" checked={release.legalClearanceVerified} onChange={(v) => setRelease({ ...release, legalClearanceVerified: v, policeClearanceVerified: v })} />
@@ -883,25 +942,118 @@ export default function MortuaryView() {
         </div>
       ) : null}
 
+      {waitingListOpen ? (
+        <div className="module-form-overlay" role="dialog" aria-modal="true" aria-labelledby="mortuary-waiting-title">
+          <section className="module-form-panel module-form-modal">
+            <div className="module-form-header">
+              <div>
+                <p className="module-form-kicker">MORTUARY QUEUE</p>
+                <h3 id="mortuary-waiting-title" className="module-form-title">Waiting List</h3>
+              </div>
+              <button type="button" className="module-form-close" onClick={() => setWaitingListOpen(false)} aria-label="Close waiting list">×</button>
+            </div>
+            <div className="module-form-body">
+              <p className="pv-subtitle">Cases currently queued for mortuary reception or clearance.</p>
+              <div className="pv-table-wrap">
+                <table className="pv-table">
+                  <thead><tr><th>Token</th><th>Patient / Deceased</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {waitingListLoading ? (
+                      <tr><td colSpan={5} className="pv-empty">Loading mortuary waiting list...</td></tr>
+                    ) : waitingListRows.length === 0 ? (
+                      <tr><td colSpan={5} className="pv-empty">No cases are waiting in the mortuary queue.</td></tr>
+                    ) : (
+                      waitingListRows.map((row, index) => (
+                        <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}>
+                          <td>{row.tokenNumber || "-"}</td>
+                          <td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed case"}</td>
+                          <td>{row.priority || "ROUTINE"}</td>
+                          <td>{row.issuedAt ? formatDate(row.issuedAt) : "-"}</td>
+                          <td>{row.status || "WAITING"}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="module-form-footer">
+              <button type="button" className="form-btn form-btn-cancel" onClick={() => setWaitingListOpen(false)}>Close</button>
+              <button type="button" className="form-btn form-btn-primary" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>Refresh</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
       {notice ? <div className={`module-notice-toast is-${noticeTone(notice)}`}><div><strong>Mortuary</strong><span>{notice}</span></div><button type="button" className="module-notice-close" onClick={() => setNotice("")}>x</button></div> : null}
     </div>
   );
 }
 
-function MortuaryFormRail({ title, icon }: { title: string; icon: string }) {
-  return <aside className="module-form-rail"><div className="module-form-rail-mark"><div className="module-form-rail-icon"><ModuleIcon name={icon} /></div><div><b>Medilink HMIS</b><small>Mortuary</small></div></div><div className="module-form-rail-rule" /><div className="module-form-rail-steps"><div className="module-form-rail-step active"><i className="module-form-rail-step-num">1</i><div><b>Form Data</b><small>Complete the details</small></div></div><div className="module-form-rail-step"><i className="module-form-rail-step-num">2</i><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="module-form-rail-banner"><small>ACTIVE ACTION</small><b>{title}</b><span>In progress</span></div></aside>;
-}
-
-function MortuaryModalHeader({ title, icon, onClose }: { title: string; icon: string; onClose: () => void }) {
-  return <div className="module-form-header"><div className="module-form-heading"><div className="module-form-icon"><ModuleIcon name={icon} /></div><div><div className="module-form-kicker">Mortuary · form terminal</div><h2 className="module-form-title">{title}</h2></div></div><button type="button" className="module-form-x-btn" onClick={onClose} aria-label="Close form">×</button></div>;
-}
-
-function MortuaryFooter({ saving, label, onCancel }: { saving: boolean; label: string; onCancel: () => void }) {
-  return <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={onCancel}>Cancel</button><button type="submit" className="form-btn form-btn-primary module-form-submit" disabled={saving}>{saving ? "Saving..." : label}</button></div>;
-}
-
-function MortuaryFormShell({ title, icon, saving, submitLabel, onClose, onSubmit, children }: { title: string; icon: string; saving: boolean; submitLabel: string; onClose: () => void; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
-  return <div className="module-form-overlay"><form className="module-form-panel has-rail mortuary-modal" onSubmit={onSubmit}><MortuaryFormRail title={title} icon={icon} /><div className="module-form-main"><MortuaryModalHeader title={title} icon={icon} onClose={onClose} /><div className="module-form-body">{children}</div><MortuaryFooter saving={saving} label={submitLabel} onCancel={onClose} /></div></form></div>;
+function MortuaryFormShell({
+  title,
+  icon,
+  saving,
+  submitLabel,
+  onClose,
+  onSubmit,
+  activeStage,
+  onStageChange,
+  hasRecord = true,
+  children,
+}: {
+  title: string;
+  icon: string;
+  saving: boolean;
+  submitLabel: string;
+  onClose: () => void;
+  onSubmit: (event: FormEvent) => void;
+  activeStage?: string;
+  onStageChange?: (stage: string) => void;
+  hasRecord?: boolean;
+  children: ReactNode;
+}) {
+  const resolvedStage =
+    activeStage ||
+    (title.includes("Reception") ? "reception"
+      : title.includes("Cold Storage") ? "allocate"
+      : title.includes("Movement") ? "movement"
+      : title.includes("Release Personal") ? "releaseBelongings"
+      : title.includes("Belongings") ? "belongings"
+      : title.includes("Certificate") ? "certificate"
+      : title.includes("Police") ? "police"
+      : title.includes("Embalming") ? "embalming"
+      : "release");
+  return (
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Mortuary"
+      moduleSubtitle="Chain-of-custody workflow"
+      stages={[
+        { key: "reception", title: "Body Reception", subtitle: "Intake & tag" },
+        { key: "allocate", title: "Cold Storage", subtitle: "Unit & tray", disabled: !hasRecord, requiresSelection: true },
+        { key: "movement", title: "Movement", subtitle: "Custody transfer", disabled: !hasRecord, requiresSelection: true },
+        { key: "belongings", title: "Belongings", subtitle: "Dual-control bag", disabled: !hasRecord, requiresSelection: true },
+        { key: "releaseBelongings", title: "Handover Bag", subtitle: "Claimant signoff", disabled: !hasRecord, requiresSelection: true },
+        { key: "certificate", title: "Certificate", subtitle: "Death cert.", disabled: !hasRecord, requiresSelection: true },
+        { key: "police", title: "Police Case", subtitle: "Coroner / OB", disabled: !hasRecord, requiresSelection: true },
+        { key: "embalming", title: "Embalming", subtitle: "Preservation", disabled: !hasRecord, requiresSelection: true },
+        { key: "release", title: "4-Gate Release", subtitle: "Final clearance", disabled: !hasRecord, requiresSelection: true },
+      ]}
+      activeStage={resolvedStage}
+      onStageChange={onStageChange}
+      heading={title}
+      description="Verify all identity and chain-of-custody details before saving."
+      banner={{ label: "MORTUARY ACTION", title, chip: icon ? "ACTIVE" : "READY", chipTone: "ok" }}
+      saving={saving}
+      onSubmit={onSubmit}
+      submitLabel={submitLabel}
+      hidePrevNext
+    >
+      {children}
+    </StagedFormModal>
+  );
 }
 
 function MortuaryInput({ label, value, onChange, type = "text", required, disabled, placeholder }: { label: string; value: string; onChange: (value: string) => void; type?: string; required?: boolean; disabled?: boolean; placeholder?: string }) {

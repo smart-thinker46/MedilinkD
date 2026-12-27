@@ -22,9 +22,9 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
-import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { parseApiFailure, WorkspaceErrorBanner, WorkspacePagination } from "../components/workspace/WorkspaceUi";
-import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
+import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
 
 type RadModal = "request" | "schedule" | "study" | "report" | "dose" | null;
 type RadWorkflow = "monitor" | "waiting" | "queue" | null;
@@ -155,6 +155,7 @@ export default function RadiologyView() {
   const [notice, setNotice] = useState("");
   const [workflow, setWorkflow] = useState<RadWorkflow>(null);
   const [waitingCheckInDate, setWaitingCheckInDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const { inWorkspace } = useWorkspaceShell();
 
   const load = async () => {
     setLoading(true);
@@ -304,10 +305,19 @@ export default function RadiologyView() {
       setShowOrdersWorklist(false);
     },
     onAction: (_id, modalKey) => {
-      if (modalKey === "request" || modalKey === "schedule" || modalKey === "study" || modalKey === "report" || modalKey === "dose") {
-        setWorkflow(null);
-        setShowOrdersWorklist(false);
-        setModal(modalKey);
+      setWorkflow(null);
+      setShowOrdersWorklist(false);
+      if (modalKey === "request") {
+        openModal("request");
+        return;
+      }
+      if (modalKey === "schedule" || modalKey === "study" || modalKey === "report" || modalKey === "dose") {
+        const target = selected || requests[0] || null;
+        if (!target) {
+          setToast("Select a radiology imaging request from the worklist first.");
+          return;
+        }
+        openModal(modalKey, target);
       }
     },
   });
@@ -519,9 +529,12 @@ export default function RadiologyView() {
         </div>
         <div className="nursing-header-actions">
           <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => void load()}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
-          <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => openModal("request")}><UserPlus size={15} /> New Request</button>
-          <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" disabled={!selected} onClick={() => openModal("schedule")}><CalendarPlus size={15} /> Schedule</button>
+          {!inWorkspace ? (
+            <>
+              <button type="button" className="ml-btn ml-btn-secondary ml-btn-sm" onClick={() => setShowOrdersWorklist(true)}><Layers size={15} /> Orders Worklist</button>
+              <button type="button" className="ml-btn ml-btn-primary ml-btn-sm" onClick={() => openModal("request")}><UserPlus size={15} /> New Request</button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -547,7 +560,7 @@ export default function RadiologyView() {
             {workflow === "monitor" ? <div className="lab-workflow-list">{visible.slice(0, 50).map((row) => <button type="button" key={row.id} onClick={() => { setSelected(row); setWorkflow(null); }}><strong>{patientName(row)}</strong><span>{row.procedureName || row.imagingType} · {statusLabel(row)}</span></button>)}{!visible.length ? <p className="pv-empty">No Radiology patients are currently active.</p> : null}</div> : null}
             {workflow === "waiting" ? <div className="radiology-waiting-list">
               {queueTokens.filter((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))).slice(0, 100).map((row) => <div className="radiology-waiting-row" key={`queue-${row.tokenId || row.tokenNumber}`}><button type="button" className="radiology-waiting-patient" onClick={() => { setSelected({ ...row, id: `queue-${row.tokenId || row.tokenNumber}`, isQueueToken: true, procedureName: "Radiology queue intake", imagingType: "RADIOLOGY" }); }}><span className="radiology-waiting-avatar"><MonitorUp size={17} /></span><span className="radiology-waiting-copy"><strong>{row.patientName || row.patientCode || "Queued patient"}</strong><small>{row.patientCode || row.mrn || "No MRN"} · From {row.source || "another module"}</small></span><span className={`radiology-waiting-status is-${statusLabel(row).toLowerCase()}`}>{statusLabel(row).replace(/_/g, " ")}</span></button><div className="radiology-waiting-actions"><span className="radiology-token">{row.tokenNumber || "—"}</span><button type="button" className="radiology-checkin-btn" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating…" : statusLabel(row) === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div></div>)}
-              {!queueTokens.some((row) => ["WAITING", "CALLED", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for Radiology.</p> : null}
+              {!queueTokens.some((row) => ["WAITING", "CALLED", "IN_SERVICE", "URGENT", "EMERGENCY", "SKIPPED"].includes(statusLabel(row))) ? <p className="pv-empty">No patients are waiting for Radiology.</p> : null}
             </div> : null}
             {workflow === "queue" ? <div className="lab-workflow-list">
               <p className="workflow-helper-text">Select a registered patient to begin a Radiology order. Queue mechanics remain owned by Queue Management; this shortcut creates the originating imaging request from the current module.</p>
@@ -691,10 +704,24 @@ export default function RadiologyView() {
       </div>
       </div>
 
-      <FormDialog
+      <StagedFormModal
         open={Boolean(modal)}
         onClose={() => setModal(null)}
-        title={
+        moduleTitle="Radiology"
+        moduleSubtitle="RIS & PACS workflow stages"
+        stages={[
+          { key: "request", title: "Imaging Request", subtitle: "Order & indication" },
+          { key: "schedule", title: "Schedule", subtitle: "Modality & slot", disabled: !selected && !requests.length, requiresSelection: true },
+          { key: "study", title: "PACS Study", subtitle: "DICOM linkage", disabled: !selected && !requests.length, requiresSelection: true },
+          { key: "report", title: "Report", subtitle: "Findings & KMPDB", disabled: !selected && !requests.length, requiresSelection: true },
+          { key: "dose", title: "Radiation Dose", subtitle: "DLP / mSv log", disabled: !selected && !requests.length, requiresSelection: true },
+        ]}
+        activeStage={modal || "request"}
+        onStageChange={(stage) => {
+          const target = selected || requests[0] || undefined;
+          openModal(stage as RadModal, stage === "request" ? undefined : target);
+        }}
+        heading={
           modal === "request"
             ? "New Imaging Request"
             : modal === "schedule"
@@ -705,8 +732,14 @@ export default function RadiologyView() {
             ? "Radiation Dose"
             : "Structured Report"
         }
-        kicker="Radiology"
-        size="lg"
+        description="Complete the imaging workflow stage carefully. Critical findings trigger clinician alerts immediately."
+        banner={{
+          label: "SELECTED STUDY",
+          title: selected ? patientName(selected) : "New Imaging Order",
+          line: selected ? `${selected.procedureName || selected.imagingType || "Study"} · ${modalityLabel(selected)}` : `${requests.length} worklist requests`,
+          chip: selected ? statusLabel(selected) : "READY",
+          chipTone: selected && urgencyLabel(selected) === "STAT" ? "bad" : selected ? "ok" : "mid",
+        }}
         saving={Boolean(saving)}
         onSubmit={modal === "request" ? saveRequest : modal === "schedule" ? saveSchedule : modal === "study" ? createStudy : modal === "report" ? saveReport : saveDose}
         submitLabel="Save"
@@ -778,7 +811,7 @@ export default function RadiologyView() {
             <Field label="Notes" wide><textarea className="module-form-input" value={doseForm.notes} onChange={(e) => setDoseForm({ ...doseForm, notes: e.target.value })} /></Field>
           </> : null}
         </div>
-      </FormDialog>
+      </StagedFormModal>
 
       {showOrdersWorklist && (
         <OrderInbox
@@ -793,8 +826,6 @@ export default function RadiologyView() {
     </div>
   );
 }
-
-function WorkflowRail({ action, tone }: { action: string; tone: string }) { return <div className={`unified-rail-details tone-${tone}`} aria-hidden="true"><div className="unified-rail-steps"><div className="unified-rail-step is-active"><span>1</span><div><b>Form Data</b><small>Complete the details</small></div></div><div className="unified-rail-step"><span>2</span><div><b>Required Checks</b><small>Review before saving</small></div></div></div><div className="unified-rail-banner"><small>ACTIVE ACTION</small><b>{action}</b><span>In progress</span></div></div>; }
 
 function Field({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
   return <div className={`module-form-field ${wide ? "is-wide" : ""}`}><label className="form-label">{label}</label>{children}</div>;
