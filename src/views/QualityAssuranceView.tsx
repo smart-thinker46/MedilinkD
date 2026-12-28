@@ -441,7 +441,7 @@ export default function QualityAssuranceView() {
   }, []);
   useLiveRefresh(load, { intervalMs: 60000 });
 
-  const selectedIncident = incidents.find((row) => row.id === selectedIncidentId) || incidents[0] || null;
+  const selectedIncident = incidents.find((row) => row.id === selectedIncidentId) || null;
   const selectedStandard = standards.find((row) => row.id === selectedStandardId) || standards[0] || null;
   const patientLabel = (patientId: string) => {
     const patient = patients.find((row) => row.id === patientId);
@@ -669,14 +669,14 @@ export default function QualityAssuranceView() {
 
   return (
     <div className="nursing-view qa-view">
-      <div className="pv-header">
+      <div className="pv-header qa-hero">
         <div>
           <h1 className="pv-title">Quality Assurance, Patient Safety &amp; Clinical Risk</h1>
           <p className="pv-subtitle">Patient safety incidents, RCA investigations, risk register, verified CAPA, configurable audits, governance, QIP &amp; indicators.</p>
         </div>
         <div className="pv-header-actions">
           <button type="button" className="nursing-action-btn is-muted" onClick={load}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="nursing-action-btn is-muted" disabled={saving === "mgmtExport"} onClick={() => void exportManagementReport()}><FileArchive size={15} /> Export Report</button>
+          <button type="button" className="nursing-action-btn is-muted qa-export-report-btn" disabled={saving === "mgmtExport"} onClick={() => void exportManagementReport()}><FileArchive size={15} /> Export Report</button>
           {!inWorkspace ? (
             <>
               <button type="button" className="nursing-action-btn is-danger" onClick={() => setModal("incident")}><Siren size={15} /> Report Incident</button>
@@ -708,7 +708,7 @@ export default function QualityAssuranceView() {
       ) : null}
 
       {qaNotifications.length > 0 || crossModuleSignals ? (
-        <div className="flex flex-wrap justify-between items-center gap-2 px-3 py-2 mb-3 rounded border bg-slate-50 text-xs">
+        <div className="qa-signal-strip flex flex-wrap justify-between items-center gap-2 px-3 py-2 mb-3 rounded border bg-slate-50 text-xs">
           <div className="flex flex-wrap gap-3">
             <span><strong>Unread QA Alerts:</strong> {qaNotifications.filter((n) => n.status === "UNREAD").length}</span>
             <span><strong>IPC HAI:</strong> {crossModuleSignals?.ipcHaiCases ?? 0}</span>
@@ -721,7 +721,24 @@ export default function QualityAssuranceView() {
         </div>
       ) : null}
 
-      <div className="pv-stats nursing-stats-grid">
+      {activeTab === "incidents" ? (
+        <div className="qa-top-controls">
+          <label className="qa-control-field qa-control-search">
+            <span>Find an incident</span>
+            <div className="pv-search-wrap">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input className="pv-search" placeholder="Search incident, category, department, patient..." value={search} onChange={(event) => setSearch(event.target.value)} />
+            </div>
+          </label>
+          <label className="qa-control-field"><span>Status</span><select className="nursing-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="ALL">All statuses</option><option value="OPEN">Open</option><option value="SERIOUS">Serious / Escalated</option><option value="HIGH">High severity</option><option value="RCA">RCA required</option></select></label>
+          <label className="qa-control-field"><span>Department</span><select className="nursing-filter-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}><option value="ALL">All departments</option>{departmentOptions.map((d) => <option key={d} value={d}>{d}</option>)}</select></label>
+          <label className="qa-control-field"><span>Category</span><select className="nursing-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="ALL">All categories</option>{categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+          <label className="qa-control-field"><span>From</span><input type="date" className="nursing-filter-select" aria-label="From date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></label>
+          <label className="qa-control-field"><span>To</span><input type="date" className="nursing-filter-select" aria-label="To date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
+        </div>
+      ) : null}
+
+      <div className="pv-stats nursing-stats-grid qa-kpi-grid">
         {statCards.map(({ label, value, color, icon: Icon, action }) => (
           <button key={label} type="button" className="pv-stat-card qa-stat-card" style={{ borderLeftColor: color }} onClick={action}>
             <p className="pv-stat-label">{label}</p>
@@ -734,33 +751,10 @@ export default function QualityAssuranceView() {
       {activeTab === "incidents" ? (
         <div className="qa-layout">
           <section className={`nursing-worklist qa-worklist ${expandedTable === "incidents" ? "is-expanded" : ""}`}>
-            <div className="pv-search-bar qa-filter-bar flex-wrap">
-              <div className="pv-search-wrap">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input className="pv-search" placeholder="Search incident, category, dept, patient..." value={search} onChange={(event) => setSearch(event.target.value)} />
-              </div>
-              <select className="nursing-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)}>
-                <option value="ALL">All statuses</option>
-                <option value="OPEN">Open</option>
-                <option value="SERIOUS">Serious / Escalated</option>
-                <option value="HIGH">High severity</option>
-                <option value="RCA">RCA required</option>
-              </select>
-              <select className="nursing-filter-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-                <option value="ALL">All Depts</option>
-                {departmentOptions.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
-              <select className="nursing-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                <option value="ALL">All Categories</option>
-                {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <input type="date" className="nursing-filter-select" aria-label="From date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-              <input type="date" className="nursing-filter-select" aria-label="To date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-              <button type="button" className="qa-table-expand-btn" onClick={() => setExpandedTable((current) => current === "incidents" ? "" : "incidents")}>
+            <div className="pv-table-wrap qa-incidents-table-wrap">
+              <button type="button" className="qa-table-expand-btn qa-table-inline-expand" onClick={() => setExpandedTable((current) => current === "incidents" ? "" : "incidents")} aria-label={expandedTable === "incidents" ? "Collapse incidents table" : "Expand incidents table"}>
                 {expandedTable === "incidents" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
               </button>
-            </div>
-            <div className="pv-table-wrap">
               <table className="pv-table">
                 <thead><tr><th>Incident</th><th>Dept / Patient</th><th>Harm / Severity</th><th>Escalation</th><th>Status</th></tr></thead>
                 <tbody>
@@ -781,13 +775,16 @@ export default function QualityAssuranceView() {
             </div>
           </section>
 
-          <section className="nursing-care-panel">
+          {selectedIncident ? (
+          <div className="qa-case-backdrop" onClick={() => { setSelectedIncidentId(""); setChronology(null); }}>
+          <section className="nursing-care-panel qa-case-modal" onClick={(event) => event.stopPropagation()}>
             <div className="nursing-care-header">
               <div>
                 <span>Selected Patient Safety Case</span>
                 <strong>{selectedIncident ? `${selectedIncident.incidentNumber} | ${selectedIncident.categoryCode || selectedIncident.incidentType}` : "No incident selected"}</strong>
               </div>
               <span className={`pv-badge ${selectedIncident?.status === "CLOSED" ? "is-success" : "is-info"}`}>{selectedIncident?.status || "NONE"}</span>
+              <button type="button" className="qa-case-close" onClick={() => { setSelectedIncidentId(""); setChronology(null); }} aria-label="Close incident details" title="Close incident details"><X size={16} /></button>
             </div>
 
             {selectedIncident ? (
@@ -844,6 +841,8 @@ export default function QualityAssuranceView() {
               </>
             ) : null}
           </section>
+          </div>
+          ) : null}
         </div>
       ) : null}
 

@@ -8,6 +8,8 @@ import {
   ClipboardList,
   Droplet,
   FlaskConical,
+  Maximize2,
+  Minimize2,
   Plus,
   RefreshCw,
   Salad,
@@ -73,6 +75,7 @@ export default function NutritionView() {
   const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
   const [search, setSearch] = useState("");
   const [riskFilter, setRiskFilter] = useState("ALL");
+  const [expandedNutritionTable, setExpandedNutritionTable] = useState<"screening" | "trends" | "">("");
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState("");
   const [saving, setSaving] = useState("");
@@ -94,6 +97,19 @@ export default function NutritionView() {
   const [mealForm, setMealForm] = useState({ patientId: "", mealType: "LUNCH", dietType: "Normal", consumptionLevel: "ALL", refusalReason: "" });
   const [npoForm, setNpoForm] = useState({ patientId: "", active: true, reason: "Strict NPO for upcoming surgery/procedure", notes: "" });
   const [dischargePlanForm, setDischargePlanForm] = useState({ patientId: "", dischargeDiet: "Low Sodium Diabetic Diet", oralSupplements: "None", enteralInstructions: "", caregiverEducationCompleted: true, followUpScheduledDate: todayValue(), dietitianNotes: "" });
+
+  useEffect(() => {
+    if (!expandedNutritionTable) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpandedNutritionTable("");
+    };
+    document.body.classList.add("nutrition-table-open");
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.classList.remove("nutrition-table-open");
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [expandedNutritionTable]);
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -521,6 +537,19 @@ export default function NutritionView() {
         </div>
       ) : null}
 
+      <div className="pv-search-bar nutrition-filter-bar nutrition-top-filter-bar">
+        <div className="pv-search-wrap">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input className="pv-search" placeholder="Search screening, patient, diagnosis..." value={search} onChange={(event) => setSearch(event.target.value)} />
+        </div>
+        <select className="nursing-filter-select" value={riskFilter} onChange={(event) => setRiskFilter(event.target.value)}>
+          <option value="ALL">All risks</option>
+          <option value="LOW">Low</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="HIGH">High</option>
+        </select>
+      </div>
+
       <div className="pv-stats nursing-stats-grid">
         {stats.map(({ label, value, color, icon: Icon, action }) => (
           <button key={label} type="button" className="pv-stat-card nutrition-stat-card" style={{ borderLeftColor: color }} onClick={action}>
@@ -531,19 +560,40 @@ export default function NutritionView() {
         ))}
       </div>
 
-      <div className="nutrition-layout">
-        <section className="nursing-worklist">
-          <div className="pv-search-bar nutrition-filter-bar">
-            <div className="pv-search-wrap">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input className="pv-search" placeholder="Search screening, patient, diagnosis..." value={search} onChange={(event) => setSearch(event.target.value)} />
+      <section className="nursing-care-panel nutrition-selected-episode-panel">
+        <div className="nursing-care-header">
+          <div>
+            <span>Selected Nutrition Episode</span>
+            <strong>{selectedAssessment ? `${selectedAssessment.diagnosis || "Nutrition assessment"} | BMI ${selectedAssessment.bmi || "-"}` : "No nutrition episode selected"}</strong>
+          </div>
+          <span className={`pv-badge ${riskClass(selectedAssessment?.riskCategory)}`}>{selectedAssessment?.riskCategory || "LOW"}</span>
+        </div>
+        <div className="nutrition-action-row">
+          <button type="button" className="nutrition-action-btn is-success" onClick={openPlan}><ClipboardList size={14} /> Care Plan</button>
+          <button type="button" className="nutrition-action-btn is-blue" onClick={openEnteral}><Droplet size={14} /> Enteral Record</button>
+          <button type="button" className="nutrition-action-btn is-purple" onClick={openTpn}><FlaskConical size={14} /> TPN Order</button>
+          <button type="button" className="nutrition-action-btn is-warning" onClick={openTpnApproval}><Syringe size={14} /> TPN Approval</button>
+          <button type="button" className="nutrition-action-btn is-teal" onClick={openTrend}><BarChart3 size={14} /> Trend</button>
+        </div>
+        <div className="nutrition-detail-grid">
+          <NutritionInfo title="Assessment" rows={[["Energy", `${selectedAssessment?.energyRequirementKcal || "-"} kcal`], ["Protein", `${selectedAssessment?.proteinRequirementG || "-"} g`], ["Fluid", `${selectedAssessment?.fluidRequirementMl || "-"} ml`], ["Diagnosis", selectedAssessment?.diagnosis || "-"]]} />
+          <NutritionInfo title="Care Plan" rows={[["Plans", selectedPlans.length], ["Route", selectedPlan?.nutritionSupportType || "-"], ["Diet", selectedPlan?.dietType || "-"], ["Review", selectedPlan?.reviewDate ? formatDateTime(selectedPlan.reviewDate) : "-"]]} />
+          <NutritionInfo title="Monitoring" rows={[["Enteral records", selectedEnteral.length], ["Trend records", selectedTrends.length], ["TPN orders", tpnOrders.filter((row) => row.patientId === selectedAssessment?.patientId).length], ["Latest flags", selectedTrends[0]?.flags?.join(", ") || "-"]]} />
+          <NutritionInfo title="Referral and Posting" rows={[["Dietitian referrals", referrals.filter((row) => row.patientId === selectedAssessment?.patientId).length], ["Canteen order", selectedPlan?.dietOrderTransmitted ? "Posted" : "-"], ["MAR supplement", selectedPlan?.enteralFormula || "-"], ["EMR plan", selectedPlan ? "Visible" : "-"]]} />
+        </div>
+      </section>
+
+      {expandedNutritionTable ? <button type="button" className="nutrition-table-backdrop" aria-label="Close expanded nutrition table" onClick={() => setExpandedNutritionTable("")} /> : null}
+      <div className="nutrition-layout nutrition-table-layout">
+        <section className={`nursing-worklist nutrition-screening-table-panel${expandedNutritionTable === "screening" ? " is-nutrition-table-expanded" : ""}`}>
+          <div className="nutrition-table-heading">
+            <div><span>SCREENING WORKLIST</span><h3>Nutrition assessments</h3></div>
+            <div className="nutrition-table-heading-actions">
+              <strong>{filteredAssessments.length} {filteredAssessments.length === 1 ? "record" : "records"}</strong>
+              <button type="button" className="nutrition-table-expand-btn" onClick={() => setExpandedNutritionTable((current) => current === "screening" ? "" : "screening")} aria-label={expandedNutritionTable === "screening" ? "Collapse nutrition assessments table" : "Expand nutrition assessments table"} title={expandedNutritionTable === "screening" ? "Collapse table" : "Expand table"}>
+                {expandedNutritionTable === "screening" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </button>
             </div>
-            <select className="nursing-filter-select" value={riskFilter} onChange={(event) => setRiskFilter(event.target.value)}>
-              <option value="ALL">All risks</option>
-              <option value="LOW">Low</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="HIGH">High</option>
-            </select>
           </div>
           <div className="pv-table-wrap">
             <table className="pv-table">
@@ -562,28 +612,17 @@ export default function NutritionView() {
           </div>
         </section>
 
-        <section className="nursing-care-panel">
-          <div className="nursing-care-header">
-            <div>
-              <span>Selected Nutrition Episode</span>
-              <strong>{selectedAssessment ? `${selectedAssessment.diagnosis || "Nutrition assessment"} | BMI ${selectedAssessment.bmi || "-"}` : "No nutrition episode selected"}</strong>
+        <section className={`nutrition-trend-panel${expandedNutritionTable === "trends" ? " is-nutrition-table-expanded" : ""}`}>
+          <div className="nutrition-table-heading">
+            <div><span>CARE MONITORING</span><h3>Nutrition trends</h3></div>
+            <div className="nutrition-table-heading-actions">
+              <strong>{selectedTrends.length} {selectedTrends.length === 1 ? "record" : "records"}</strong>
+              <button type="button" className="nutrition-table-expand-btn" onClick={() => setExpandedNutritionTable((current) => current === "trends" ? "" : "trends")} aria-label={expandedNutritionTable === "trends" ? "Collapse nutrition trends table" : "Expand nutrition trends table"} title={expandedNutritionTable === "trends" ? "Collapse table" : "Expand table"}>
+                {expandedNutritionTable === "trends" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </button>
             </div>
-            <span className={`pv-badge ${riskClass(selectedAssessment?.riskCategory)}`}>{selectedAssessment?.riskCategory || "LOW"}</span>
           </div>
-          <div className="nutrition-action-row">
-            <button type="button" className="nutrition-action-btn is-success" onClick={openPlan}><ClipboardList size={14} /> Care Plan</button>
-            <button type="button" className="nutrition-action-btn is-blue" onClick={openEnteral}><Droplet size={14} /> Enteral Record</button>
-            <button type="button" className="nutrition-action-btn is-purple" onClick={openTpn}><FlaskConical size={14} /> TPN Order</button>
-            <button type="button" className="nutrition-action-btn is-warning" onClick={openTpnApproval}><Syringe size={14} /> TPN Approval</button>
-            <button type="button" className="nutrition-action-btn is-teal" onClick={openTrend}><BarChart3 size={14} /> Trend</button>
-          </div>
-          <div className="nutrition-detail-grid">
-            <NutritionInfo title="Assessment" rows={[["Energy", `${selectedAssessment?.energyRequirementKcal || "-"} kcal`], ["Protein", `${selectedAssessment?.proteinRequirementG || "-"} g`], ["Fluid", `${selectedAssessment?.fluidRequirementMl || "-"} ml`], ["Diagnosis", selectedAssessment?.diagnosis || "-"]]} />
-            <NutritionInfo title="Care Plan" rows={[["Plans", selectedPlans.length], ["Route", selectedPlan?.nutritionSupportType || "-"], ["Diet", selectedPlan?.dietType || "-"], ["Review", selectedPlan?.reviewDate ? formatDateTime(selectedPlan.reviewDate) : "-"]]} />
-            <NutritionInfo title="Monitoring" rows={[["Enteral records", selectedEnteral.length], ["Trend records", selectedTrends.length], ["TPN orders", tpnOrders.filter((row) => row.patientId === selectedAssessment?.patientId).length], ["Latest flags", selectedTrends[0]?.flags?.join(", ") || "-"]]} />
-            <NutritionInfo title="Referral and Posting" rows={[["Dietitian referrals", referrals.filter((row) => row.patientId === selectedAssessment?.patientId).length], ["Canteen order", selectedPlan?.dietOrderTransmitted ? "Posted" : "-"], ["MAR supplement", selectedPlan?.enteralFormula || "-"], ["EMR plan", selectedPlan ? "Visible" : "-"]]} />
-          </div>
-          <div className="pv-table-wrap nutrition-trend-table">
+          <div className="pv-table-wrap nutrition-trend-table" data-research-native-expansion="true">
             <table className="pv-table">
               <thead><tr><th>Recorded</th><th>Weight</th><th>Kcal</th><th>Protein</th><th>Flags</th></tr></thead>
               <tbody>

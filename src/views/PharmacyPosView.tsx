@@ -369,6 +369,22 @@ export default function PharmacyPosView() {
     }).finally(() => setSaving(""));
   };
 
+  const posSearchPanel = (
+    <section className="pos-search-panel" aria-label="Pharmacy stock search">
+      <div className="pos-search-heading">
+        <div>
+          <span>PHARMACY INVENTORY</span>
+          <strong>Find a medicine to add to the sale</strong>
+        </div>
+        <b>{visibleInventory.length} {visibleInventory.length === 1 ? "item" : "items"}</b>
+      </div>
+      <div className="pv-search-wrap pos-search-field">
+        <Search />
+        <input className="pv-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search or scan medicine, batch, generic name..." />
+      </div>
+    </section>
+  );
+
   return (
     <div className="nursing-view pharmacy-pos-view">
       <div className="pv-header">
@@ -421,17 +437,20 @@ export default function PharmacyPosView() {
         </div>
       ) : null}
 
-      <div className="pv-stats nursing-stats-grid">
-        <article className="pv-stat-card" style={{ borderLeftColor: "#16a34a" }}><p className="pv-stat-label">Sales Today</p><p className="pv-stat-value">{money(decSum(Object.values(methodTotals)))}</p></article>
-        <article className="pv-stat-card" style={{ borderLeftColor: "#d97706" }}><p className="pv-stat-label">Expected Cash</p><p className="pv-stat-value">{money(reconciliation?.expectedCash || 0)}</p></article>
-        <article className="pv-stat-card" style={{ borderLeftColor: "#2563eb" }}><p className="pv-stat-label">MPESA Sales</p><p className="pv-stat-value">{money(methodTotals.MPESA || 0)}</p></article>
-        <article className="pv-stat-card" style={{ borderLeftColor: "#7c3aed" }}><p className="pv-stat-label">Salary Deduction</p><p className="pv-stat-value">{money(methodTotals.SALARY_DEDUCTION || 0)}</p></article>
+      {posSearchPanel}
+
+      <div className="pv-stats nursing-stats-grid pos-stats-grid">
+        <article className="pv-stat-card pos-stat-card is-sales"><div className="pos-stat-head"><p className="pv-stat-label">Sales Today</p><span><ShoppingCart size={17} /></span></div><p className="pv-stat-value">{money(decSum(Object.values(methodTotals)))}</p><small>All payment methods</small></article>
+        <article className="pv-stat-card pos-stat-card is-cash"><div className="pos-stat-head"><p className="pv-stat-label">Expected Cash</p><span><Banknote size={17} /></span></div><p className="pv-stat-value">{money(reconciliation?.expectedCash || 0)}</p><small>Cash drawer target</small></article>
+        <article className="pv-stat-card pos-stat-card is-mpesa"><div className="pos-stat-head"><p className="pv-stat-label">MPESA Sales</p><span><CreditCard size={17} /></span></div><p className="pv-stat-value">{money(methodTotals.MPESA || 0)}</p><small>Digital payments</small></article>
+        <article className="pv-stat-card pos-stat-card is-salary"><div className="pos-stat-head"><p className="pv-stat-label">Salary Deduction</p><span><FileText size={17} /></span></div><p className="pv-stat-value">{money(methodTotals.SALARY_DEDUCTION || 0)}</p><small>Staff account sales</small></article>
       </div>
 
       <div className="pos-layout">
         <section className="nursing-worklist pos-stock-panel">
-          <div className="pv-search-bar">
-            <div className="pv-search-wrap"><Search /><input className="pv-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search or scan medicine, batch, generic name..." /></div>
+          <div className="pos-panel-heading">
+            <div><span>AVAILABLE STOCK</span><strong>Select an item to add it to the cart</strong></div>
+            <small>{visibleInventory.length} matching item{visibleInventory.length === 1 ? "" : "s"}</small>
           </div>
           <div className="pos-inventory-grid">
             {loading ? <p className="pv-empty">Loading stock...</p> : visibleInventory.map((row) => {
@@ -571,46 +590,20 @@ export default function PharmacyPosView() {
         </StagedFormModal>
       </div>
 
-      <div className="pos-bottom-grid">
-        <section className="nursing-clinical-card pos-receipt-card">
-          <h3 className="form-title"><FileText size={18} /> Receipt</h3>
-          {receipt ? (
-            <div className="pos-receipt">
-              <div className="pos-receipt-head">
-                <img src={logoSrc} alt="Hospital logo" />
-                <div>
-                  <strong>{hospitalName}</strong>
-                  <span>{hospitalAddress}</span>
-                  <span>{hospitalPhone}</span>
-                </div>
-              </div>
-              <div className="pos-receipt-meta">
-                <span>Receipt</span><strong>{receipt.receiptNumber || "POS Receipt"}</strong>
-                <span>Date</span><strong>{receipt.issuedAt ? new Date(receipt.issuedAt).toLocaleString() : new Date().toLocaleString()}</strong>
-                <span>Customer</span><strong>{receipt.customerName || receipt.customerType || "Walk-in customer"}</strong>
-                <span>Payment</span><strong>{receipt.paymentMethod || saleForm.paymentMethod}</strong>
-              </div>
-              <div className="pos-receipt-lines">
-                {(receipt.items || []).map((row: any) => (
-                  <div key={`${row.medicineId}-${row.batchNumber}`}>
-                    <span>{row.medicineName}<small>{row.batchNumber}</small></span>
-                    <strong>{row.quantity} x {money(row.unitPrice)}</strong>
-                    <b>{money(row.lineTotal)}</b>
-                  </div>
-                ))}
-              </div>
-              <div className="pos-receipt-total">
-                <span>Total Paid</span>
-                <strong>{money(receipt.amount)}</strong>
-              </div>
-              <p className="pos-receipt-footer">Thank you for choosing {hospitalName}. Keep this receipt for returns and reconciliation.</p>
-            </div>
-          ) : <p className="pv-empty">Receipt appears after a sale.</p>}
-        </section>
-        <section id="pos-transactions-panel" className="nursing-clinical-card">
-          <div className="pos-table-heading"><h3 className="form-title"><CreditCard size={18} /> Today Transactions</h3><input value={transactionSearch} onChange={(event) => setTransactionSearch(event.target.value)} placeholder="Search patient, drug, prescription..." /></div>
-          <div className="pv-table-wrap">
+      <div className="pos-bottom-grid pos-transactions-only">
+        <section id="pos-transactions-panel" className="nursing-clinical-card pos-transactions-card">
+          <div className="pos-table-heading"><div><span>SALES HISTORY</span><h3 className="form-title"><CreditCard size={18} /> Today Transactions</h3></div><input value={transactionSearch} onChange={(event) => setTransactionSearch(event.target.value)} placeholder="Search patient, drug, prescription..." /></div>
+          <div className="pv-table-wrap pos-transactions-table">
             <table className="pv-table">
+              <colgroup>
+                <col className="pos-col-time" />
+                <col className="pos-col-customer" />
+                <col className="pos-col-drugs" />
+                <col className="pos-col-prescription" />
+                <col className="pos-col-payment" />
+                <col className="pos-col-total" />
+                <col className="pos-col-action" />
+              </colgroup>
               <thead><tr><th>Time</th><th>Patient / Customer</th><th>Drugs bought</th><th>Prescription</th><th>Payment</th><th>Total cost</th><th>Action</th></tr></thead>
               <tbody>
                 {visibleTransactions.map((row) => {

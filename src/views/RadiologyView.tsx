@@ -11,6 +11,8 @@ import {
   Clock,
   Eye,
   FileSignature,
+  Maximize2,
+  Minimize2,
   MonitorUp,
   Radiation,
   RefreshCw,
@@ -139,6 +141,7 @@ export default function RadiologyView() {
   const [statusFilter, setStatusFilter] = useState("ACTIVE");
   const [modalityFilter, setModalityFilter] = useState("ALL");
   const [selected, setSelected] = useState<any | null>(null);
+  const [tableExpanded, setTableExpanded] = useState(false);
   const [modal, setModal] = useState<RadModal>(null);
   const [showOrdersWorklist, setShowOrdersWorklist] = useState<boolean>(false);
   const [reportForm, setReportForm] = useState(reportDefaults);
@@ -520,6 +523,39 @@ export default function RadiologyView() {
     }
   };
 
+  const radiologySearchPanel = (
+    <div className="pv-search-bar radiology-search-panel">
+      <div className="radiology-search-heading">
+        <div>
+          <span>RADIOLOGY WORKLIST</span>
+          <strong>Find an imaging request</strong>
+        </div>
+        <b>{visible.length} {visible.length === 1 ? "study" : "studies"}</b>
+      </div>
+      <div className="radiology-search-controls">
+        <label className="radiology-filter-field radiology-search-field">
+          <span>Search patient or study</span>
+          <div className="pv-search-wrap">
+            <Search />
+            <input className="pv-search" placeholder="Search patient, MRN, indication, modality..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          </div>
+        </label>
+        <label className="radiology-filter-field">
+          <span>Modality</span>
+          <select className="pv-select" value={modalityFilter} onChange={(event) => setModalityFilter(event.target.value)}>
+            {modalities.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="radiology-filter-field">
+          <span>Request status</span>
+          <select className="pv-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            {["ACTIVE", "ALL", "ORDER_CREATED", "ORDER_RECEIVED", "CLINICAL_REVIEW", "APPROVED", "REQUESTED", "SCHEDULED", "PATIENT_ARRIVED", "READY_FOR_EXAM", "IN_EXAM", "PERFORMED", "ACQUISITION_COMPLETED", "IMAGE_AVAILABLE", "RADIOLOGIST_WORKLIST", "REPORT_DRAFT", "REPORTED", "REPORT_VERIFIED", "VERIFIED", "REPORT_SIGNED", "REPORT_RELEASED", "COMPLETED", "CANCELLED", "POSTPONED", "RESCHEDULED", "PATIENT_NO_SHOW", "EXAM_ABORTED", "EQUIPMENT_FAILURE", "REPEAT_REQUIRED", "REFERRED_OUT", "REPORT_AMENDED"].map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
+          </select>
+        </label>
+      </div>
+    </div>
+  );
+
   return (
     <div className="nursing-view radiology-view">
       <div className="pv-header">
@@ -582,6 +618,8 @@ export default function RadiologyView() {
         />
       ) : null}
 
+      {radiologySearchPanel}
+
       <div className="pv-stats nursing-stats-grid radiology-stats-grid">
         {stats.map((stat) => {
           const StatIcon = stat.icon;
@@ -600,22 +638,22 @@ export default function RadiologyView() {
 
       <div className="radiology-layout">
         <section className="nursing-worklist">
-          <div className="pv-search-bar">
-            <div className="pv-search-wrap">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input className="pv-search" placeholder="Search patient, MRN, indication, modality..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          <div className={`pv-table-wrap radiology-table-card ${tableExpanded ? "is-radiology-table-expanded" : ""}`}>
+            <div className="radiology-table-head">
+              <div>
+                <span>RADIOLOGY WORKLIST</span>
+                <strong>Imaging requests</strong>
+              </div>
+              <button
+                type="button"
+                className="global-table-expand-btn radiology-table-expand-btn"
+                onClick={() => setTableExpanded((current) => !current)}
+                aria-label={tableExpanded ? "Collapse Radiology table" : "Expand Radiology table"}
+                title={tableExpanded ? "Collapse table" : "Expand table"}
+              >
+                {tableExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </button>
             </div>
-            <div className="radiology-filter-row">
-              <select className="pv-select" value={modalityFilter} onChange={(event) => setModalityFilter(event.target.value)}>
-                {modalities.map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
-              <select className="pv-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                {["ACTIVE", "ALL", "ORDER_CREATED", "ORDER_RECEIVED", "CLINICAL_REVIEW", "APPROVED", "REQUESTED", "SCHEDULED", "PATIENT_ARRIVED", "READY_FOR_EXAM", "IN_EXAM", "PERFORMED", "ACQUISITION_COMPLETED", "IMAGE_AVAILABLE", "RADIOLOGIST_WORKLIST", "REPORT_DRAFT", "REPORTED", "REPORT_VERIFIED", "VERIFIED", "REPORT_SIGNED", "REPORT_RELEASED", "COMPLETED", "CANCELLED", "POSTPONED", "RESCHEDULED", "PATIENT_NO_SHOW", "EXAM_ABORTED", "EQUIPMENT_FAILURE", "REPEAT_REQUIRED", "REFERRED_OUT", "REPORT_AMENDED"].map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
-              </select>
-            </div>
-          </div>
-
-          <div className="pv-table-wrap">
             <table className="pv-table">
               <thead><tr><th>Priority</th><th>Patient</th><th>Exam</th><th>TAT</th><th>Status</th></tr></thead>
               <tbody>

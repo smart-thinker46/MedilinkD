@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ClipboardList,
   Crown,
-  Droplets,
   FileText,
   GitMerge,
   GraduationCap,
@@ -23,11 +22,10 @@ import {
   Settings2,
   ShieldAlert,
   ShieldCheck,
-  ShoppingCart,
   Users,
 } from "lucide-react";
 import { MODULE_CATALOG } from "../../lib/moduleCatalog";
-import { apiFetch, fetchDepartmentClinicalOrders } from "../../lib/apiClient";
+import { apiFetch } from "../../lib/apiClient";
 import { useAppStore } from "../../store/appStore";
 import {
   pickHospitalName,
@@ -69,13 +67,6 @@ const homeCareWorkspaceTools = [
   { id: "operation", label: "Care Records", icon: ClipboardList },
 ] as const;
 
-const orderReceivingModules: Record<string, string> = {
-  ipd: "INPATIENT",
-  lab: "LABORATORY",
-  radiology: "RADIOLOGY",
-  pharmacy: "PHARMACY",
-};
-
 const maternityWorkspaceTools = [
   { id: "monitor-patient", label: "Monitor Patient", icon: ClipboardList },
 ] as const;
@@ -90,24 +81,6 @@ const nicuWorkspaceTools = [
 
 const otWorkspaceTools = [
   { id: "monitor-patient", label: "Monitor Patient", icon: ClipboardList },
-] as const;
-
-const pharmacyWorkspaceTools = [
-  { id: "monitor-patient", label: "Monitor Patient", icon: ClipboardList },
-  { id: "queue-patient", label: "Queue Patient", icon: Send },
-] as const;
-
-const bloodBankWorkspaceTools = [
-  { id: "monitor-patient", label: "Monitor Patient", icon: ClipboardList },
-  { id: "queue-patient", label: "Queue Patient", icon: Send },
-  { id: "donor-registration", label: "Donor Registration", icon: Users },
-  { id: "record-donation", label: "Record Donation", icon: Droplets },
-  { id: "blood-request", label: "Blood Request", icon: ClipboardList },
-] as const;
-
-const physiotherapyWorkspaceTools = [
-  { id: "monitor-patient", label: "Monitor Patient", icon: ClipboardList },
-  { id: "queue-patient", label: "Queue Patient", icon: Send },
 ] as const;
 
 const nutritionWorkspaceTools = [
@@ -198,6 +171,9 @@ const nonPatientQueueModules = new Set([
   "operations",
   "community-health",
   "nursing-admin",
+  "clinical-research",
+  "quality-assurance",
+  "physiotherapy",
 ]);
 
 const moduleQueueConfig: Record<string, { departmentId: string; label: string }> = MODULE_CATALOG
@@ -256,7 +232,6 @@ export function DesktopSidebar({
   const { facility, facilityLogo: storeFacilityLogo } = useAppStore();
   const [setupBranding, setSetupBranding] = useState<SetupBranding>(() => readSetupBranding());
   const [waitingCount, setWaitingCount] = useState(0);
-  const [orderCount, setOrderCount] = useState(0);
   const [patientModuleState, setPatientModuleState] = useState<any>(() => readPatientModuleState());
 
   useEffect(() => {
@@ -317,7 +292,6 @@ export function DesktopSidebar({
   const isModuleOpen = Boolean(moduleKey);
   const activeModuleTitle = moduleKey ? formatModuleName(moduleKey) : "Current Module";
   const waitingConfig = moduleQueueConfig[moduleKey];
-  const orderDestination = orderReceivingModules[moduleKey];
 
   const collapseAfterAction = (action: () => void) => {
     action();
@@ -368,38 +342,6 @@ export function DesktopSidebar({
       window.removeEventListener("hmis:patient-queued", handleQueued);
     };
   }, [waitingConfig?.departmentId]);
-
-  // Order count
-  useEffect(() => {
-    let cancelled = false;
-    const loadOrderCount = async () => {
-      if (!orderDestination) {
-        setOrderCount(0);
-        return;
-      }
-      try {
-        const result = await fetchDepartmentClinicalOrders({
-          destinationModule: orderDestination,
-          status: "ORDERED,SUBMITTED,ROUTED,RECEIVED,ACKNOWLEDGED,READY,SCHEDULED,IN_PROGRESS",
-          limit: 200,
-        });
-        if (!cancelled && !result.error) setOrderCount(result.data.length);
-      } catch {
-        if (!cancelled) setOrderCount(0);
-      }
-    };
-    void loadOrderCount();
-    const refresh = () => void loadOrderCount();
-    window.addEventListener("hmis:clinical-order-created", refresh);
-    window.addEventListener("hmis:clinical-order-updated", refresh);
-    const timer = window.setInterval(refresh, 30000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      window.removeEventListener("hmis:clinical-order-created", refresh);
-      window.removeEventListener("hmis:clinical-order-updated", refresh);
-    };
-  }, [orderDestination]);
 
   const hospitalName =
     pickHospitalName(
@@ -590,132 +532,7 @@ export function DesktopSidebar({
               </button>
             ))}
           </div>
-        ) : moduleKey === "mortuary" || moduleKey === "referrals" || moduleKey === "ehr" || moduleKey === "cdss" || moduleKey === "lab" || moduleKey === "radiology" ? null : moduleKey === "pharmacy" ? (
-          <div className="sidebar-workspace-tools">
-            {pharmacyWorkspaceTools.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className="sidebar-workspace-btn"
-                title={label}
-                onClick={() =>
-                  collapseAfterAction(() =>
-                    window.dispatchEvent(
-                      new CustomEvent("hmis:pharmacy-sidebar-action", {
-                        detail: { action: id },
-                      })
-                    )
-                  )
-                }
-              >
-                <Icon size={16} />
-                {!collapsed && <span>{label}</span>}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="sidebar-workspace-btn"
-              title="Orders"
-              onClick={() =>
-                collapseAfterAction(() =>
-                  window.dispatchEvent(
-                    new CustomEvent("hmis:open-module-orders", {
-                      detail: { destinationModule: "PHARMACY" },
-                    })
-                  )
-                )
-              }
-            >
-              <ShoppingCart size={16} />
-              {!collapsed && (
-                <span>
-                  Orders<small className="sidebar-waiting-count">{orderCount}</small>
-                </span>
-              )}
-            </button>
-            {waitingConfig ? (
-              <button
-                type="button"
-                className="sidebar-workspace-btn"
-                title="Open Waiting List"
-                onClick={() =>
-                  collapseAfterAction(() =>
-                    window.dispatchEvent(
-                      new CustomEvent("hmis:open-module-waiting-list", {
-                        detail: { moduleKey, departmentId: waitingConfig.departmentId },
-                      })
-                    )
-                  )
-                }
-              >
-                <Users size={16} />
-                {!collapsed && (
-                  <span>
-                    Open Waiting List
-                    <small className="sidebar-waiting-count">{waitingCount}</small>
-                  </span>
-                )}
-              </button>
-            ) : null}
-          </div>
-        ) : moduleKey === "blood-bank" ? (
-          <div className="sidebar-workspace-tools">
-            {bloodBankWorkspaceTools.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className="sidebar-workspace-btn"
-                title={label}
-                onClick={() =>
-                  collapseAfterAction(() =>
-                    window.dispatchEvent(
-                      new CustomEvent("hmis:open-module-form", {
-                        detail: {
-                          moduleKey,
-                          formName:
-                            id === "donor-registration"
-                              ? "Donor Registration Form"
-                              : id === "record-donation"
-                              ? "Blood Unit Collection Form"
-                              : id === "blood-request"
-                              ? "Blood Request Form"
-                              : label,
-                        },
-                      })
-                    )
-                  )
-                }
-              >
-                <Icon size={16} />
-                {!collapsed && <span>{label}</span>}
-              </button>
-            ))}
-            {waitingConfig ? (
-              <button
-                type="button"
-                className="sidebar-workspace-btn"
-                title="Open Waiting List"
-                onClick={() =>
-                  collapseAfterAction(() =>
-                    window.dispatchEvent(
-                      new CustomEvent("hmis:open-module-waiting-list", {
-                        detail: { moduleKey, departmentId: waitingConfig.departmentId },
-                      })
-                    )
-                  )
-                }
-              >
-                <Users size={16} />
-                {!collapsed && (
-                  <span>
-                    Open Waiting List
-                    <small className="sidebar-waiting-count">{waitingCount}</small>
-                  </span>
-                )}
-              </button>
-            ) : null}
-          </div>
-        ) : moduleKey === "nutrition" ? (
+        ) : moduleKey === "mortuary" || moduleKey === "referrals" || moduleKey === "ehr" || moduleKey === "cdss" || moduleKey === "lab" || moduleKey === "radiology" || moduleKey === "pharmacy" || moduleKey === "pharmacy-pos" || moduleKey === "blood-bank" ? null : moduleKey === "nutrition" ? (
           <div className="sidebar-workspace-tools">
             {nutritionWorkspaceTools.map(({ id, label, icon: Icon }) => (
               <button
@@ -903,54 +720,7 @@ export function DesktopSidebar({
               </button>
             ) : null}
           </div>
-        ) : moduleKey === "physiotherapy" ? (
-          <div className="sidebar-workspace-tools">
-            {physiotherapyWorkspaceTools.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className="sidebar-workspace-btn"
-                title={label}
-                onClick={() =>
-                  collapseAfterAction(() =>
-                    window.dispatchEvent(
-                      new CustomEvent("hmis:physiotherapy-sidebar-action", {
-                        detail: { action: id },
-                      })
-                    )
-                  )
-                }
-              >
-                <Icon size={16} />
-                {!collapsed && <span>{label}</span>}
-              </button>
-            ))}
-            {waitingConfig ? (
-              <button
-                type="button"
-                className="sidebar-workspace-btn"
-                title="Open Waiting List"
-                onClick={() =>
-                  collapseAfterAction(() =>
-                    window.dispatchEvent(
-                      new CustomEvent("hmis:open-module-waiting-list", {
-                        detail: { moduleKey, departmentId: waitingConfig.departmentId },
-                      })
-                    )
-                  )
-                }
-              >
-                <Users size={16} />
-                {!collapsed && (
-                  <span>
-                    Open Waiting List
-                    <small className="sidebar-waiting-count">{waitingCount}</small>
-                  </span>
-                )}
-              </button>
-            ) : null}
-          </div>
-        ) : moduleKey === "community-health" ? (
+        ) : moduleKey === "physiotherapy" ? null : moduleKey === "community-health" ? (
           <div className="sidebar-workspace-tools">
             {communityHealthWorkspaceTools.map(({ id, label, icon: Icon }) => (
               <button
@@ -1019,7 +789,7 @@ export function DesktopSidebar({
               </button>
             ))}
           </div>
-        ) : moduleKey === "nursing" || moduleKey === "nursing-admin" ? null : waitingConfig ? (
+        ) : moduleKey === "nursing" || moduleKey === "nursing-admin" || moduleKey === "clinical-research" || moduleKey === "quality-assurance" ? null : waitingConfig ? (
           <div className="sidebar-workspace-tools">
             <button
               type="button"

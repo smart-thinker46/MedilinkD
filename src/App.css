@@ -5160,6 +5160,25 @@ textarea.telemedicine-form-control {
     linear-gradient(135deg, #0f172a 0%, #1e3a8a 58%, #2563eb 100%);
 }
 
+.pharmacy-view .pharmacy-stats-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 18px 0 20px; }
+.pharmacy-view .pharmacy-stat-card { position: relative; min-height: 118px; overflow: hidden; padding: 14px 15px 13px; border: 1px solid #d9e4e8; border-left: 4px solid var(--pharm-stat-color, #0f766e); border-radius: 13px; background: #fff; box-shadow: 0 8px 20px rgba(15, 48, 60, .07); }
+.pharmacy-view .pharmacy-stat-card::after { position: absolute; right: -24px; bottom: -32px; width: 92px; height: 92px; border-radius: 50%; background: var(--pharm-stat-soft, #ccfbf1); content: ""; opacity: .72; }
+.pharmacy-view .pharmacy-stat-card.is-pending { --pharm-stat-color: #dc2626; --pharm-stat-soft: #fee2e2; }
+.pharmacy-view .pharmacy-stat-card.is-dispensed { --pharm-stat-color: #16a34a; --pharm-stat-soft: #dcfce7; }
+.pharmacy-view .pharmacy-stat-card.is-low-stock { --pharm-stat-color: #d97706; --pharm-stat-soft: #fef3c7; }
+.pharmacy-view .pharmacy-stat-card.is-critical-stock { --pharm-stat-color: #b91c1c; --pharm-stat-soft: #fee2e2; }
+.pharmacy-view .pharmacy-stat-card.is-controlled { --pharm-stat-color: #7c3aed; --pharm-stat-soft: #ede9fe; }
+.pharmacy-view .pharmacy-stat-card.is-formulary { --pharm-stat-color: #2563eb; --pharm-stat-soft: #dbeafe; }
+.pharmacy-view .pharmacy-stat-head { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.pharmacy-view .pharmacy-stat-card .pv-stat-label { margin: 0; color: #607b87; font-size: .7rem; font-weight: 850; line-height: 1.25; letter-spacing: .02em; }
+.pharmacy-view .pharmacy-stat-icon { display: inline-flex; width: 32px; height: 32px; flex: 0 0 32px; align-items: center; justify-content: center; border-radius: 9px; background: var(--pharm-stat-soft, #ccfbf1); color: var(--pharm-stat-color, #0f766e); }
+.pharmacy-view .pharmacy-stat-card .pv-stat-value { position: relative; z-index: 1; margin: 13px 0 5px; color: #142f3b; font-size: 1.55rem; font-weight: 900; line-height: 1; letter-spacing: -.02em; }
+.pharmacy-view .pharmacy-stat-card small { position: relative; z-index: 1; color: #78919a; font-size: .66rem; font-weight: 700; line-height: 1.25; }
+.pharmacy-view .pharmacy-stat-card:hover { border-color: var(--pharm-stat-color); box-shadow: 0 12px 26px rgba(15, 48, 60, .11); transform: translateY(-1px); transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }
+@media (max-width: 1180px) { .pharmacy-view .pharmacy-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .pharmacy-view .pharmacy-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .pharmacy-view .pharmacy-stat-card { min-height: 105px; padding: 12px; } }
+@media (max-width: 430px) { .pharmacy-view .pharmacy-stats-grid { grid-template-columns: 1fr; } }
+
 .pharmacy-form-modal .modal-header h3 {
   color: #ffffff;
   font-size: 1.12rem;
@@ -25734,6 +25753,22 @@ textarea {
   opacity: 1;
 }
 
+.radiology-view .radiology-study-detail-backdrop { position: fixed; inset: 0; z-index: 8400; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 29, 43, .58); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: mlFadeSlideIn 140ms ease-out; }
+.radiology-view .radiology-selected-study-panel { display: flex; width: min(900px, calc(100vw - 48px)); max-height: min(820px, calc(100dvh - 48px)); flex-direction: column; overflow: hidden; border: 1px solid #bcd3dc; border-radius: 16px; background: #fff; box-shadow: 0 26px 70px rgba(8, 29, 43, .32); }
+.radiology-view .radiology-selected-study-panel .nursing-care-header { min-height: 72px; padding: 15px 18px; background: linear-gradient(135deg, #0b3445, #1e3a8a); }
+.radiology-view .radiology-selected-study-panel .nursing-care-header > div:first-child { min-width: 0; }
+.radiology-view .radiology-selected-study-panel .nursing-care-header span:first-child { color: #a7d7ff; font-size: .63rem; font-weight: 900; letter-spacing: .13em; }
+.radiology-view .radiology-selected-study-panel .nursing-care-header strong { display: block; overflow: hidden; margin-top: 4px; color: #fff; font-size: .91rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.radiology-view .radiology-study-header-meta { display: flex; align-items: center; gap: 8px; }
+.radiology-view .radiology-study-header-meta .pv-badge { border: 1px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .13); color: #fff; }
+.radiology-view .radiology-study-close { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, .28); border-radius: 9px; background: rgba(255, 255, 255, .12); color: #fff; cursor: pointer; }
+.radiology-view .radiology-study-close:hover { background: rgba(255, 255, 255, .24); }
+.radiology-view .radiology-selected-study-panel .radiology-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 14px 16px; border-bottom: 1px solid #e2ebf0; background: #fbfdfe; }
+.radiology-view .radiology-selected-study-panel .radiology-tabs button { min-width: 0; min-height: 40px; justify-content: center; padding: 8px 7px; border-radius: 9px; font-size: .69rem; line-height: 1.2; }
+.radiology-view .radiology-selected-study-panel .nursing-workspace { min-height: 0; overflow-y: auto; padding: 16px; background: #f8fbfc; }
+.radiology-view .radiology-selected-study-panel .nursing-clinical-card { margin: 0; border: 1px solid #d5e2e9; border-radius: 11px; background: #fff; box-shadow: none; }
+@media (max-width: 640px) { .radiology-view .radiology-study-detail-backdrop { align-items: flex-end; padding: 10px; } .radiology-view .radiology-selected-study-panel { width: 100%; max-height: calc(100dvh - 20px); border-radius: 14px; } .radiology-view .radiology-selected-study-panel .radiology-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .radiology-view .radiology-stats-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 18px 0 20px; }
 .radiology-view .radiology-stat-card { position: relative; min-height: 118px; overflow: hidden; padding: 14px 15px 13px; border: 1px solid #d7e2eb; border-left: 4px solid var(--rad-stat-color, #2563eb); border-radius: 13px; background: #fff; box-shadow: 0 8px 20px rgba(15, 45, 75, .07); }
 .radiology-view .radiology-stat-card::after { position: absolute; right: -24px; bottom: -32px; width: 92px; height: 92px; border-radius: 50%; background: var(--rad-stat-soft, #dbeafe); content: ""; opacity: .72; }
@@ -26316,6 +26351,355 @@ textarea {
   .pharmacy-safety-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Pharmacy command layout: keep the selected prescription, queue controls,
+   table, and operational summaries visually distinct. */
+.pharmacy-view .pharmacy-command-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.pharmacy-view .pharmacy-worklist-panel {
+  gap: 12px;
+}
+
+.pharmacy-view .pharmacy-search-panel {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid #d7e2eb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 7px 20px rgba(15, 48, 60, 0.055);
+}
+
+.pharmacy-view .pharmacy-worklist-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e8eef3;
+}
+
+.pharmacy-view .pharmacy-worklist-heading div {
+  display: grid;
+  gap: 3px;
+}
+
+.pharmacy-view .pharmacy-worklist-heading span,
+.pharmacy-view .pharmacy-filter-field > span {
+  color: #5c7785;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.pharmacy-view .pharmacy-worklist-heading strong {
+  color: #173646;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.pharmacy-view .pharmacy-worklist-heading b {
+  flex: 0 0 auto;
+  border: 1px solid #b8e8dc;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #effcf8;
+  color: #087f6d;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.pharmacy-view .pharmacy-search-controls {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.35fr) minmax(185px, 0.8fr) minmax(175px, 0.75fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.pharmacy-view .pharmacy-filter-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.pharmacy-view .pharmacy-filter-field .pv-select,
+.pharmacy-view .pharmacy-search-field .pv-search-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.pharmacy-view .pharmacy-search-field .pv-search-wrap {
+  min-height: 44px;
+  border-color: #cbdceb;
+  border-radius: 9px;
+  background: #fbfdff;
+}
+
+.pharmacy-view .pharmacy-search-field .pv-search {
+  min-width: 0;
+  max-width: none;
+  min-height: 42px;
+  font-size: 0.84rem;
+}
+
+.pharmacy-view .pharmacy-filter-field .pv-select {
+  min-height: 44px;
+  border-color: #cbdceb;
+  border-radius: 9px;
+  background-color: #f8fafc;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.pharmacy-view .pharmacy-table-card {
+  min-height: 270px;
+  overflow-x: auto;
+  border: 1px solid #d7e2eb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 7px 20px rgba(15, 48, 60, 0.045);
+}
+
+.pharmacy-view .pharmacy-table {
+  width: 100%;
+  min-width: 820px;
+  table-layout: fixed;
+}
+
+.pharmacy-view .pharmacy-table .pharmacy-col-patient { width: 23%; }
+.pharmacy-view .pharmacy-table .pharmacy-col-drug { width: 25%; }
+.pharmacy-view .pharmacy-table .pharmacy-col-qty { width: 15%; }
+.pharmacy-view .pharmacy-table .pharmacy-col-safety { width: 13%; }
+.pharmacy-view .pharmacy-table .pharmacy-col-status { width: 13%; }
+.pharmacy-view .pharmacy-table .pharmacy-col-action { width: 11%; }
+
+.pharmacy-view .pharmacy-table th {
+  white-space: nowrap;
+  background: #f5f8fb;
+  color: #577184;
+  font-size: 0.69rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pharmacy-view .pharmacy-table td {
+  min-width: 0;
+  padding: 14px 16px;
+  color: #273f50;
+  vertical-align: middle;
+}
+
+.pharmacy-view .pharmacy-table td strong,
+.pharmacy-view .pharmacy-table td small {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pharmacy-view .pharmacy-table td strong {
+  color: #193648;
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.pharmacy-view .pharmacy-table td small {
+  margin-top: 4px;
+  color: #78909c;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.pharmacy-view .pharmacy-table tbody tr {
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.pharmacy-view .pharmacy-table tbody tr:hover {
+  background: #f7fffc;
+}
+
+.pharmacy-view .pharmacy-table td:last-child,
+.pharmacy-view .pharmacy-table th:last-child {
+  text-align: right;
+}
+
+.pharmacy-view .pharmacy-selected-prescription-panel {
+  order: 1;
+  border-color: #b8d9df;
+  border-radius: 14px;
+  box-shadow: 0 9px 24px rgba(15, 48, 60, 0.08);
+}
+
+.pharmacy-view .pharmacy-worklist-panel {
+  order: 2;
+}
+
+.pharmacy-view .pharmacy-selected-prescription-panel .nursing-care-header {
+  min-height: 70px;
+  padding: 14px 18px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0b3040 0%, #0b5960 58%, #0f766e 100%);
+}
+
+.pharmacy-view .pharmacy-selected-prescription-panel .nursing-care-header span:first-child {
+  color: #8de7d6;
+}
+
+.pharmacy-view .pharmacy-selected-prescription-panel .nursing-care-header strong {
+  color: #ffffff;
+  font-size: 0.96rem;
+}
+
+.pharmacy-view .pharmacy-selected-prescription-panel .nursing-care-header .pv-badge {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.pharmacy-view .pharmacy-prescription-actions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 9px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #e3ebf0;
+  background: #f8fafc;
+}
+
+.pharmacy-view .pharmacy-prescription-actions .pharm-tab {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 9px;
+  white-space: nowrap;
+}
+
+.pharmacy-view .pharmacy-prescription-body {
+  min-height: 190px;
+  padding: 16px;
+  background: #ffffff;
+}
+
+.pharmacy-view .pharmacy-prescription-body > .pv-empty {
+  min-height: 155px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 1px dashed #cbdce5;
+  border-radius: 10px;
+  background: #fbfdff;
+  color: #8ba3b2;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.pharmacy-view .pharmacy-support-grid {
+  gap: 14px;
+  align-items: stretch;
+}
+
+.pharmacy-view .pharmacy-support-card {
+  min-height: 190px;
+  padding: 16px;
+  border-color: #d7e2eb;
+  border-top: 3px solid #16a34a;
+  border-radius: 14px;
+  box-shadow: 0 7px 20px rgba(15, 48, 60, 0.055);
+}
+
+.pharmacy-view .pharmacy-support-card.is-stock { border-top-color: #d97706; }
+.pharmacy-view .pharmacy-support-card.is-controlled { border-top-color: #7c3aed; }
+.pharmacy-view .pharmacy-support-card.is-formulary { border-top-color: #2563eb; }
+
+.pharmacy-view .pharmacy-support-card .form-title {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e6edf2;
+}
+
+.pharmacy-view .pharmacy-support-card .pv-empty {
+  min-height: 92px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #8ba3b2;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .pharmacy-view .pharmacy-search-controls { grid-template-columns: 1fr 1fr; }
+  .pharmacy-view .pharmacy-search-field { grid-column: 1 / -1; }
+  .pharmacy-view .pharmacy-prescription-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .pharmacy-view .pharmacy-search-controls,
+  .pharmacy-view .pharmacy-prescription-actions { grid-template-columns: 1fr; }
+  .pharmacy-view .pharmacy-search-field { grid-column: auto; }
+  .pharmacy-view .pharmacy-worklist-heading { align-items: flex-start; flex-direction: column; }
+  .pharmacy-view .pharmacy-prescription-actions .pharm-tab { white-space: normal; }
+}
+
+/* Final Pharmacy ordering and table controls. */
+.pharmacy-view .pharmacy-command-layout > .pharmacy-selected-prescription-panel { order: 1; }
+.pharmacy-view .pharmacy-command-layout > .pharmacy-support-grid { order: 2; }
+.pharmacy-view .pharmacy-command-layout > .pharmacy-worklist-panel { order: 3; }
+
+.pharmacy-view .pharmacy-prescription-actions {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.pharmacy-view .pharmacy-table-card {
+  position: relative;
+  overflow: auto;
+}
+
+.pharmacy-view .pharmacy-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e4edf2;
+  background: #fbfdff;
+}
+
+.pharmacy-view .pharmacy-table-head div {
+  display: grid;
+  gap: 2px;
+}
+
+.pharmacy-view .pharmacy-table-head span {
+  color: #5c7785;
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.pharmacy-view .pharmacy-table-head strong {
+  color: #173646;
+  font-size: 0.88rem;
+  font-weight: 900;
+}
+
+@media (max-width: 620px) {
+  .pharmacy-view .pharmacy-prescription-actions { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+@media (max-width: 430px) {
+  .pharmacy-view .pharmacy-prescription-actions { grid-template-columns: 1fr !important; }
 }
 
 /* Pharmacy POS */
@@ -27253,6 +27637,169 @@ textarea {
     width: 100%;
     border: 0;
     box-shadow: none;
+  }
+}
+
+/* Nutrition workspace search and KPI cards ------------------------------- */
+.nutrition-view .nutrition-top-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  align-items: end;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid #d7e5ed;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 7px 18px rgba(15, 43, 66, 0.055);
+}
+
+.nutrition-view .nutrition-top-filter-bar .pv-search-wrap,
+.nutrition-view .nutrition-top-filter-bar .pv-search,
+.nutrition-view .nutrition-top-filter-bar .nursing-filter-select {
+  width: 100%;
+  max-width: none;
+}
+
+.nutrition-view .nutrition-top-filter-bar .pv-search,
+.nutrition-view .nutrition-top-filter-bar .nursing-filter-select {
+  min-height: 42px;
+  border-color: #cbdbea;
+  background: #fbfdff;
+}
+
+.nutrition-view .nursing-stats-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card {
+  min-width: 0;
+  min-height: 116px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 16px 48px 15px 16px;
+  border: 1px solid #d9e5ef;
+  border-left-width: 4px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #ffffff 0%, #f8fbfd 100%);
+  box-shadow: 0 8px 20px rgba(15, 43, 66, 0.07);
+  font-family: inherit;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card::after {
+  position: absolute;
+  right: -24px;
+  bottom: -32px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: rgba(22, 163, 74, 0.045);
+  content: "";
+  pointer-events: none;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 13px 26px rgba(15, 43, 66, 0.11);
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card:focus-visible {
+  outline: 3px solid rgba(13, 148, 136, 0.2);
+  outline-offset: 2px;
+}
+
+.nutrition-view .nursing-stats-grid .pv-stat-label {
+  max-width: 100%;
+  margin: 0 0 9px;
+  color: #60788d;
+  font-size: 0.68rem;
+  font-weight: 850;
+  line-height: 1.3;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+
+.nutrition-view .nursing-stats-grid .pv-stat-value {
+  margin: 0;
+  color: #142b42;
+  font-size: 1.65rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-icon {
+  z-index: 1;
+  top: 16px;
+  right: 13px;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  transform: none;
+  border: 1px solid #dce8ef;
+  border-radius: 10px;
+  background: #f1f8f8;
+  opacity: 1;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card:nth-child(2) .nutrition-stat-icon {
+  background: #fff5f5;
+  border-color: #fee2e2;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card:nth-child(3) .nutrition-stat-icon {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card:nth-child(4) .nutrition-stat-icon {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card:nth-child(5) .nutrition-stat-icon {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+
+.nutrition-view .nursing-stats-grid .nutrition-stat-card:nth-child(6) .nutrition-stat-icon {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+}
+
+@media (max-width: 1180px) {
+  .nutrition-view .nursing-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .nutrition-view .nutrition-top-filter-bar {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .nutrition-view .nursing-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .nutrition-view .nursing-stats-grid .nutrition-stat-card {
+    min-height: 104px;
+    padding: 14px 42px 13px 13px;
+  }
+}
+
+@media (max-width: 420px) {
+  .nutrition-view .nursing-stats-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -69078,6 +69625,254 @@ button,
   background: #f8fafc;
 }
 
+/* Radiology worklist: keep discovery controls at the top and give the table
+   the full module width instead of constraining it to a narrow grid column. */
+.radiology-view .radiology-search-panel {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 16px 18px 18px;
+  border: 1px solid #d7e2eb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 7px 20px rgba(15, 48, 60, 0.055);
+}
+
+.radiology-view .radiology-search-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e8eef3;
+}
+
+.radiology-view .radiology-search-heading div {
+  display: grid;
+  gap: 3px;
+}
+
+.radiology-view .radiology-search-heading span,
+.radiology-view .radiology-filter-field > span {
+  color: #5c7785;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.radiology-view .radiology-search-heading strong {
+  color: #173646;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.radiology-view .radiology-search-heading b {
+  flex: 0 0 auto;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.radiology-view .radiology-search-controls {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.4fr) minmax(170px, 0.7fr) minmax(190px, 0.8fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.radiology-view .radiology-filter-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.radiology-view .radiology-filter-field .pv-select,
+.radiology-view .radiology-search-field .pv-search-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.radiology-view .radiology-search-field .pv-search-wrap {
+  min-height: 44px;
+  border-color: #cbdceb;
+  border-radius: 9px;
+  background: #fbfdff;
+}
+
+.radiology-view .radiology-search-field .pv-search {
+  min-width: 0;
+  max-width: none;
+  min-height: 42px;
+  font-size: 0.84rem;
+}
+
+.radiology-view .radiology-filter-field .pv-select {
+  min-height: 44px;
+  border-color: #cbdceb;
+  border-radius: 9px;
+  background-color: #f8fafc;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.radiology-view .radiology-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.radiology-view .radiology-table-card {
+  position: relative;
+  min-height: 340px;
+  overflow-x: auto;
+  border: 1px solid #d7e2eb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 7px 20px rgba(15, 48, 60, 0.045);
+}
+
+.radiology-view .radiology-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e4edf2;
+  background: #fbfdff;
+}
+
+.radiology-view .radiology-table-head div {
+  display: grid;
+  gap: 2px;
+}
+
+.radiology-view .radiology-table-head span {
+  color: #5c7785;
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.radiology-view .radiology-table-head strong {
+  color: #173646;
+  font-size: 0.88rem;
+  font-weight: 900;
+}
+
+.radiology-view .radiology-table-expand-btn {
+  position: static;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 9px;
+}
+
+.radiology-view .radiology-table-card.is-radiology-table-expanded {
+  position: fixed;
+  z-index: 1400;
+  top: 76px;
+  right: 24px;
+  bottom: 24px;
+  left: clamp(220px, 18vw, 300px);
+  min-height: 0;
+  max-height: none;
+  padding: 0 14px 14px;
+  border-color: #a9c6d3;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.34);
+}
+
+.radiology-view .radiology-table-card.is-radiology-table-expanded .radiology-table-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0 -14px;
+  padding: 10px 14px;
+  box-shadow: 0 4px 12px rgba(15, 48, 60, 0.08);
+}
+
+.radiology-view .radiology-table-card.is-radiology-table-expanded .pv-table {
+  min-width: 900px;
+}
+
+.radiology-view .radiology-table-card .pv-table {
+  width: 100%;
+  min-width: 760px;
+  table-layout: fixed;
+}
+
+.radiology-view .radiology-table-card .pv-table th {
+  white-space: nowrap;
+  background: #f5f8fb;
+  color: #577184;
+  font-size: 0.69rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.radiology-view .radiology-table-card .pv-table td {
+  padding: 14px 16px;
+  vertical-align: middle;
+}
+
+.radiology-view .radiology-table-card .pv-table td strong,
+.radiology-view .radiology-table-card .pv-table td small {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radiology-view .radiology-table-card .pv-table td strong {
+  color: #193648;
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.radiology-view .radiology-table-card .pv-table td small {
+  margin-top: 4px;
+  color: #78909c;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.radiology-view .radiology-table-card .pv-table tbody tr {
+  min-height: 58px;
+  cursor: pointer;
+}
+
+.radiology-view .radiology-table-card .pv-table tbody tr:hover {
+  background: #f7fbff;
+}
+
+@media (max-width: 900px) {
+  .radiology-view .radiology-search-controls { grid-template-columns: 1fr 1fr; }
+  .radiology-view .radiology-search-field { grid-column: 1 / -1; }
+}
+
+@media (max-width: 560px) {
+  .radiology-view .radiology-search-controls { grid-template-columns: 1fr; }
+  .radiology-view .radiology-search-field { grid-column: auto; }
+  .radiology-view .radiology-search-heading { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-width: 620px) {
+  .radiology-view .radiology-table-card.is-radiology-table-expanded {
+    top: 58px;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+  }
+}
+
 /* Pharmacy */
 .pharmacy-view {
   background: #f8fafc;
@@ -83737,7 +84532,2319 @@ html.dark .hmis-workspace-bottom-bar {
 :is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-dialog{background:#0d1b2a!important;border-color:#2b435c!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-target{background:#102337!important;border-color:#2a4761!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-target strong{color:#ecf4fb!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-target span,:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-footer>span{color:#a7bbce!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-target code{background:#1b3850!important;color:#bad2e5!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-safeguard{background:#092a2b!important;border-color:#1f6d67!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-safeguard p,:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-check span{color:#bbcad8!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-field label{color:#d1deea!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-field select,:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-field textarea,:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-cancel{background:#102337!important;border-color:#31516c!important;color:#d7e5f1!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-trash-confirm-footer{border-color:#294159!important}
 @media(max-width:560px){.hmis-trash-confirm-backdrop{padding:12px!important}.hmis-trash-confirm-form{padding:16px!important}.hmis-trash-confirm-footer{align-items:flex-start!important;flex-direction:column!important}.hmis-trash-confirm-footer>div{width:100%!important}.hmis-trash-confirm-cancel,.hmis-trash-confirm-submit{flex:1!important}.hmis-trash-confirm-header{padding:15px 16px!important}.hmis-trash-confirm-header h2{font-size:16px!important}}
 
+/* Pharmacy POS workspace: put inventory discovery first, then metrics, then
+   the stock/cart workspace and a clean sales-history surface. */
+.pharmacy-pos-view .pos-search-panel {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 16px 18px 18px;
+  border: 1px solid #cfe0e8;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(15, 48, 60, 0.06);
+}
+
+.pharmacy-pos-view .pos-search-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e5edf2;
+}
+
+.pharmacy-pos-view .pos-search-heading div,
+.pharmacy-pos-view .pos-panel-heading div {
+  display: grid;
+  gap: 3px;
+}
+
+.pharmacy-pos-view .pos-search-heading span,
+.pharmacy-pos-view .pos-panel-heading span,
+.pharmacy-pos-view .pos-table-heading > div > span {
+  color: #527282;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pharmacy-pos-view .pos-search-heading strong,
+.pharmacy-pos-view .pos-panel-heading strong {
+  color: #173646;
+  font-size: 0.96rem;
+  font-weight: 900;
+}
+
+.pharmacy-pos-view .pos-search-heading b {
+  flex: 0 0 auto;
+  border: 1px solid #b8e8dc;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #effcf8;
+  color: #087f6d;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.pharmacy-pos-view .pos-search-field {
+  width: 100%;
+  max-width: none;
+  min-height: 46px;
+  border-color: #bdd4df;
+  border-radius: 9px;
+  background: #fbfdff;
+}
+
+.pharmacy-pos-view .pos-search-field .pv-search {
+  min-height: 44px;
+  max-width: none;
+  font-size: 0.86rem;
+}
+
+.pharmacy-pos-view .pos-stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+.pharmacy-pos-view .pos-stat-card {
+  position: relative;
+  min-height: 112px;
+  overflow: hidden;
+  padding: 14px 15px 13px;
+  border: 1px solid #d8e5eb;
+  border-left: 4px solid var(--pos-stat-color, #0f766e);
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(15, 48, 60, 0.06);
+}
+
+.pharmacy-pos-view .pos-stat-card::after {
+  position: absolute;
+  right: -24px;
+  bottom: -32px;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: var(--pos-stat-soft, #ccfbf1);
+  content: "";
+  opacity: 0.75;
+}
+
+.pharmacy-pos-view .pos-stat-card.is-sales { --pos-stat-color: #16a34a; --pos-stat-soft: #dcfce7; }
+.pharmacy-pos-view .pos-stat-card.is-cash { --pos-stat-color: #d97706; --pos-stat-soft: #fef3c7; }
+.pharmacy-pos-view .pos-stat-card.is-mpesa { --pos-stat-color: #2563eb; --pos-stat-soft: #dbeafe; }
+.pharmacy-pos-view .pos-stat-card.is-salary { --pos-stat-color: #7c3aed; --pos-stat-soft: #ede9fe; }
+
+.pharmacy-pos-view .pos-stat-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pharmacy-pos-view .pos-stat-head .pv-stat-label {
+  margin: 0;
+  color: #607b87;
+  font-size: 0.7rem;
+  font-weight: 850;
+}
+
+.pharmacy-pos-view .pos-stat-head span {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--pos-stat-soft, #ccfbf1);
+  color: var(--pos-stat-color, #0f766e);
+}
+
+.pharmacy-pos-view .pos-stat-card .pv-stat-value {
+  position: relative;
+  z-index: 1;
+  margin: 12px 0 5px;
+  color: #142f3b;
+  font-size: 1.28rem;
+  font-weight: 900;
+}
+
+.pharmacy-pos-view .pos-stat-card small {
+  position: relative;
+  z-index: 1;
+  color: #78919a;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.pharmacy-pos-view .pos-stock-panel,
+.pharmacy-pos-view .pos-reconciliation-panel {
+  min-height: 430px;
+  border-radius: 14px;
+  box-shadow: 0 8px 22px rgba(15, 48, 60, 0.055);
+}
+
+.pharmacy-pos-view .pos-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 68px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e5edf2;
+  background: #fbfdff;
+}
+
+.pharmacy-pos-view .pos-panel-heading small {
+  color: #6d8794;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pharmacy-pos-view .pos-inventory-grid {
+  min-height: 340px;
+  max-height: 460px;
+  padding: 14px;
+}
+
+.pharmacy-pos-view .pos-stock-card {
+  border-radius: 10px;
+  padding: 13px 42px 13px 14px;
+  box-shadow: 0 3px 10px rgba(15, 48, 60, 0.04);
+}
+
+.pharmacy-pos-view .pos-reconciliation-panel {
+  padding: 18px;
+}
+
+.pharmacy-pos-view .pos-reconciliation-panel .ml-stat-grid {
+  gap: 12px !important;
+}
+
+.pharmacy-pos-view .pos-reconciliation-panel .ml-stat-card {
+  min-height: 94px;
+  padding: 14px;
+  border: 1px solid #dce8ee;
+  border-left: 3px solid #0f9f6e;
+  border-radius: 11px;
+  background: #fbfdff;
+  box-shadow: 0 4px 12px rgba(15, 48, 60, 0.05);
+}
+
+.pharmacy-pos-view .pos-bottom-grid {
+  grid-template-columns: minmax(280px, 0.72fr) minmax(0, 1.28fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.pharmacy-pos-view .pos-bottom-grid.pos-transactions-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pharmacy-pos-view .pos-bottom-grid > .nursing-clinical-card {
+  min-height: 300px;
+  padding: 16px;
+  border-radius: 14px;
+  box-shadow: 0 8px 22px rgba(15, 48, 60, 0.055);
+}
+
+.pharmacy-pos-view .pos-receipt-card .form-title {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e5edf2;
+}
+
+.pharmacy-pos-view .pos-transactions-card {
+  min-width: 0;
+}
+
+.pharmacy-pos-view .pos-table-heading {
+  align-items: flex-end;
+  padding: 0 0 14px;
+  border-bottom: 1px solid #e5edf2;
+}
+
+.pharmacy-pos-view .pos-table-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.pharmacy-pos-view .pos-table-heading .form-title {
+  margin: 0;
+}
+
+.pharmacy-pos-view .pos-table-heading input {
+  width: min(300px, 48%);
+}
+
+.pharmacy-pos-view .pos-transactions-table {
+  min-height: 260px;
+  margin-top: 12px;
+  overflow-x: auto;
+  border: 1px solid #dbe6ed;
+  border-radius: 11px;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pv-table {
+  width: 100%;
+  min-width: 880px;
+  table-layout: fixed;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pos-col-time { width: 10%; }
+.pharmacy-pos-view .pos-transactions-table .pos-col-customer { width: 19%; }
+.pharmacy-pos-view .pos-transactions-table .pos-col-drugs { width: 23%; }
+.pharmacy-pos-view .pos-transactions-table .pos-col-prescription { width: 16%; }
+.pharmacy-pos-view .pos-transactions-table .pos-col-payment { width: 12%; }
+.pharmacy-pos-view .pos-transactions-table .pos-col-total { width: 12%; }
+.pharmacy-pos-view .pos-transactions-table .pos-col-action { width: 8%; }
+
+.pharmacy-pos-view .pos-transactions-table .pv-table th {
+  white-space: nowrap;
+  background: #f5f8fb;
+  color: #577184;
+  font-size: 0.68rem;
+  letter-spacing: 0.07em;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pv-table td {
+  padding: 13px 14px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pv-table tbody tr:hover {
+  background: #f7fffc;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pv-table td strong,
+.pharmacy-pos-view .pos-transactions-table .pv-table td small {
+  display: block;
+  max-width: 100%;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pv-table td strong {
+  color: #193648;
+  font-size: 0.79rem;
+  font-weight: 900;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pv-table td small {
+  margin-top: 3px;
+  color: #78909c;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.pharmacy-pos-view .pos-transactions-table .pv-table th:last-child,
+.pharmacy-pos-view .pos-transactions-table .pv-table td:last-child {
+  text-align: right;
+}
+
+.pharmacy-pos-view .pos-table-subtext {
+  display: block;
+  margin-top: 3px;
+  color: #7b919d;
+  font-size: 0.68rem;
+}
+
+@media (max-width: 900px) {
+  .pharmacy-pos-view .pos-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pharmacy-pos-view .pos-layout,
+  .pharmacy-pos-view .pos-bottom-grid { grid-template-columns: 1fr; }
+  .pharmacy-pos-view .pos-table-heading input { width: min(300px, 55%); }
+}
+
+@media (max-width: 560px) {
+  .pharmacy-pos-view .pos-stats-grid { grid-template-columns: 1fr; }
+  .pharmacy-pos-view .pos-search-heading,
+  .pharmacy-pos-view .pos-panel-heading,
+  .pharmacy-pos-view .pos-table-heading { align-items: flex-start; flex-direction: column; }
+  .pharmacy-pos-view .pos-table-heading input { width: 100%; }
+}
+
+/* Blood Bank card system: use safety-aware tones and a consistent metric
+   hierarchy across inventory, donor, demand, and haemovigilance cards. */
+.blood-bank-view {
+  background:
+    linear-gradient(180deg, rgba(185, 28, 28, 0.035), rgba(248, 250, 252, 0.98) 240px),
+    #f8fafc;
+}
+
+.blood-bank-view .pv-header {
+  align-items: flex-start;
+  gap: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #dbe5ec;
+}
+
+.blood-bank-view .pv-title {
+  color: #182b43;
+  font-size: 1.28rem;
+  font-weight: 900;
+}
+
+.blood-bank-view .pv-title svg {
+  color: #b91c1c;
+}
+
+.blood-bank-view .bloodbank-kpi-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 20px;
+}
+
+.blood-bank-view .bloodbank-kpi-card {
+  position: relative;
+  min-height: 124px;
+  overflow: hidden;
+  padding: 14px 15px 13px;
+  border: 1px solid #d9e3ea;
+  border-left: 4px solid var(--blood-card-color, #b91c1c);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(30, 41, 59, 0.065);
+}
+
+.blood-bank-view .bloodbank-kpi-card::after {
+  position: absolute;
+  right: -26px;
+  bottom: -34px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--blood-card-soft, #fee2e2);
+  content: "";
+  opacity: 0.8;
+}
+
+.blood-bank-view .bloodbank-kpi-card.is-stock { --blood-card-color: #b91c1c; --blood-card-soft: #fee2e2; }
+.blood-bank-view .bloodbank-kpi-card.is-low { --blood-card-color: #ea580c; --blood-card-soft: #ffedd5; }
+.blood-bank-view .bloodbank-kpi-card.is-safe { --blood-card-color: #16a34a; --blood-card-soft: #dcfce7; }
+.blood-bank-view .bloodbank-kpi-card.is-critical { --blood-card-color: #dc2626; --blood-card-soft: #fee2e2; }
+.blood-bank-view .bloodbank-kpi-card.is-demand { --blood-card-color: #2563eb; --blood-card-soft: #dbeafe; }
+.blood-bank-view .bloodbank-kpi-card.is-donors { --blood-card-color: #059669; --blood-card-soft: #d1fae5; }
+.blood-bank-view .bloodbank-kpi-card.is-reaction { --blood-card-color: #991b1b; --blood-card-soft: #fee2e2; }
+.blood-bank-view .bloodbank-kpi-card.is-clear { --blood-card-color: #64748b; --blood-card-soft: #f1f5f9; }
+
+.blood-bank-view .bloodbank-kpi-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.blood-bank-view .bloodbank-kpi-head .pv-stat-label {
+  margin: 0;
+  color: #60788d;
+  font-size: 0.69rem;
+  font-weight: 850;
+  line-height: 1.3;
+}
+
+.blood-bank-view .bloodbank-kpi-head span {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--blood-card-soft, #fee2e2);
+  color: var(--blood-card-color, #b91c1c);
+}
+
+.blood-bank-view .bloodbank-kpi-card .pv-stat-value {
+  position: relative;
+  z-index: 1;
+  margin: 13px 0 5px;
+  color: #152b43;
+  font-size: 1.55rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.blood-bank-view .bloodbank-kpi-card small {
+  position: relative;
+  z-index: 1;
+  color: #78909f;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.blood-bank-view .bloodbank-kpi-card:hover {
+  border-color: var(--blood-card-color);
+  box-shadow: 0 12px 26px rgba(30, 41, 59, 0.11);
+  transform: translateY(-1px);
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.blood-bank-view .bloodbank-group-card {
+  display: grid;
+  min-height: 132px;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  padding: 15px 12px;
+  border: 1px solid #d9e4eb;
+  border-top: 4px solid #16a34a;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 7px 18px rgba(30, 41, 59, 0.055);
+  text-align: center;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.blood-bank-view .bloodbank-group-card.is-low {
+  border-color: #fecaca;
+  border-top-color: #dc2626;
+  background: linear-gradient(180deg, #fff7f7, #ffffff);
+}
+
+.blood-bank-view .bloodbank-group-card:hover {
+  box-shadow: 0 11px 24px rgba(30, 41, 59, 0.1);
+  transform: translateY(-2px);
+}
+
+.blood-bank-view .bloodbank-group-card > p:first-child {
+  margin: 0;
+  color: #60788d;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.blood-bank-view .bloodbank-group-card > p:nth-child(2) {
+  margin: 0;
+  color: #142b42;
+  font-size: 1.8rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.blood-bank-view .bloodbank-group-card.is-low > p:nth-child(2) {
+  color: #b91c1c;
+}
+
+.blood-bank-view .bloodbank-group-card .pv-badge {
+  padding: 4px 8px;
+  font-size: 0.62rem;
+  letter-spacing: 0.03em;
+}
+
+@media (max-width: 1180px) {
+  .blood-bank-view .bloodbank-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+  .blood-bank-view .bloodbank-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .blood-bank-view .bloodbank-kpi-card { min-height: 112px; padding: 12px; }
+}
+
+@media (max-width: 430px) {
+  .blood-bank-view .bloodbank-kpi-grid { grid-template-columns: 1fr; }
+}
+
+/* Blood Bank workspace: keep navigation, actions, and data surfaces aligned. */
+.blood-bank-view .bloodbank-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 18px;
+  padding: 6px;
+  border: 1px solid #d8e3eb;
+  border-radius: 12px;
+  background: #f8fbfd;
+  box-shadow: 0 5px 16px rgba(30, 41, 59, 0.05);
+}
+
+.blood-bank-view .bloodbank-tab {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #d7e2eb;
+  border-radius: 9px;
+  padding: 8px 11px;
+  color: #526b7d;
+  background: #fff;
+  font-size: 0.75rem;
+  font-weight: 850;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.blood-bank-view .bloodbank-tab.bg-primary {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+  box-shadow: 0 5px 12px rgba(185, 28, 28, 0.2);
+}
+
+.blood-bank-view .bloodbank-tab.bg-muted:hover,
+.blood-bank-view .bloodbank-tab.bg-muted:focus-visible {
+  border-color: #ef4444;
+  color: #991b1b;
+  background: #fff7f7;
+}
+
+.blood-bank-view .bloodbank-tab-panel {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.blood-bank-view .bloodbank-section-toolbar {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #d8e3eb;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(30, 41, 59, 0.055);
+}
+
+.blood-bank-view .bloodbank-section-toolbar > h3 {
+  min-width: 220px;
+  margin: 0;
+  color: #18334b;
+  line-height: 1.35;
+}
+
+.blood-bank-view .bloodbank-section-toolbar > .flex {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.blood-bank-view .bloodbank-section-toolbar .pv-search-wrap {
+  width: min(100%, 320px) !important;
+  min-width: 230px;
+}
+
+.blood-bank-view .bloodbank-tab-panel table.pv-table {
+  width: 100%;
+  min-width: 760px;
+  border: 1px solid #d8e3eb;
+  border-radius: 12px;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(30, 41, 59, 0.055);
+  overflow: hidden;
+}
+
+.blood-bank-view .bloodbank-tab-panel table.pv-table th {
+  padding: 11px 14px;
+  background: #f5f8fb;
+  color: #577184;
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.blood-bank-view .bloodbank-tab-panel table.pv-table td {
+  padding: 12px 14px;
+  vertical-align: middle;
+  line-height: 1.35;
+}
+
+.blood-bank-view .bloodbank-tab-panel table.pv-table tbody tr:hover {
+  background: #fff8f8;
+}
+
+@media (max-width: 760px) {
+  .blood-bank-view .bloodbank-tabs {
+    flex-wrap: nowrap;
+    margin-right: -2px;
+    overflow-x: auto;
+  }
+
+  .blood-bank-view .bloodbank-tab {
+    flex: 0 0 auto;
+  }
+
+  .blood-bank-view .bloodbank-section-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .blood-bank-view .bloodbank-section-toolbar > h3 {
+    min-width: 0;
+  }
+
+  .blood-bank-view .bloodbank-section-toolbar > .flex,
+  .blood-bank-view .bloodbank-section-toolbar .pv-search-wrap {
+    width: 100% !important;
+  }
+
+  .blood-bank-view .bloodbank-section-toolbar > .flex > button {
+    flex: 1 1 145px;
+  }
+}
+
 /* End-of-record actions sit after the full detail content, not as a competing toolbar. */
 .hmis-patient-shell-body{display:block!important}.hmis-encounter-selector-bar{position:sticky!important;top:0!important;z-index:10!important;box-shadow:0 4px 12px #1e293b0a!important}.hmis-module-workspace{display:block!important}.hmis-workspace-content-body{overflow:visible!important;padding-bottom:24px!important}.hmis-workspace-overview-header{padding:2px 0 5px!important}.hmis-records-dropdown-btn{display:inline-flex!important;align-items:center!important;cursor:default!important;user-select:none!important}.hmis-workspace-final-actions{display:block!important;margin:0 20px 20px!important;border:1px solid #cce5e2!important;border-radius:12px!important;overflow:hidden!important;background:#f6fffd!important;box-shadow:0 6px 16px #0f766e0c!important}.hmis-workspace-final-actions .hmis-workspace-action-bar{position:static!important;padding:13px 15px!important;background:linear-gradient(90deg,#eafaf7,#f7fffd)!important;border:0!important;border-bottom:1px solid #cce5e2!important}.hmis-workspace-final-actions .hmis-ws-action-left{width:100%!important;gap:8px!important}.hmis-workspace-final-actions .hmis-ws-action-label{width:100%!important;margin-bottom:2px!important}.hmis-workspace-final-actions .hmis-btn-action-blue{background:linear-gradient(135deg,#087766,#0f9d8a)!important;border:1px solid #087766!important;box-shadow:0 5px 11px #08776625!important}.hmis-workspace-final-actions .hmis-btn-action-outline{background:#fff!important;border-color:#b8d4df!important;color:#1d526f!important}.hmis-workspace-final-actions .hmis-btn-action-danger{margin-left:auto!important;background:#fff5f5!important;border-color:#ffc4c4!important;color:#bd2634!important}.hmis-workspace-final-actions .hmis-workspace-bottom-bar{position:static!important;box-shadow:none!important;padding:11px 15px!important;background:#fff!important;border:0!important}.hmis-workspace-final-actions .hmis-bottom-authority{color:#61758d!important}.hmis-workspace-final-actions .hmis-bottom-actions{margin-left:auto!important}.hmis-workspace-final-actions .hmis-btn-done{background:#0f9d62!important;color:#fff!important;border-color:#0f9d62!important}.hmis-workspace-card .hmis-record-fields-grid{padding:12px!important}.hmis-workspace-card .hmis-field-card{min-height:64px!important;display:flex!important;flex-direction:column!important;justify-content:center!important}.hmis-field-label{color:#60758d!important;font-size:10px!important;font-weight:800!important;letter-spacing:.04em!important;text-transform:uppercase!important}.hmis-field-value{color:#1c3049!important;font-size:12px!important;margin-top:5px!important;overflow-wrap:anywhere!important}
 @media(max-width:900px){.hmis-workspace-final-actions{margin:0 14px 14px!important}.hmis-workspace-final-actions .hmis-workspace-bottom-bar{align-items:flex-start!important}.hmis-workspace-final-actions .hmis-bottom-actions{margin-left:0!important}}@media(max-width:560px){.hmis-workspace-final-actions .hmis-btn-action-danger{margin-left:0!important}.hmis-workspace-final-actions .hmis-bottom-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}.hmis-workspace-final-actions .hmis-bottom-btn{width:100%!important}.hmis-encounter-selector-bar{position:static!important}}
 :is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-workspace-final-actions{background:#0a2929!important;border-color:#195b58!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-workspace-final-actions .hmis-workspace-action-bar{background:linear-gradient(90deg,#0a2929,#0d202d)!important;border-color:#195b58!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-workspace-final-actions .hmis-workspace-bottom-bar{background:#0c1b2a!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-workspace-final-actions .hmis-btn-action-outline{background:#10283b!important;border-color:#31536a!important;color:#b8e4ef!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-workspace-final-actions .hmis-btn-action-danger{background:#391820!important;border-color:#75333d!important;color:#ffbdc6!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-workspace-final-actions .hmis-bottom-authority,:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-field-label{color:#9db3c7!important}:is(html[data-theme="dark"],html.dark,.app-mode-dark) .hmis-field-value{color:#e4edf6!important}
+
+/* Clinical Research workspace: clear hierarchy and aligned data surfaces. */
+.research-view { --research-ink:#16263d; --research-muted:#647b91; --research-line:#d8e4ee; background:#f5f8fb; }
+.research-view .research-hero { align-items:center; gap:24px; padding:22px 24px; border:1px solid var(--research-line); border-left:4px solid #2563eb; border-radius:15px; background:linear-gradient(112deg,#fff,#f8fbff); box-shadow:0 10px 26px rgba(30,64,175,.07); }
+.research-view .research-hero > div:first-child { min-width:0; flex:1 1 520px; }
+.research-header-kicker { display:block; margin-bottom:6px; color:#2563eb; font-size:.68rem; font-weight:900; letter-spacing:.14em; text-transform:uppercase; }
+.research-view .research-hero h1 { margin:0; color:var(--research-ink); font-size:clamp(1.45rem,2.4vw,2rem); font-weight:900; letter-spacing:-.035em; line-height:1.1; }
+.research-view .research-hero p { max-width:760px; margin:8px 0 0; color:var(--research-muted); font-size:.84rem; line-height:1.5; }
+.research-view .research-top-controls { display:grid; grid-template-columns:minmax(190px,.45fr) minmax(280px,1fr) 190px; align-items:end; gap:12px; margin:16px 0; padding:14px 16px; border:1px solid var(--research-line); border-radius:13px; background:#fff; box-shadow:0 7px 18px rgba(30,41,59,.055); }
+.research-control-copy { display:grid; gap:3px; min-width:0; padding:2px 4px 4px; }
+.research-control-copy span { color:#6a8195; font-size:.65rem; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+.research-control-copy strong { color:var(--research-ink); font-size:.86rem; line-height:1.25; }
+.research-view .research-top-search { width:100%; min-width:0; }
+.research-view .research-top-search .pv-search { min-height:44px; border-color:#cbdbea; border-radius:9px; background:#fbfdff; }
+.research-view .research-top-filter { width:100%; min-height:44px; border-color:#cbdbea; border-radius:9px; background:#fbfdff; color:var(--research-ink); font-weight:800; }
+.research-view .research-kpi-grid { grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:12px; margin-bottom:18px; }
+.research-view .research-stat-card { min-height:112px; padding:16px 15px; border:1px solid var(--research-line); border-left:4px solid #2563eb!important; border-radius:13px; background:#fff; box-shadow:0 7px 18px rgba(30,41,59,.06); }
+.research-view .research-stat-card:nth-child(2) { border-left-color:#059669!important; } .research-view .research-stat-card:nth-child(3) { border-left-color:#d97706!important; } .research-view .research-stat-card:nth-child(4) { border-left-color:#dc2626!important; } .research-view .research-stat-card:nth-child(5) { border-left-color:#7c3aed!important; } .research-view .research-stat-card:nth-child(6) { border-left-color:#0891b2!important; }
+.research-view .research-stat-card .pv-stat-label { max-width:calc(100% - 40px); margin:0; color:#617a91; font-size:.68rem; font-weight:850; line-height:1.35; }
+.research-view .research-stat-card .pv-stat-value { margin:12px 0 0; color:var(--research-ink); font-size:1.5rem; font-weight:900; line-height:1; }
+.research-view .research-stat-icon { top:17px; right:15px; width:25px; height:25px; padding:4px; border-radius:8px; background:#eff6ff; }
+.research-view .research-layout { grid-template-columns:minmax(300px,.78fr) minmax(0,1.65fr); gap:16px; }
+.research-view .nursing-worklist, .research-view .nursing-care-panel { border:1px solid var(--research-line); border-radius:14px; background:#fff; box-shadow:0 8px 22px rgba(30,41,59,.06); overflow:hidden; }
+.research-table-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:15px 16px; border-bottom:1px solid #e5edf3; background:linear-gradient(135deg,#fff,#f7fbff); }
+.research-table-heading span { color:#6a8195; font-size:.64rem; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+.research-table-heading h2 { margin:4px 0 0; color:var(--research-ink); font-size:1rem; }
+.research-table-heading small { flex:0 0 auto; padding:5px 9px; border:1px solid #bfdbfe; border-radius:999px; background:#eff6ff; color:#1d4ed8; font-size:.68rem; font-weight:850; }
+.research-view .research-primary-table { min-height:330px; border:0; border-radius:0; box-shadow:none; overflow-x:auto; }
+.research-view .research-primary-table .pv-table { min-width:640px; }
+.research-view .nursing-care-header { min-height:72px; padding:16px 18px; border-bottom:1px solid #dbe7f4; background:linear-gradient(115deg,#102a43,#1d4ed8); color:#fff; }
+.research-view .nursing-care-header span:first-child { display:block; margin-bottom:5px; color:#bfdbfe; font-size:.64rem; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+.research-view .nursing-care-header strong { display:block; min-width:0; overflow-wrap:anywhere; font-size:1rem; }
+.research-view .research-action-row { gap:8px; padding:12px 14px; border-bottom:1px solid #e1eaf1; background:#f7fafc; }
+.research-view .research-action-btn { flex:1 1 145px; min-width:130px; min-height:38px; border-radius:9px; padding:8px 10px; font-size:.72rem; box-shadow:0 5px 12px rgba(15,23,42,.11); }
+.research-view .research-protocol-card { gap:10px; padding:14px; border-bottom:1px solid #e1eaf1; background:#f8fbfd; }
+.research-view .research-protocol-card div, .research-view .research-info-card { border-color:#d9e5ee; border-radius:11px; box-shadow:0 5px 14px rgba(30,41,59,.045); }
+.research-view .research-info-card { min-height:142px; padding:14px; }
+.research-view .dental-detail-grid { gap:12px; padding:14px; background:#fbfdff; }
+.research-view .research-subgrid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:0 14px 14px; }
+.research-view .research-data-panel { min-height:270px; border-color:#d9e5ee; border-radius:11px; box-shadow:0 6px 16px rgba(30,41,59,.05); }
+.research-view .research-data-panel h3 { padding:12px 14px; background:#f7fafc; color:var(--research-ink); font-size:.82rem; font-weight:900; }
+.research-view .research-data-panel .pv-table-wrap { min-height:214px; overflow-x:auto; }
+.research-view .research-data-panel .pv-table { min-width:560px; }
+.research-view .pv-table th { padding:11px 13px; background:#f4f8fb; color:#5e758b; font-size:.65rem; font-weight:900; letter-spacing:.06em; white-space:nowrap; }
+.research-view .pv-table td { padding:11px 13px; color:#334b63; line-height:1.35; vertical-align:middle; }
+.research-view .pv-table td small { display:block; margin-top:3px; color:#7890a4; font-size:.68rem; line-height:1.3; }
+.research-view .pv-table tbody tr:hover { background:#eff6ff; box-shadow:inset 3px 0 0 #2563eb; }
+@media (max-width:1100px) { .research-view .research-layout { grid-template-columns:1fr; } }
+@media (max-width:760px) { .research-view .research-hero { align-items:stretch; flex-direction:column; padding:18px; } .research-view .research-top-controls { grid-template-columns:1fr; align-items:stretch; } .research-view .research-subgrid, .research-view .research-protocol-card { grid-template-columns:1fr; } }
+
+.research-view .research-selected-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.research-view .research-lock-btn {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 850;
+}
+
+.research-view .research-lock-btn:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.23);
+}
+
+.research-view .research-lock-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Keep every research table inside its panel instead of stretching the workspace. */
+.research-view .research-primary-table .pv-table,
+.research-view .research-data-panel .pv-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.research-view .research-primary-table .pv-table th,
+.research-view .research-primary-table .pv-table td,
+.research-view .research-data-panel .pv-table th,
+.research-view .research-data-panel .pv-table td {
+  max-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.research-view .research-primary-table .pv-table td strong,
+.research-view .research-data-panel .pv-table td strong {
+  overflow-wrap: anywhere;
+}
+
+.research-view .research-data-panel .research-table-actions {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .research-view .research-primary-table .pv-table,
+  .research-view .research-data-panel .pv-table {
+    table-layout: auto;
+  }
+
+  .research-view .research-primary-table .pv-table th,
+  .research-view .research-primary-table .pv-table td,
+  .research-view .research-data-panel .pv-table th,
+  .research-view .research-data-panel .pv-table td {
+    max-width: none;
+  }
+}
+
+/* Give the protocol register and selected-study workspace enough width for
+   readable clinical table columns. */
+.research-view .research-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.research-view .research-primary-table .pv-table,
+.research-view .research-data-panel .pv-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: auto;
+}
+
+.research-view .research-primary-table .pv-table th,
+.research-view .research-data-panel .pv-table th {
+  max-width: none;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+
+.research-view .research-primary-table .pv-table td,
+.research-view .research-data-panel .pv-table td {
+  max-width: none;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: normal;
+}
+
+.research-view .research-primary-table.global-table-wrap .global-table-expand-btn,
+.research-view .research-table-wrap.global-table-wrap .global-table-expand-btn {
+  display: inline-grid;
+  z-index: 8;
+}
+
+.research-view .research-table-wrap {
+  position: relative;
+}
+
+.research-view .research-table-expand-btn {
+  position: absolute;
+  z-index: 10;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid #cbd9e7;
+  border-radius: 8px;
+  padding: 0;
+  background: #ffffff;
+  color: #1d4ed8;
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+}
+
+.research-view .research-table-expand-btn:hover,
+.research-view .research-table-expand-btn:focus-visible {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #ffffff;
+  outline: none;
+}
+
+.research-table-backdrop {
+  position: fixed;
+  z-index: 1390;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(3px);
+}
+
+.research-view .research-table-wrap.is-research-table-expanded {
+  position: fixed;
+  z-index: 1400;
+  top: 72px;
+  right: 24px;
+  bottom: 24px;
+  left: clamp(12px, 18vw, 280px);
+  display: block;
+  overflow: auto;
+  min-height: 220px;
+  max-height: none;
+  padding: 48px 14px 14px;
+  border: 1px solid #b8c9dc;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.34);
+}
+
+.research-view .research-table-wrap.is-research-table-expanded .research-table-expand-btn {
+  top: 10px;
+  right: 10px;
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+body.research-table-open {
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .research-view .research-table-wrap.is-research-table-expanded {
+    top: 60px;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+  }
+}
+
+/* Quality Assurance workspace controls and KPI cards. */
+.qa-view .qa-top-controls {
+  display: grid;
+  grid-template-columns: minmax(270px, 1.8fr) repeat(5, minmax(112px, 1fr)) 40px;
+  align-items: end;
+  gap: 10px;
+  margin: 14px 0 16px;
+  padding: 14px;
+  border: 1px solid #d8e4ee;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 7px 18px rgba(30, 41, 59, 0.055);
+}
+
+.qa-view .qa-control-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.qa-view .qa-control-field > span {
+  color: #607990;
+  font-size: 0.63rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.qa-view .qa-control-field .pv-search-wrap,
+.qa-view .qa-control-field .pv-search,
+.qa-view .qa-control-field .nursing-filter-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.qa-view .qa-control-field .pv-search,
+.qa-view .qa-control-field .nursing-filter-select {
+  min-height: 42px;
+  border-color: #cbd9e7;
+  border-radius: 9px;
+  background: #fbfdff;
+  color: #1e3550;
+}
+
+.qa-view .qa-control-field .pv-search:focus,
+.qa-view .qa-control-field .nursing-filter-select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  outline: none;
+}
+
+.qa-view .qa-top-expand {
+  margin: 0;
+  border-color: #cbd9e7;
+  border-radius: 9px;
+  background: #f8fbff;
+  color: #1d4ed8;
+  box-shadow: none;
+}
+
+.qa-view .qa-top-expand:hover,
+.qa-view .qa-top-expand:focus-visible {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #ffffff;
+  outline: none;
+}
+
+.qa-view .qa-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.qa-view .qa-stat-card {
+  min-height: 112px;
+  padding: 16px 15px;
+  border: 1px solid #d8e4ee;
+  border-left: 4px solid #dc2626 !important;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 7px 18px rgba(30, 41, 59, 0.06);
+}
+
+.qa-view .qa-stat-card:nth-child(2) { border-left-color: #991b1b !important; }
+.qa-view .qa-stat-card:nth-child(3) { border-left-color: #d97706 !important; }
+.qa-view .qa-stat-card:nth-child(4) { border-left-color: #2563eb !important; }
+.qa-view .qa-stat-card:nth-child(5) { border-left-color: #16a34a !important; }
+.qa-view .qa-stat-card:nth-child(6) { border-left-color: #7c3aed !important; }
+
+.qa-view .qa-stat-card .pv-stat-label {
+  max-width: calc(100% - 40px);
+  margin: 0;
+  color: #617a91;
+  font-size: 0.68rem;
+  font-weight: 850;
+  line-height: 1.35;
+}
+
+.qa-view .qa-stat-card .pv-stat-value {
+  margin: 12px 0 0;
+  color: #16263d;
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.qa-view .qa-stat-icon {
+  top: 17px;
+  right: 15px;
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #eff6ff;
+}
+
+@media (max-width: 1160px) {
+  .qa-view .qa-top-controls {
+    grid-template-columns: minmax(250px, 1.8fr) repeat(3, minmax(130px, 1fr)) 40px;
+  }
+
+  .qa-view .qa-control-field:nth-child(5),
+  .qa-view .qa-control-field:nth-child(6) {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .qa-view .qa-top-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  .qa-view .qa-control-search,
+  .qa-view .qa-top-expand {
+    grid-column: 1 / -1;
+  }
+
+  .qa-view .qa-top-expand {
+    width: 100%;
+  }
+
+  .qa-view .qa-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Quality Assurance viewport refinement. */
+.qa-view .qa-hero {
+  position: relative;
+  align-items: center;
+  gap: 22px;
+  min-height: 118px;
+  padding: 20px 24px;
+  border: 1px solid #d8e4ee;
+  border-left: 5px solid #0f766e;
+  border-radius: 15px;
+  background: linear-gradient(110deg, #ffffff 0%, #f8fbfd 62%, #eefbf9 100%);
+  box-shadow: 0 10px 25px rgba(15, 118, 110, 0.07);
+  overflow: hidden;
+}
+
+.qa-view .qa-hero::after {
+  position: absolute;
+  right: -42px;
+  bottom: -78px;
+  width: 220px;
+  height: 160px;
+  border: 22px solid rgba(15, 118, 110, 0.07);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.qa-view .qa-hero > div:first-child,
+.qa-view .qa-hero .pv-header-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.qa-view .qa-hero > div:first-child {
+  min-width: 0;
+  flex: 1 1 560px;
+}
+
+.qa-view .qa-hero .pv-title {
+  color: #16263d;
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.qa-view .qa-hero .pv-subtitle {
+  max-width: 780px;
+  margin-top: 7px;
+  color: #617a91;
+  line-height: 1.45;
+}
+
+.qa-view .qa-hero .pv-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.qa-view .qa-hero .pv-header-actions .nursing-action-btn {
+  min-height: 40px;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-weight: 850;
+}
+
+.qa-view .qa-hero .pv-header-actions .qa-export-report-btn {
+  border-color: #2563eb !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.2) !important;
+}
+
+.qa-view .qa-hero .pv-header-actions .qa-export-report-btn:hover:not(:disabled) {
+  border-color: #1e40af !important;
+  background: linear-gradient(135deg, #1d4ed8, #1e3a8a) !important;
+}
+
+.qa-view .qa-signal-strip {
+  align-items: center;
+  min-height: 44px;
+  margin: 16px 0;
+  padding: 9px 13px;
+  border: 1px solid #d8e4ee;
+  border-left: 4px solid #0f766e;
+  border-radius: 11px;
+  background: #f8fcfc;
+  color: #405b70;
+  box-shadow: 0 5px 14px rgba(30, 41, 59, 0.045);
+}
+
+.qa-view .qa-signal-strip > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 16px;
+  min-width: 0;
+}
+
+.qa-view .qa-signal-strip > div span {
+  white-space: nowrap;
+}
+
+.qa-view .qa-signal-strip strong {
+  color: #18334b;
+  font-weight: 900;
+}
+
+.qa-view .qa-signal-strip > button {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid #99f6e4;
+  border-radius: 7px;
+  background: #ecfdf5;
+  color: #0f766e;
+  font-weight: 850;
+  text-decoration: none;
+}
+
+.qa-view .qa-signal-strip > button:hover {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.qa-view .qa-top-controls {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 11px;
+  margin: 16px 0;
+  padding: 15px;
+  border-radius: 14px;
+}
+
+.qa-view .qa-control-search {
+  grid-column: 1 / -1;
+}
+
+.qa-view .qa-control-field > span {
+  color: #5d758b;
+}
+
+.qa-view .qa-control-field .pv-search,
+.qa-view .qa-control-field .nursing-filter-select {
+  min-height: 44px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-radius: 9px;
+  font-size: 0.76rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+}
+
+.qa-view .qa-control-search .pv-search {
+  padding-left: 42px;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.qa-view .qa-top-expand {
+  width: 100%;
+  min-height: 44px;
+}
+
+.qa-view .qa-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.qa-view .qa-stat-card {
+  min-height: 116px;
+  padding: 16px 15px;
+  border-radius: 13px;
+}
+
+.qa-view .qa-stat-card .pv-stat-label {
+  min-height: 28px;
+  line-height: 1.3;
+}
+
+.qa-view .qa-stat-card .pv-stat-value {
+  margin-top: 13px;
+  font-size: 1.48rem;
+}
+
+@media (max-width: 900px) {
+  .qa-view .qa-top-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .qa-view .qa-control-search {
+    grid-column: 1 / -1;
+  }
+
+  .qa-view .qa-top-expand {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .qa-view .qa-hero {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 18px;
+  }
+
+  .qa-view .qa-hero .pv-header-actions {
+    justify-content: flex-start;
+  }
+
+  .qa-view .qa-top-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qa-view .qa-top-expand {
+    grid-column: 1 / -1;
+  }
+
+  .qa-view .qa-signal-strip {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .qa-view .qa-signal-strip > div span {
+    white-space: normal;
+  }
+}
+
+/* QA incident details are a focused popup, not a permanently occupied panel. */
+.qa-case-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: auto;
+  padding: 72px 24px 24px;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(3px);
+}
+
+.qa-case-modal {
+  width: min(1060px, 100%);
+  max-height: calc(100dvh - 96px);
+  margin: 0;
+  overflow: auto;
+  border: 1px solid #cbdbea;
+  border-radius: 15px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.3);
+}
+
+.qa-case-modal .nursing-care-header {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  border-radius: 14px 14px 0 0;
+}
+
+.qa-view .qa-case-close {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.qa-view .qa-case-close:hover,
+.qa-view .qa-case-close:focus-visible {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.24);
+  outline: none;
+}
+
+.qa-view .qa-incidents-table-wrap {
+  position: relative;
+  min-height: 330px;
+  overflow-x: auto;
+  border: 1px solid #d8e4ee;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(30, 41, 59, 0.055);
+}
+
+.qa-view .qa-incidents-table-wrap .qa-table-inline-expand {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  right: 8px;
+}
+
+.qa-view .qa-incidents-table-wrap .pv-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.qa-view .qa-incidents-table-wrap .pv-table th {
+  padding: 12px 14px;
+  background: #f4f8fb;
+  color: #5e758b;
+  font-size: 0.67rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.qa-view .qa-incidents-table-wrap .pv-table td {
+  padding: 13px 14px;
+  color: #334b63;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.qa-view .qa-incidents-table-wrap .pv-table td small {
+  display: block;
+  margin-top: 3px;
+  color: #7890a4;
+  font-size: 0.68rem;
+}
+
+.qa-view .qa-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.qa-view .qa-incidents-table-wrap .pv-table th,
+.qa-view .qa-incidents-table-wrap .pv-table td {
+  max-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: normal;
+}
+
+.qa-view .qa-incidents-table-wrap .pv-table th:nth-child(1) { width: 21%; }
+.qa-view .qa-incidents-table-wrap .pv-table th:nth-child(2) { width: 24%; }
+.qa-view .qa-incidents-table-wrap .pv-table th:nth-child(3) { width: 22%; }
+.qa-view .qa-incidents-table-wrap .pv-table th:nth-child(4) { width: 17%; }
+.qa-view .qa-incidents-table-wrap .pv-table th:nth-child(5) { width: 16%; }
+
+.qa-view .qa-incidents-table-wrap .pv-table tbody tr:hover,
+.qa-view .qa-incidents-table-wrap .pv-table tbody tr.nursing-selected-row {
+  background: #eff6ff;
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+@media (max-width: 760px) {
+  .qa-case-backdrop {
+    padding: 58px 10px 10px;
+  }
+
+  .qa-case-modal {
+    max-height: calc(100dvh - 68px);
+    border-radius: 12px;
+  }
+}
+
+/* Clinical Research hero refinement. */
+.research-view .research-hero {
+  position: relative;
+  min-height: 112px;
+  align-items: center;
+  padding: 20px 24px 20px 25px;
+  border-left-width: 5px;
+  border-left-color: #1d4ed8;
+  background: linear-gradient(110deg, #f8fbff 0%, #ffffff 58%, #eef6ff 100%);
+  overflow: hidden;
+}
+
+.research-view .research-hero::after {
+  position: absolute;
+  right: -38px;
+  bottom: -72px;
+  width: 210px;
+  height: 150px;
+  border: 22px solid rgba(37, 99, 235, 0.07);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.research-view .research-hero > div:first-child,
+.research-view .research-hero .pv-header-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.research-view .research-header-kicker {
+  margin-bottom: 7px;
+  color: #1d4ed8;
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+}
+
+.research-view .research-hero h1 {
+  font-size: clamp(1.15rem, 1.65vw, 1.5rem);
+  letter-spacing: -0.045em;
+}
+
+.research-view .research-hero p {
+  margin-top: 7px;
+  color: #5d7690;
+  font-size: 0.79rem;
+}
+
+.research-view .research-hero .pv-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.research-view .research-hero .pv-header-actions .nursing-action-btn {
+  min-height: 40px;
+  border-radius: 10px;
+  padding: 9px 15px;
+  font-size: 0.76rem;
+  font-weight: 850;
+  box-shadow: 0 7px 16px rgba(30, 64, 175, 0.13);
+}
+
+.research-view .research-hero .pv-header-actions .nursing-action-btn.is-muted {
+  border-color: #cbd9e7;
+  background: #ffffff;
+  color: #1e3550;
+  box-shadow: 0 4px 11px rgba(30, 41, 59, 0.06);
+}
+
+.research-view .research-hero .pv-header-actions .nursing-action-btn.is-muted:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.research-view .research-hero .pv-header-actions .nursing-action-btn.is-purple {
+  border-color: #0f766e;
+  background: linear-gradient(135deg, #0f766e, #0891b2);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.22);
+}
+
+.research-view .research-hero .pv-header-actions .nursing-action-btn.is-purple:hover {
+  background: linear-gradient(135deg, #115e59, #0e7490);
+}
+
+@media (max-width: 760px) {
+  .research-view .research-hero .pv-header-actions {
+    justify-content: flex-start;
+  }
+
+  .research-view .research-hero .pv-header-actions .nursing-action-btn {
+    flex: 1 1 145px;
+  }
+}
+
+/* Physiotherapy KPI cards -------------------------------------------------
+   Keep the six live metrics in one clear row on wide workspaces, then wrap
+   them predictably on smaller screens. The inline border color on each card
+   remains the source of truth for the metric's status accent. */
+.physiotherapy-view .nursing-stats-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card {
+  min-width: 0;
+  min-height: 116px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 16px 48px 15px 16px;
+  border: 1px solid #d9e5ef;
+  border-left-width: 4px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #ffffff 0%, #f8fbfd 100%);
+  box-shadow: 0 8px 20px rgba(15, 43, 66, 0.07);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card::after {
+  position: absolute;
+  right: -24px;
+  bottom: -32px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: rgba(15, 118, 110, 0.045);
+  content: "";
+  pointer-events: none;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 13px 26px rgba(15, 43, 66, 0.11);
+}
+
+.physiotherapy-view .nursing-stats-grid .pv-stat-label {
+  max-width: 100%;
+  margin: 0 0 9px;
+  color: #60788d;
+  font-size: 0.68rem;
+  font-weight: 850;
+  line-height: 1.3;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+
+.physiotherapy-view .nursing-stats-grid .pv-stat-value {
+  margin: 0;
+  color: #142b42;
+  font-size: 1.65rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-icon {
+  z-index: 1;
+  top: 16px;
+  right: 13px;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  transform: none;
+  border: 1px solid #dce8ef;
+  border-radius: 10px;
+  background: #f1f8f8;
+  opacity: 1;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card:nth-child(2) .physio-stat-icon {
+  background: #fff5f5;
+  border-color: #fee2e2;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card:nth-child(3) .physio-stat-icon {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card:nth-child(4) .physio-stat-icon {
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card:nth-child(5) .physio-stat-icon {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.physiotherapy-view .nursing-stats-grid .physio-stat-card:nth-child(6) .physio-stat-icon {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+}
+
+@media (max-width: 1180px) {
+  .physiotherapy-view .nursing-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .physiotherapy-view .nursing-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .physiotherapy-view .nursing-stats-grid .physio-stat-card {
+    min-height: 104px;
+    padding: 14px 42px 13px 13px;
+  }
+}
+
+@media (max-width: 420px) {
+  .physiotherapy-view .nursing-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Selected referral workspace: information-first layout. Workflow actions
+   are provided by the module sidebar; this panel stays focused on the
+   selected patient's context, progress and recorded sessions. */
+.physiotherapy-view .physio-selected-referral-panel {
+  min-width: 0;
+  margin-bottom: 16px;
+  border-color: #d6e3ed;
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(15, 43, 66, 0.07);
+}
+
+.physiotherapy-view .physio-selected-referral-panel .nursing-care-header {
+  min-height: 72px;
+  padding: 15px 18px;
+  border-bottom-color: #0e7490;
+  background: linear-gradient(135deg, #0b3445 0%, #0f5967 100%);
+}
+
+.physiotherapy-view .physio-selected-referral-panel .nursing-care-header span:first-child {
+  color: #8be5dc;
+  font-size: 0.63rem;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .nursing-care-header strong {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 0.98rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .nursing-care-header .pv-badge {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-detail-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: #f7fafc;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-info-card {
+  min-width: 0;
+  min-height: 186px;
+  padding: 15px;
+  border-color: #d8e5ef;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 43, 66, 0.045);
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-info-card h3 {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e6eef4;
+  color: #17324b;
+  font-size: 0.82rem;
+  letter-spacing: 0.01em;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-info-card p {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-info-card span {
+  font-size: 0.62rem;
+  line-height: 1.35;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-info-card strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #172b40;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-sessions-table {
+  margin: 0 16px 16px;
+  border-color: #d8e5ef;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(15, 43, 66, 0.045);
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-sessions-table .pv-table th {
+  background: #f3f8fb;
+  color: #587188;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+}
+
+.physiotherapy-view .physio-selected-referral-panel .physio-sessions-table .pv-empty {
+  min-height: 118px;
+  color: #7890a5;
+}
+
+@media (max-width: 1120px) {
+  .physiotherapy-view .physio-selected-referral-panel .physio-detail-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .physiotherapy-view .physio-selected-referral-panel .nursing-care-header strong {
+    white-space: normal;
+  }
+
+  .physiotherapy-view .physio-selected-referral-panel .physio-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Tables sit below the selected-referral summary and share a consistent
+   two-column work area on wide screens. */
+.physiotherapy-view .physio-table-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.physiotherapy-view .physio-referral-table-panel,
+.physiotherapy-view .physio-history-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d6e3ed;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(15, 43, 66, 0.06);
+}
+
+.physiotherapy-view .physio-table-heading {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid #dfe9f0;
+  background: #f8fbfd;
+}
+
+.physiotherapy-view .physio-table-heading span {
+  display: block;
+  margin-bottom: 4px;
+  color: #638097;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.physiotherapy-view .physio-table-heading h3 {
+  margin: 0;
+  color: #17324b;
+  font-size: 0.92rem;
+  font-weight: 900;
+}
+
+.physiotherapy-view .physio-table-heading > strong,
+.physiotherapy-view .physio-table-heading-actions > strong {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid #cde7e8;
+  border-radius: 999px;
+  background: #effafa;
+  color: #0f766e;
+  font-size: 0.68rem;
+  font-weight: 850;
+}
+
+.physiotherapy-view .physio-table-heading-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.physiotherapy-view .physio-table-expand-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #cbdbea;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #1d4ed8;
+  cursor: pointer;
+  box-shadow: 0 3px 9px rgba(15, 43, 66, 0.08);
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.physiotherapy-view .physio-table-expand-btn:hover,
+.physiotherapy-view .physio-table-expand-btn:focus-visible {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #1e40af;
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.physio-table-backdrop {
+  position: fixed;
+  z-index: 1300;
+  inset: 0;
+  border: 0;
+  background: rgba(15, 23, 42, 0.38);
+  cursor: default;
+}
+
+.physiotherapy-view .physio-referral-table-panel.is-physio-table-expanded {
+  position: fixed;
+  z-index: 1400;
+  top: 76px;
+  right: 24px;
+  bottom: 24px;
+  left: clamp(12px, 18vw, 280px);
+  display: block;
+  overflow: auto;
+  min-height: 220px;
+  max-height: none;
+  border-color: #b8c9dc;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.34);
+  animation: physio-table-expand-in 140ms ease-out;
+}
+
+.physiotherapy-view .physio-referral-table-panel.is-physio-table-expanded .physio-table-expand-btn {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.physiotherapy-view .physio-referral-table-panel.is-physio-table-expanded .pv-table {
+  min-width: 760px;
+}
+
+@keyframes physio-table-expand-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.physiotherapy-view .physio-referral-table-panel .pv-table-wrap,
+.physiotherapy-view .physio-history-panel .physio-sessions-table {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.physiotherapy-view .physio-table-layout .pv-table th {
+  background: #ffffff;
+  color: #60788d;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+}
+
+.physiotherapy-view .physio-table-layout .pv-table td {
+  padding: 13px 14px;
+  color: #304860;
+}
+
+.physiotherapy-view .physio-table-layout .pv-empty {
+  min-height: 170px;
+  color: #7890a5;
+}
+
+.physiotherapy-view .physio-related-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  border-top: 1px solid #e2ebf2;
+  background: #f8fbfd;
+}
+
+.physiotherapy-view .physio-related-grid .physio-info-card {
+  min-width: 0;
+  min-height: 132px;
+  padding: 13px;
+  border-radius: 11px;
+  background: #ffffff;
+}
+
+@media (max-width: 1120px) {
+  .physiotherapy-view .physio-table-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .physiotherapy-view .physio-table-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .physiotherapy-view .physio-related-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .physiotherapy-view .physio-referral-table-panel.is-physio-table-expanded {
+    top: 58px;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+  }
+}
+
+/* Keep referral discovery at the top of the Physiotherapy workspace so the
+   search context is visible before the KPI cards and worklist. */
+.physiotherapy-view .physio-top-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  align-items: end;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid #d9e5ef;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 7px 18px rgba(15, 43, 66, 0.055);
+}
+
+.physiotherapy-view .physio-top-filter-bar .pv-search-wrap,
+.physiotherapy-view .physio-top-filter-bar .pv-search,
+.physiotherapy-view .physio-top-filter-bar .nursing-filter-select {
+  width: 100%;
+  max-width: none;
+}
+
+.physiotherapy-view .physio-top-filter-bar .pv-search {
+  min-height: 42px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  border-color: #cbdbea;
+  background: #fbfdff;
+}
+
+.physiotherapy-view .physio-top-filter-bar .nursing-filter-select {
+  min-height: 42px;
+  border-color: #cbdbea;
+  background-color: #fbfdff;
+}
+
+@media (max-width: 720px) {
+  .physiotherapy-view .physio-top-filter-bar {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+}
+
+/* Nutrition episode summary and table area ------------------------------- */
+.nutrition-view .nutrition-selected-episode-panel {
+  min-width: 0;
+  margin-bottom: 16px;
+  overflow: hidden;
+  border-color: #d6e3ed;
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(15, 43, 66, 0.07);
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nursing-care-header {
+  min-height: 72px;
+  padding: 15px 18px;
+  border-bottom-color: #0e7490;
+  background: linear-gradient(135deg, #0b3445 0%, #0f5967 100%);
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nursing-care-header span:first-child {
+  color: #8be5dc;
+  font-size: 0.63rem;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nursing-care-header strong {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 0.98rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nursing-care-header .pv-badge {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nutrition-action-row {
+  padding: 12px 18px;
+  border-bottom-color: #dfe9f0;
+  background: #f8fbfd;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nutrition-detail-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: #f7fafc;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nutrition-info-card {
+  min-width: 0;
+  min-height: 186px;
+  padding: 15px;
+  border-color: #d8e5ef;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 43, 66, 0.045);
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nutrition-info-card h3 {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e6eef4;
+  color: #17324b;
+  font-size: 0.82rem;
+  letter-spacing: 0.01em;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nutrition-info-card p {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nutrition-info-card span {
+  font-size: 0.62rem;
+  line-height: 1.35;
+}
+
+.nutrition-view .nutrition-selected-episode-panel .nutrition-info-card strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #172b40;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.nutrition-view .nutrition-table-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.nutrition-view .nutrition-screening-table-panel,
+.nutrition-view .nutrition-trend-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d6e3ed;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(15, 43, 66, 0.06);
+}
+
+.nutrition-view .nutrition-table-heading {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid #dfe9f0;
+  background: #f8fbfd;
+}
+
+.nutrition-view .nutrition-table-heading span {
+  display: block;
+  margin-bottom: 4px;
+  color: #638097;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.nutrition-view .nutrition-table-heading h3 {
+  margin: 0;
+  color: #17324b;
+  font-size: 0.92rem;
+  font-weight: 900;
+}
+
+.nutrition-view .nutrition-table-heading > strong {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid #cde7e8;
+  border-radius: 999px;
+  background: #effafa;
+  color: #0f766e;
+  font-size: 0.68rem;
+  font-weight: 850;
+}
+
+.nutrition-view .nutrition-screening-table-panel .pv-table-wrap,
+.nutrition-view .nutrition-trend-panel .nutrition-trend-table {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.nutrition-view .nutrition-table-layout .pv-table th {
+  background: #ffffff;
+  color: #60788d;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+}
+
+.nutrition-view .nutrition-table-layout .pv-table td {
+  padding: 13px 14px;
+  color: #304860;
+}
+
+.nutrition-view .nutrition-table-layout .pv-empty {
+  min-height: 170px;
+  color: #7890a5;
+}
+
+@media (max-width: 1120px) {
+  .nutrition-view .nutrition-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nutrition-view .nutrition-table-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .nutrition-view .nutrition-selected-episode-panel .nursing-care-header strong {
+    white-space: normal;
+  }
+
+  .nutrition-view .nutrition-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .nutrition-view .nutrition-table-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* Native expansion controls for both Nutrition data tables. */
+.nutrition-view .nutrition-table-heading-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.nutrition-view .nutrition-table-heading-actions > strong {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid #cde7e8;
+  border-radius: 999px;
+  background: #effafa;
+  color: #0f766e;
+  font-size: 0.68rem;
+  font-weight: 850;
+}
+
+.nutrition-view .nutrition-table-expand-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #cbdbea;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #1d4ed8;
+  cursor: pointer;
+  box-shadow: 0 3px 9px rgba(15, 43, 66, 0.08);
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.nutrition-view .nutrition-table-expand-btn:hover,
+.nutrition-view .nutrition-table-expand-btn:focus-visible {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #1e40af;
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.nutrition-table-backdrop {
+  position: fixed;
+  z-index: 1300;
+  inset: 0;
+  border: 0;
+  background: rgba(15, 23, 42, 0.38);
+  cursor: default;
+}
+
+.nutrition-view .nutrition-screening-table-panel.is-nutrition-table-expanded,
+.nutrition-view .nutrition-trend-panel.is-nutrition-table-expanded {
+  position: fixed;
+  z-index: 1400;
+  top: 76px;
+  right: 24px;
+  bottom: 24px;
+  left: clamp(12px, 18vw, 280px);
+  display: block;
+  overflow: auto;
+  min-height: 220px;
+  max-height: none;
+  border-color: #b8c9dc;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.34);
+  animation: nutrition-table-expand-in 140ms ease-out;
+}
+
+.nutrition-view .nutrition-screening-table-panel.is-nutrition-table-expanded .nutrition-table-expand-btn,
+.nutrition-view .nutrition-trend-panel.is-nutrition-table-expanded .nutrition-table-expand-btn {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.nutrition-view .is-nutrition-table-expanded .pv-table {
+  min-width: 760px;
+}
+
+@keyframes nutrition-table-expand-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 620px) {
+  .nutrition-view .nutrition-screening-table-panel.is-nutrition-table-expanded,
+  .nutrition-view .nutrition-trend-panel.is-nutrition-table-expanded {
+    top: 58px;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+  }
+}

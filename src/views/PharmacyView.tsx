@@ -321,12 +321,12 @@ export default function PharmacyView() {
     const totals = dashboard?.totals || {};
     const unavailableText = loadError && !prescriptions.length ? (loadDenied ? "Restricted" : "Load failed") : null;
     return [
-      { label: "Pending", value: unavailableText ?? (totals.pendingPrescriptions ?? prescriptions.filter((row) => ["PRESCRIBED", "PENDING"].includes(statusLabel(row))).length), color: "#dc2626" },
-      { label: "Dispensed Today", value: unavailableText ?? (totals.dispensedToday ?? 0), color: "#16a34a" },
-      { label: "Low Stock", value: unavailableText ?? (totals.lowStock ?? 0), color: "#d97706" },
-      { label: "Critical Stock", value: unavailableText ?? (totals.criticalStock ?? 0), color: "#dc2626" },
-      { label: "Controlled Today", value: unavailableText ?? (totals.controlledDispensesToday ?? 0), color: "#7c3aed" },
-      { label: "Formulary", value: unavailableText ?? (totals.formularyItems ?? catalog.length), color: "#2563eb" },
+      { label: "Pending", value: unavailableText ?? (totals.pendingPrescriptions ?? prescriptions.filter((row) => ["PRESCRIBED", "PENDING"].includes(statusLabel(row))).length), tone: "pending", icon: ClipboardCheck, caption: "Awaiting pharmacist review" },
+      { label: "Dispensed Today", value: unavailableText ?? (totals.dispensedToday ?? 0), tone: "dispensed", icon: PackageCheck, caption: "Completed handovers" },
+      { label: "Low Stock", value: unavailableText ?? (totals.lowStock ?? 0), tone: "low-stock", icon: Pill, caption: "Items below reorder level" },
+      { label: "Critical Stock", value: unavailableText ?? (totals.criticalStock ?? 0), tone: "critical-stock", icon: Siren, caption: "Immediate replenishment" },
+      { label: "Controlled Today", value: unavailableText ?? (totals.controlledDispensesToday ?? 0), tone: "controlled", icon: ShieldCheck, caption: "Controlled medicine issues" },
+      { label: "Formulary", value: unavailableText ?? (totals.formularyItems ?? catalog.length), tone: "formulary", icon: BookOpenCheck, caption: "Active catalogue items" },
     ];
   }, [catalog.length, dashboard, prescriptions, loadError, loadDenied]);
 
@@ -548,6 +548,39 @@ export default function PharmacyView() {
     },
   });
 
+  const pharmacySearchPanel = (
+    <div className="pv-search-bar pharmacy-search pharmacy-search-panel">
+      <div className="pharmacy-worklist-heading">
+        <div>
+          <span>DISPENSING WORKLIST</span>
+          <strong>Prescription queue</strong>
+        </div>
+        <b>{visible.length} {visible.length === 1 ? "prescription" : "prescriptions"}</b>
+      </div>
+      <div className="pharmacy-search-controls">
+        <label className="pharmacy-filter-field pharmacy-search-field">
+          <span>Find a prescription</span>
+          <div className="pv-search-wrap">
+            <Search />
+            <input className="pv-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search patient, MRN, drug, prescriber..." />
+          </div>
+        </label>
+        <label className="pharmacy-filter-field">
+          <span>Prescription status</span>
+          <select className="pv-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            {["ACTIVE", "ALL", "PRESCRIPTION_CREATED", "PRESCRIBED", "RECEIVED_BY_PHARMACY", "PHARMACIST_REVIEW", "SAFETY_CHECK", "FORMULARY_CHECK", "AVAILABILITY_CHECK", "IN_REVIEW", "PARTIALLY_DISPENSED", "DISPENSED", "LABELLED", "HANDED_OVER", "COMPLETED", "CLARIFICATION_REQUIRED", "OUT_OF_STOCK", "CANCELLED"].map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="pharmacy-filter-field">
+          <span>Safety / stock view</span>
+          <select className="pv-select" value={stockFilter} onChange={(event) => setStockFilter(event.target.value)}>
+            {["ALL", "CONTROLLED", "ALERTS"].map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
+      </div>
+    </div>
+  );
+
   return (
     <div className="nursing-view pharmacy-view">
       <div className="pv-header">
@@ -604,42 +637,51 @@ export default function PharmacyView() {
         />
       ) : null}
 
-      <div className="pv-stats nursing-stats-grid">
-        {stats.map((stat) => (
-          <article key={stat.label} className="pv-stat-card" style={{ borderLeftColor: stat.color }}>
-            <p className="pv-stat-label">{stat.label}</p>
-            <p className="pv-stat-value">{loading ? "..." : stat.value}</p>
-          </article>
-        ))}
+      {pharmacySearchPanel}
+
+      <div className="pv-stats nursing-stats-grid pharmacy-stats-grid">
+        {stats.map((stat) => {
+          const StatIcon = stat.icon;
+          return (
+            <article key={stat.label} className={`pv-stat-card pharmacy-stat-card is-${stat.tone}`}>
+              <div className="pharmacy-stat-head">
+                <p className="pv-stat-label">{stat.label}</p>
+                <span className="pharmacy-stat-icon" aria-hidden="true"><StatIcon size={17} /></span>
+              </div>
+              <p className="pv-stat-value">{loading ? "..." : stat.value}</p>
+              <small>{stat.caption}</small>
+            </article>
+          );
+        })}
       </div>
 
-      <div className="pharmacy-layout">
-        <section className="nursing-worklist">
-          <div className="pv-search-bar pharmacy-search">
-            <div className="pv-search-wrap">
-              <Search />
-              <input className="pv-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search patient, MRN, drug, prescriber, status..." />
+      <div className="pharmacy-layout pharmacy-command-layout">
+        <section className="nursing-worklist pharmacy-worklist-panel">
+          <div className="pv-table-wrap pharmacy-table-card" data-table-expansion-only="true">
+            <div className="pharmacy-table-head">
+              <div>
+                <span>PRESCRIPTION QUEUE</span>
+                <strong>All prescriptions</strong>
+              </div>
             </div>
-            <div className="pharmacy-filter-row">
-              <select className="pv-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                {["ACTIVE", "ALL", "PRESCRIPTION_CREATED", "PRESCRIBED", "RECEIVED_BY_PHARMACY", "PHARMACIST_REVIEW", "SAFETY_CHECK", "FORMULARY_CHECK", "AVAILABILITY_CHECK", "IN_REVIEW", "PARTIALLY_DISPENSED", "DISPENSED", "LABELLED", "HANDED_OVER", "COMPLETED", "CLARIFICATION_REQUIRED", "OUT_OF_STOCK", "CANCELLED"].map((item) => <option key={item}>{item}</option>)}
-              </select>
-              <select className="pv-select" value={stockFilter} onChange={(event) => setStockFilter(event.target.value)}>
-                {["ALL", "CONTROLLED", "ALERTS"].map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="pv-table-wrap">
             <table className="pv-table pharmacy-table">
-              <thead><tr><th>Patient</th><th>Drug</th><th>Qty</th><th>Safety</th><th>Status</th><th>Action</th></tr></thead>
+              <colgroup>
+                <col className="pharmacy-col-patient" />
+                <col className="pharmacy-col-drug" />
+                <col className="pharmacy-col-qty" />
+                <col className="pharmacy-col-safety" />
+                <col className="pharmacy-col-status" />
+                <col className="pharmacy-col-action" />
+              </colgroup>
+              <thead><tr><th>Patient</th><th>Medication</th><th>Quantity</th><th>Safety</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {loading ? <tr><td colSpan={6} className="pv-empty">Loading prescriptions...</td></tr> : pagedVisible.length === 0 ? <tr><td colSpan={6} className="pv-empty">{loadError ? "Unable to load prescriptions." : "No prescriptions found."}</td></tr> : pagedVisible.map((row) => {
                   const alerts = Number(row.safety?.allergyFlag ? 1 : 0) + Number((row.safety?.interactionPairs || []).length > 0);
                   return (
                     <tr key={row.id} className={selected?.id === row.id ? "nursing-selected-row" : ""} onClick={() => setSelected(row)}>
-                      <td><strong>{patientName(row)}</strong><br /><small>{patientCode(row)}</small></td>
-                      <td><strong>{row.medication}</strong><br /><small>{row.dosage} | {row.frequency}</small></td>
-                      <td>{row.dispensedQuantity || 0}/{row.requestedQuantity || "-"}</td>
+                      <td><strong>{patientName(row)}</strong><small>{patientCode(row)}</small></td>
+                      <td><strong>{row.medication}</strong><small>{row.dosage} <span aria-hidden="true">·</span> {row.frequency}</small></td>
+                      <td><strong>{row.dispensedQuantity || 0}/{row.requestedQuantity || "-"}</strong><small>dispensed / requested</small></td>
                       <td><span className={`pharm-badge ${alerts ? "is-warning" : "is-ok"}`}>{alerts ? `${alerts} alert` : "Clear"}</span></td>
                       <td><span className="pv-badge">{statusLabel(row)}</span></td>
                       <td><button type="button" className="pharm-mini-btn" onClick={(event) => { event.stopPropagation(); setSelected(row); openModal("dispense", row); }}>Dispense</button></td>
@@ -662,12 +704,12 @@ export default function PharmacyView() {
           />
         </section>
 
-        <section className="nursing-care-panel">
+        <section className="nursing-care-panel pharmacy-selected-prescription-panel">
           <div className="nursing-care-header">
             <div><span>Selected Prescription</span><strong>{selected ? `${patientName(selected)} | ${selected.medication}` : "No prescription selected"}</strong></div>
             <span className="pv-badge">{selected ? statusLabel(selected) : "PHARMACY"}</span>
           </div>
-          <div className="nursing-tabs pharmacy-tabs">
+          <div className="nursing-tabs pharmacy-tabs pharmacy-prescription-actions">
             <button type="button" className="pharm-tab is-review" disabled={!selected} onClick={reviewSelected}><ClipboardCheck size={15} /> Review</button>
             <button type="button" className="pharm-tab is-dispense" disabled={!selected} onClick={() => openModal("dispense")}><PackageCheck size={15} /> Dispense</button>
             <button type="button" className="pharm-tab is-return" onClick={() => openModal("return")}><RotateCcw size={15} /> Return</button>
@@ -675,7 +717,7 @@ export default function PharmacyView() {
             <button type="button" className="pharm-tab is-steward" onClick={() => openModal("antibiogram")}><Stethoscope size={15} /> Stewardship</button>
             <button type="button" className="pharm-tab is-review" disabled={!selected} onClick={() => openModal("workflow")}><BadgeCheck size={15} /> Handover / Counsel</button>
           </div>
-          <div className="nursing-workspace">
+          <div className="nursing-workspace pharmacy-prescription-body">
             {selected ? (
               <div className="nursing-clinical-card">
                 <h3 className="form-title"><ShieldCheck size={18} /> Three-Layer Verification</h3>
@@ -696,17 +738,16 @@ export default function PharmacyView() {
             ) : <div className="pv-empty">Select a prescription from the queue.</div>}
           </div>
         </section>
-      </div>
 
-      <div className="pharmacy-bottom-grid">
-        <section className="nursing-clinical-card">
+        <div className="pharmacy-bottom-grid pharmacy-support-grid">
+        <section className="nursing-clinical-card pharmacy-support-card is-stock">
           <h3 className="form-title"><PackageCheck size={18} /> Stock Alerts</h3>
           {stockAlertRows.slice(0, 6).map((row: any) => (
             <div key={row.id} className="pharm-stock-item"><strong>{stockName(row)}</strong><span>{row.batchNumber} | {row.quantity} remaining</span></div>
           ))}
           {!stockAlertRows.length ? <p className="pv-empty">No low stock alerts.</p> : null}
         </section>
-        <section className="nursing-clinical-card">
+        <section className="nursing-clinical-card pharmacy-support-card is-controlled">
           <h3 className="form-title"><ShieldCheck size={18} /> Controlled Register</h3>
           {controlledRegister?.dueAlert ? <div className="pharm-warning-panel"><AlertTriangle size={16} /> Monthly reconciliation is due for {controlledRegister.monthKey}.</div> : null}
           {(controlledRegister?.entries || []).slice(0, 5).map((row: any) => (
@@ -714,13 +755,14 @@ export default function PharmacyView() {
           ))}
           {!(controlledRegister?.entries || []).length ? <p className="pv-empty">No controlled register entries yet.</p> : null}
         </section>
-        <section className="nursing-clinical-card">
+        <section className="nursing-clinical-card pharmacy-support-card is-formulary">
           <h3 className="form-title"><BookOpenCheck size={18} /> Formulary</h3>
           {catalog.slice(0, 5).map((row: any) => (
             <div key={row.code || row.id} className="pharm-register-item"><strong>{row.genericName || row.brandName}</strong><span>{row.strength || row.formulation || "No strength"} | KEML: {row.kenyaEssentialMedicine ? "Yes" : "No"}</span></div>
           ))}
           {!catalog.length ? <p className="pv-empty">No formulary items configured.</p> : null}
         </section>
+        </div>
       </div>
       </div>
 

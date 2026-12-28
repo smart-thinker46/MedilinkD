@@ -4,17 +4,14 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
-  ClipboardCheck,
   ClipboardList,
-  FileText,
-  HeartPulse,
   LineChart,
+  Maximize2,
+  Minimize2,
   Plus,
   RefreshCw,
   Search,
   Send,
-  Stethoscope,
-  UserX,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -87,6 +84,7 @@ export default function PhysiotherapyView() {
   const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [referralTableExpanded, setReferralTableExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState("");
   const [saving, setSaving] = useState("");
@@ -127,6 +125,19 @@ export default function PhysiotherapyView() {
   const [dischargeForm, setDischargeForm] = useState({ totalSessionsAttended: "", goalsAchieved: "", finalFunctionalScore: "", finalPainScore: "", finalMeasurements: "", residualDeficits: "", homeProgramProvided: true, equipmentProvided: "", referralRecommendations: "", dischargeReason: "COMPLETED", followUpDate: "" });
   const [deviceForm, setDeviceForm] = useState({ patientId: "", deviceType: "Axillary Crutches", specification: "Adult Medium (height 5'6\" - 5'10\")", trainingProvided: true, gaitTrainingType: "3-point non-weight bearing", safetyInstructions: "Keep tips dry; inspect rubber stoppers daily; do not lean on axillary pads directly." });
   const [homeExerciseForm, setHomeExerciseForm] = useState({ patientId: "", programmeTitle: "Knee Rehabilitation Home Programme", exercisesText: "1. Isometric Quadriceps Sets (3x10 reps)\n2. Straight Leg Raises (3x10 reps)\n3. Heel Slides (3x10 reps)\n4. Seated Hamstring Stretch (3x30 sec holds)", instructions: "Perform twice daily. Rest 1 minute between sets. Apply cold pack for 15 minutes post-exercise if swollen.", precautions: "Stop immediately if sharp pain occurs or VAS > 3." });
+
+  useEffect(() => {
+    if (!referralTableExpanded) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setReferralTableExpanded(false);
+    };
+    document.body.classList.add("physio-table-open");
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.classList.remove("physio-table-open");
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [referralTableExpanded]);
 
   const setToast = (message: string) => {
     setNotice(message);
@@ -565,9 +576,6 @@ export default function PhysiotherapyView() {
         <div className="nursing-header-actions">
           <button type="button" className="nursing-secondary-btn" onClick={load}><RefreshCw size={15} /> Refresh</button>
           <button type="button" className="nursing-action-btn" onClick={() => setModal("referral")}><Plus size={15} /> New Referral</button>
-          {!inWorkspace ? (
-            <button type="button" className="nursing-action-btn is-blue" onClick={openAssessment}><Stethoscope size={15} /> Initial Assessment</button>
-          ) : null}
         </div>
       </div>
 
@@ -625,6 +633,20 @@ export default function PhysiotherapyView() {
         </div>
       ) : null}
 
+      <div className="pv-search-bar physio-filter-bar physio-top-filter-bar">
+        <div className="pv-search-wrap">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input className="pv-search" placeholder="Search referral, patient, diagnosis..." value={search} onChange={(event) => setSearch(event.target.value)} />
+        </div>
+        <select className="nursing-filter-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <option value="ALL">All referrals</option>
+          <option value="PENDING">Pending</option>
+          <option value="TRIAGED">Triaged</option>
+          <option value="ASSESSED">Assessed</option>
+          <option value="CLOSED_NON_ATTENDANCE">Non-attendance</option>
+        </select>
+      </div>
+
       <div className="pv-stats nursing-stats-grid">
         {stats.map(({ label, value, color, icon: Icon }) => (
           <div key={label} className="pv-stat-card physio-stat-card" style={{ borderLeftColor: color }}>
@@ -635,20 +657,47 @@ export default function PhysiotherapyView() {
         ))}
       </div>
 
-      <div className="physio-layout">
-        <section className="nursing-worklist">
-          <div className="pv-search-bar physio-filter-bar">
-            <div className="pv-search-wrap">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input className="pv-search" placeholder="Search referral, patient, diagnosis..." value={search} onChange={(event) => setSearch(event.target.value)} />
+      <section className="nursing-care-panel physio-selected-referral-panel">
+        <div className="nursing-care-header">
+          <div>
+            <span>Selected Referral</span>
+            <strong>{selectedReferral ? `${selectedReferral.patientName} | ${selectedReferral.diagnosis || "No diagnosis"}` : "No referral selected"}</strong>
+          </div>
+          <span className={`pv-badge ${urgencyClass(selectedReferral?.urgency)}`}>{selectedReferral?.urgency || "ROUTINE"}</span>
+        </div>
+        <div className="physio-detail-grid">
+          <PhysioInfo title="Referral Details" rows={[
+            ["Reason", selectedReferral?.reasonForReferral || "-"],
+            ["Investigations", selectedReferral?.relevantInvestigations || "-"],
+            ["Instructions", selectedReferral?.doctorInstructions || "-"],
+            ["Due", selectedReferral?.dueBy ? formatDateTime(selectedReferral.dueBy) : "-"],
+          ]} />
+          <PhysioInfo title="Assessment Baseline" rows={[
+            ["Pain", selectedAssessment?.painScore ?? "-"],
+            ["Functional score", selectedAssessment?.functionalScore ?? "-"],
+            ["Sessions planned", selectedAssessment?.sessionsPrescribed ?? "-"],
+            ["Per week", selectedAssessment?.sessionsPerWeek ?? "-"],
+          ]} />
+          <PhysioInfo title="Treatment Journey" rows={[
+            ["Plans", selectedPlans.length],
+            ["Sessions", selectedSessions.length],
+            ["Outcome reviews", selectedOutcomes.length],
+            ["Discharge", selectedDischarge ? "Completed" : "Pending"],
+          ]} />
+        </div>
+      </section>
+
+      {referralTableExpanded ? <button type="button" className="physio-table-backdrop" aria-label="Close expanded referral table" onClick={() => setReferralTableExpanded(false)} /> : null}
+      <div className="physio-layout physio-table-layout">
+        <section className={`nursing-worklist physio-referral-table-panel${referralTableExpanded ? " is-physio-table-expanded" : ""}`}>
+          <div className="physio-table-heading">
+            <div><span>REFERRAL WORKLIST</span><h3>Physiotherapy referrals</h3></div>
+            <div className="physio-table-heading-actions">
+              <strong>{filteredReferrals.length} {filteredReferrals.length === 1 ? "record" : "records"}</strong>
+              <button type="button" className="physio-table-expand-btn" onClick={() => setReferralTableExpanded((current) => !current)} aria-label={referralTableExpanded ? "Collapse Physiotherapy referral table" : "Expand Physiotherapy referral table"} title={referralTableExpanded ? "Collapse table" : "Expand table"}>
+                {referralTableExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </button>
             </div>
-            <select className="nursing-filter-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="ALL">All referrals</option>
-              <option value="PENDING">Pending</option>
-              <option value="TRIAGED">Triaged</option>
-              <option value="ASSESSED">Assessed</option>
-              <option value="CLOSED_NON_ATTENDANCE">Non-attendance</option>
-            </select>
           </div>
           <div className="pv-table-wrap">
             <table className="pv-table">
@@ -667,44 +716,10 @@ export default function PhysiotherapyView() {
           </div>
         </section>
 
-        <section className="nursing-care-panel">
-          <div className="nursing-care-header">
-            <div>
-              <span>Selected Referral</span>
-              <strong>{selectedReferral ? `${selectedReferral.patientName} | ${selectedReferral.diagnosis || "No diagnosis"}` : "No referral selected"}</strong>
-            </div>
-            <span className={`pv-badge ${urgencyClass(selectedReferral?.urgency)}`}>{selectedReferral?.urgency || "ROUTINE"}</span>
-          </div>
-          <div className="physio-action-row">
-            <button type="button" className="physio-action-btn is-info" onClick={() => requireReferral() && setModal("triage")}><ClipboardCheck size={14} /> Triage</button>
-            <button type="button" className="physio-action-btn is-success" onClick={openAssessment}><Stethoscope size={14} /> Assessment</button>
-            <button type="button" className="physio-action-btn is-purple" onClick={openPlan}><ClipboardList size={14} /> Treatment Plan</button>
-            <button type="button" className="physio-action-btn is-blue" onClick={openSession}><Activity size={14} /> Session</button>
-            <button type="button" className="physio-action-btn is-warning" onClick={openOutcome}><LineChart size={14} /> Outcome Review</button>
-            <button type="button" className="physio-action-btn is-danger" onClick={() => requireReferral() && setModal("non-attendance")}><UserX size={14} /> Non-Attendance</button>
-            <button type="button" className="physio-action-btn is-teal" onClick={openDischarge}><FileText size={14} /> Discharge</button>
-            <button type="button" className="physio-action-btn is-purple" onClick={() => { if (requireReferral()) { setDeviceForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("device"); } }}><ClipboardList size={14} /> Assistive Device</button>
-            <button type="button" className="physio-action-btn is-teal" onClick={() => { if (requireReferral()) { setHomeExerciseForm((prev) => ({ ...prev, patientId: selectedReferral.patientId })); setModal("homeExercise"); } }}><HeartPulse size={14} /> Home Programme</button>
-          </div>
-          <div className="physio-detail-grid">
-            <PhysioInfo title="Referral Details" rows={[
-              ["Reason", selectedReferral?.reasonForReferral || "-"],
-              ["Investigations", selectedReferral?.relevantInvestigations || "-"],
-              ["Instructions", selectedReferral?.doctorInstructions || "-"],
-              ["Due", selectedReferral?.dueBy ? formatDateTime(selectedReferral.dueBy) : "-"],
-            ]} />
-            <PhysioInfo title="Assessment Baseline" rows={[
-              ["Pain", selectedAssessment?.painScore ?? "-"],
-              ["Functional score", selectedAssessment?.functionalScore ?? "-"],
-              ["Sessions planned", selectedAssessment?.sessionsPrescribed ?? "-"],
-              ["Per week", selectedAssessment?.sessionsPerWeek ?? "-"],
-            ]} />
-            <PhysioInfo title="Treatment Journey" rows={[
-              ["Plans", selectedPlans.length],
-              ["Sessions", selectedSessions.length],
-              ["Outcome reviews", selectedOutcomes.length],
-              ["Discharge", selectedDischarge ? "Completed" : "Pending"],
-            ]} />
+        <section className="physio-history-panel">
+          <div className="physio-table-heading">
+            <div><span>CARE HISTORY</span><h3>Therapy sessions</h3></div>
+            <strong>{selectedSessions.length} {selectedSessions.length === 1 ? "session" : "sessions"}</strong>
           </div>
           <div className="pv-table-wrap physio-sessions-table">
             <table className="pv-table">
@@ -716,7 +731,7 @@ export default function PhysiotherapyView() {
               </tbody>
             </table>
           </div>
-          <div className="physio-detail-grid" style={{ marginTop: "1rem" }}>
+          <div className="physio-related-grid">
             <PhysioInfo title="Assistive Devices Prescribed" rows={devices.slice(0, 4).map((d) => [d.deviceType, `${d.specification || "Standard"} (${d.status || "ISSUED"})`])} />
             <PhysioInfo title="Home Exercise Programmes" rows={homeProgrammes.slice(0, 4).map((h) => [h.programmeTitle, `${formatDate(h.startDate || h.createdAt)}`])} />
           </div>

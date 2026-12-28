@@ -1,9 +1,9 @@
 // Ported from Medilink-Frontend/src/app/clinical-research/page.tsx for desktop parity.
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardCheck, FileCheck2, FileText, FlaskConical, Plus, RefreshCw, Search, ShieldCheck, TimerReset, UserPlus, X } from "lucide-react";
+import { Activity, AlertTriangle, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardCheck, FileCheck2, FileText, RefreshCw, Search, ShieldCheck, TimerReset, UserPlus, X } from "lucide-react";
 import { api } from "../lib/api";
-import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
+import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { StagedFormModal } from "../components/workspace/StagedFormModal";
@@ -62,7 +62,6 @@ export default function ClinicalResearchView() {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
-  const { inWorkspace } = useWorkspaceShell();
 
   const [protocolForm, setProtocolForm] = useState({
     title: "", description: "", principalInvestigator: "", coInvestigators: "", sponsor: "", studyType: "OBSERVATIONAL", targetEnrolment: "50",
@@ -475,21 +474,14 @@ export default function ClinicalResearchView() {
 
   return (
     <div className="nursing-view research-view">
-      <div className="pv-header">
+      <div className="pv-header research-hero">
         <div>
+          <span className="research-header-kicker">Clinical governance workspace</span>
           <h1>Clinical Research</h1>
           <p>Protocol ethics oversight, screening, consent, adverse events, CRFs, and study progress monitoring.</p>
         </div>
         <div className="pv-header-actions">
           <button type="button" className="nursing-action-btn is-muted" onClick={load}><RefreshCw size={15} /> Refresh</button>
-          {!inWorkspace ? (
-            <>
-              <button type="button" className="nursing-action-btn is-primary" onClick={() => setModal("protocol")}><Plus size={15} /> New Protocol</button>
-              <button type="button" className="nursing-action-btn is-success" onClick={openEnroll}><UserPlus size={15} /> Screen & Enrol</button>
-              <button type="button" className="nursing-action-btn is-danger" onClick={openAe}><AlertTriangle size={15} /> Report AE</button>
-            </>
-          ) : null}
-          <button type="button" className="nursing-action-btn is-purple" onClick={exportDeidentified} disabled={saving === "export"}><FlaskConical size={15} /> De-ID Export</button>
         </div>
       </div>
 
@@ -500,7 +492,25 @@ export default function ClinicalResearchView() {
         </div>
       ) : null}
 
-      <div className="pv-stats nursing-stats-grid">
+      <div className="research-top-controls">
+        <div className="research-control-copy">
+          <span>Protocol directory</span>
+          <strong>Find a study or investigator</strong>
+        </div>
+        <div className="pv-search-wrap research-top-search">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input className="pv-search" placeholder="Search protocol, PI, sponsor, status..." value={search} onChange={(event) => setSearch(event.target.value)} />
+        </div>
+        <select className="nursing-filter-select research-top-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter protocols by status">
+          <option value="ALL">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="SUSPENDED">Suspended</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="DRAFT">Draft</option>
+        </select>
+      </div>
+
+      <div className="pv-stats nursing-stats-grid research-kpi-grid">
         {statCards.map(({ label, value, color, icon: Icon, action }) => (
           <button key={label} type="button" className="pv-stat-card research-stat-card" style={{ borderLeftColor: color }} onClick={action}>
             <p className="pv-stat-label">{label}</p>
@@ -512,20 +522,14 @@ export default function ClinicalResearchView() {
 
       <div className="research-layout">
         <section className="nursing-worklist">
-          <div className="pv-search-bar research-filter-bar">
-            <div className="pv-search-wrap">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input className="pv-search" placeholder="Search protocol, PI, sponsor, status..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          <div className="research-table-heading">
+            <div>
+              <span>Study register</span>
+              <h2>Research protocols</h2>
             </div>
-            <select className="nursing-filter-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="ALL">All status</option>
-              <option value="ACTIVE">Active</option>
-              <option value="SUSPENDED">Suspended</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="DRAFT">Draft</option>
-            </select>
+            <small>{filteredProtocols.length} {filteredProtocols.length === 1 ? "protocol" : "protocols"}</small>
           </div>
-          <div className="pv-table-wrap">
+          <ResearchTableSurface className="research-primary-table">
             <table className="pv-table">
               <thead><tr><th>Protocol</th><th>PI</th><th>Ethics Expiry</th><th>Enrolled</th><th>Status</th></tr></thead>
               <tbody>
@@ -540,7 +544,7 @@ export default function ClinicalResearchView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ResearchTableSurface>
         </section>
 
         <section className="nursing-care-panel">
@@ -549,22 +553,13 @@ export default function ClinicalResearchView() {
               <span>Selected Protocol</span>
               <strong>{selectedProtocol?.title || "No protocol selected"}</strong>
             </div>
-            <span className={`pv-badge ${selectedProtocol?.status === "ACTIVE" ? "is-success" : selectedProtocol?.status === "SUSPENDED" ? "is-danger" : "is-info"}`}>{selectedProtocol?.status || "NONE"}</span>
+            <div className="research-selected-header-actions">
+              <span className={`pv-badge ${selectedProtocol?.status === "ACTIVE" ? "is-success" : selectedProtocol?.status === "SUSPENDED" ? "is-danger" : "is-info"}`}>{selectedProtocol?.status || "NONE"}</span>
+              <button type="button" className="research-lock-btn" onClick={lockStudy} disabled={saving === "lock"}>
+                <ShieldCheck size={14} /> Lock Data
+              </button>
+            </div>
           </div>
-          <div className="research-action-row">
-            <button type="button" className="research-action-btn is-success" onClick={openEnroll}><UserPlus size={14} /> Screen & Enrol</button>
-            <button type="button" className="research-action-btn is-danger" onClick={openAe}><AlertTriangle size={14} /> AE/SAE</button>
-            <button type="button" className="research-action-btn is-blue" onClick={() => requireProtocol() && setModal("template")}><FileText size={14} /> CRF Template</button>
-            <button type="button" className="research-action-btn is-purple" onClick={openCrf}><ClipboardCheck size={14} /> Submit CRF</button>
-            <button type="button" className="research-action-btn is-warning" onClick={openDeviation}><Activity size={14} /> Deviation</button>
-            <button type="button" className="research-action-btn is-blue" onClick={openVisit}><CalendarClock size={14} /> Study Visit</button>
-            <button type="button" className="research-action-btn is-purple" onClick={lockStudy} disabled={saving === "lock"}><ShieldCheck size={14} /> Lock Data</button>
-            <button type="button" className="research-action-btn is-blue" onClick={() => requireProtocol() && setModal("query")}><Activity size={14} /> Open Query</button>
-            <button type="button" className="research-action-btn is-purple" onClick={() => requireProtocol() && setModal("delegation")}><ClipboardCheck size={14} /> Delegation Log</button>
-            <button type="button" className="research-action-btn is-success" onClick={() => requireProtocol() && setModal("dispense")}><CheckCircle2 size={14} /> IP Dispense</button>
-            <button type="button" className="research-action-btn is-warning" onClick={() => requireProtocol() && setModal("return")}><TimerReset size={14} /> IP Return</button>
-          </div>
-
           <div className="research-protocol-card">
             <div>
               <span>Study Type</span>
@@ -937,8 +932,47 @@ function DataPanel({ title, children }: { title: string; children: ReactNode }) 
   return (
     <section className="research-data-panel">
       <h3>{title}</h3>
-      <div className="pv-table-wrap">{children}</div>
+      <ResearchTableSurface>{children}</ResearchTableSurface>
     </section>
+  );
+}
+
+function ResearchTableSurface({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    document.body.classList.add("research-table-open");
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.classList.remove("research-table-open");
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [expanded]);
+
+  return (
+    <>
+      {expanded ? <div className="research-table-backdrop" onClick={() => setExpanded(false)} aria-hidden="true" /> : null}
+      <div
+        className={`pv-table-wrap research-table-wrap ${className} ${expanded ? "is-research-table-expanded" : ""}`}
+        data-table-expansion-only="true"
+        data-research-native-expansion="true"
+      >
+        <button
+          type="button"
+          className="research-table-expand-btn"
+          aria-label={expanded ? "Collapse table" : "Expand table"}
+          title={expanded ? "Collapse table" : "Expand table"}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? "×" : "⛶"}
+        </button>
+        {children}
+      </div>
+    </>
   );
 }
 

@@ -859,69 +859,74 @@ export default function BloodBankView() {
       )}
 
       {/* KPI Stats Bar */}
-      <div className="pv-stats nursing-stats-grid">
-        <div className="pv-stat-card" style={{ borderLeftColor: "#dc2626" }}>
-          <p className="pv-stat-label">Total Units Available</p>
+      <div className="pv-stats nursing-stats-grid bloodbank-kpi-grid">
+        <div className="pv-stat-card bloodbank-kpi-card is-stock">
+          <div className="bloodbank-kpi-head"><p className="pv-stat-label">Total Units Available</p><span><Droplet size={17} /></span></div>
           <p className="pv-stat-value">{loading ? "..." : stats.totalUnits}</p>
+          <small>Across all blood groups</small>
         </div>
-        <div className="pv-stat-card" style={{ borderLeftColor: stats.lowStockGroups > 0 ? "#f97316" : "#16a34a" }}>
-          <p className="pv-stat-label">Low Stock Blood Groups</p>
+        <div className={`pv-stat-card bloodbank-kpi-card ${stats.lowStockGroups > 0 ? "is-low" : "is-safe"}`}>
+          <div className="bloodbank-kpi-head"><p className="pv-stat-label">Low Stock Blood Groups</p><span><AlertTriangle size={17} /></span></div>
           <p className="pv-stat-value">{loading ? "..." : stats.lowStockGroups}</p>
+          <small>{stats.lowStockGroups > 0 ? "Replenishment required" : "Stock within threshold"}</small>
         </div>
-        <div className="pv-stat-card" style={{ borderLeftColor: stats.statReqs > 0 ? "#dc2626" : "#3b82f6" }}>
-          <p className="pv-stat-label">STAT / Urgent Requests</p>
+        <div className={`pv-stat-card bloodbank-kpi-card ${stats.statReqs > 0 ? "is-critical" : "is-demand"}`}>
+          <div className="bloodbank-kpi-head"><p className="pv-stat-label">STAT / Urgent Requests</p><span><Flame size={17} /></span></div>
           <p className="pv-stat-value">{loading ? "..." : stats.statReqs}</p>
+          <small>Requests needing priority handling</small>
         </div>
-        <div className="pv-stat-card" style={{ borderLeftColor: "#059669" }}>
-          <p className="pv-stat-label">Registered Donors</p>
+        <div className="pv-stat-card bloodbank-kpi-card is-donors">
+          <div className="bloodbank-kpi-head"><p className="pv-stat-label">Registered Donors</p><span><Users size={17} /></span></div>
           <p className="pv-stat-value">{loading ? "..." : stats.totalDonors}</p>
+          <small>Available donor records</small>
         </div>
-        <div className="pv-stat-card" style={{ borderLeftColor: stats.totalReactions > 0 ? "#b91c1c" : "#64748b" }}>
-          <p className="pv-stat-label">Adverse Reactions (Surveillance)</p>
+        <div className={`pv-stat-card bloodbank-kpi-card ${stats.totalReactions > 0 ? "is-reaction" : "is-clear"}`}>
+          <div className="bloodbank-kpi-head"><p className="pv-stat-label">Adverse Reactions</p><span><ShieldAlert size={17} /></span></div>
           <p className="pv-stat-value">{loading ? "..." : stats.totalReactions}</p>
+          <small>Haemovigilance surveillance</small>
         </div>
       </div>
 
       {!inWorkspace ? (
-      <div className="flex gap-2 border-b border-border mb-4 pb-2">
+      <div className="flex gap-2 border-b border-border mb-4 pb-2 bloodbank-tabs">
         <button
           type="button"
-          className={`px-3 py-1.5 rounded text-sm font-medium ${activeTab === "stock" ? "bg-primary text-white" : "bg-muted"}`}
+          className={`bloodbank-tab px-3 py-1.5 rounded text-sm font-medium ${activeTab === "stock" ? "bg-primary text-white" : "bg-muted"}`}
           onClick={() => setActiveTab("stock")}
         >
           <Droplet size={14} className="inline mr-1" /> Blood Stock & Cold Chain ({stock.length} groups)
         </button>
         <button
           type="button"
-          className={`px-3 py-1.5 rounded text-sm font-medium ${activeTab === "donors" ? "bg-primary text-white" : "bg-muted"}`}
+          className={`bloodbank-tab px-3 py-1.5 rounded text-sm font-medium ${activeTab === "donors" ? "bg-primary text-white" : "bg-muted"}`}
           onClick={() => setActiveTab("donors")}
         >
           <Users size={14} className="inline mr-1" /> Donors & Donations ({donors.length})
         </button>
         <button
           type="button"
-          className={`px-3 py-1.5 text-sm font-medium ${activeTab === "testing" ? "bg-primary text-white" : "bg-muted"}`}
+          className={`bloodbank-tab px-3 py-1.5 text-sm font-medium ${activeTab === "testing" ? "bg-primary text-white" : "bg-muted"}`}
           onClick={() => setActiveTab("testing")}
         >
           <CheckCircle2 size={14} className="inline mr-1" /> Testing & Processing ({components.length})
         </button>
         <button
           type="button"
-          className={`px-3 py-1.5 rounded text-sm font-medium ${activeTab === "requests" ? "bg-primary text-white" : "bg-muted"}`}
+          className={`bloodbank-tab px-3 py-1.5 rounded text-sm font-medium ${activeTab === "requests" ? "bg-primary text-white" : "bg-muted"}`}
           onClick={() => setActiveTab("requests")}
         >
           <FileText size={14} className="inline mr-1" /> Requests & Crossmatch ({requests.length})
         </button>
         <button
           type="button"
-          className={`px-3 py-1.5 rounded text-sm font-medium ${activeTab === "transfusion" ? "bg-primary text-white" : "bg-muted"}`}
+          className={`bloodbank-tab px-3 py-1.5 rounded text-sm font-medium ${activeTab === "transfusion" ? "bg-primary text-white" : "bg-muted"}`}
           onClick={() => setActiveTab("transfusion")}
         >
           <Heart size={14} className="inline mr-1" /> Issue & Transfusion ({issues.length} issued)
         </button>
         <button
           type="button"
-          className={`px-3 py-1.5 rounded text-sm font-medium ${activeTab === "quality" ? "bg-primary text-white" : "bg-muted"}`}
+          className={`bloodbank-tab px-3 py-1.5 rounded text-sm font-medium ${activeTab === "quality" ? "bg-primary text-white" : "bg-muted"}`}
           onClick={() => setActiveTab("quality")}
         >
           <ShieldAlert size={14} className="inline mr-1" /> Haemovigilance & Lookback ({reactions.length} reactions)
@@ -931,8 +936,8 @@ export default function BloodBankView() {
 
       {/* TAB 1: Stock & Cold Chain */}
       {activeTab === "stock" && (
-        <div>
-          <div className="flex justify-between items-center mb-3">
+        <div className="bloodbank-tab-panel">
+          <div className="flex justify-between items-center mb-3 bloodbank-section-toolbar">
             <h3 className="font-semibold text-base">Blood Group Inventory (FEFO Prioritized)</h3>
             <div className="flex gap-2">
               <button type="button" className="nursing-secondary-btn" onClick={() => setModal("temperature")}>
@@ -956,7 +961,7 @@ export default function BloodBankView() {
               const units = Number(row?.unitsAvailable || 0);
               const isLow = units < 3;
               return (
-                <div key={grp.code} className={`p-3 border text-center shadow-sm ${isLow ? "bg-red-50 border-red-300" : "bg-white border-border"}`}>
+                <div key={grp.code} className={`bloodbank-group-card ${isLow ? "is-low" : "is-adequate"}`}>
                   <p className="text-xs font-bold text-muted-foreground">{grp.label}</p>
                   <p className={`text-2xl font-bold my-1 ${isLow ? "text-red-600" : "text-foreground"}`}>{units}</p>
                   <span className={`pv-badge ${isLow ? "is-danger" : "is-success"}`}>
@@ -1012,8 +1017,8 @@ export default function BloodBankView() {
 
       {/* TAB 2: Donors & Donations */}
       {activeTab === "donors" && (
-        <div>
-          <div className="flex justify-between items-center mb-3">
+        <div className="bloodbank-tab-panel">
+          <div className="flex justify-between items-center mb-3 bloodbank-section-toolbar">
             <div className="pv-search-wrap" style={{ width: 300 }}>
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input
@@ -1092,8 +1097,8 @@ export default function BloodBankView() {
 
       {/* TAB 2B: Testing & Component Processing */}
       {activeTab === "testing" && (
-        <div>
-          <div className="flex justify-between items-center mb-3">
+        <div className="bloodbank-tab-panel">
+          <div className="flex justify-between items-center mb-3 bloodbank-section-toolbar">
             <h3 className="font-semibold text-base">Laboratory Screening, Component Processing & Release Queue</h3>
             <div className="flex gap-2">
               <button type="button" className="nursing-action-btn" onClick={() => setModal("donationTesting")}>
@@ -1214,8 +1219,8 @@ export default function BloodBankView() {
 
       {/* TAB 3: Clinical Blood Requests & Crossmatch */}
       {activeTab === "requests" && (
-        <div>
-          <div className="flex justify-between items-center mb-3">
+        <div className="bloodbank-tab-panel">
+          <div className="flex justify-between items-center mb-3 bloodbank-section-toolbar">
             <h3 className="font-semibold text-base">Blood Requisitions & Compatibility Testing</h3>
             <div className="flex gap-2">
               <button type="button" className="nursing-action-btn" onClick={() => setModal("newRequest")}>
@@ -1297,8 +1302,8 @@ export default function BloodBankView() {
 
       {/* TAB 4: Issue & Transfusion */}
       {activeTab === "transfusion" && (
-        <div>
-          <div className="flex justify-between items-center mb-3">
+        <div className="bloodbank-tab-panel">
+          <div className="flex justify-between items-center mb-3 bloodbank-section-toolbar">
             <h3 className="font-semibold text-base">Chain-of-Custody Issue & Bedside Transfusion</h3>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="nursing-action-btn" onClick={() => setModal("issueBlood")}>
@@ -1410,8 +1415,8 @@ export default function BloodBankView() {
 
       {/* TAB 5: Haemovigilance & Lookback */}
       {activeTab === "quality" && (
-        <div>
-          <div className="flex justify-between items-center mb-3">
+        <div className="bloodbank-tab-panel">
+          <div className="flex justify-between items-center mb-3 bloodbank-section-toolbar">
             <h3 className="font-semibold text-base text-red-700 flex items-center gap-2">
               <ShieldAlert size={18} /> Transfusion Adverse Reactions & Haemovigilance
             </h3>

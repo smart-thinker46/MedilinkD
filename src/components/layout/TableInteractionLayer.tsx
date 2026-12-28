@@ -347,11 +347,15 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
     };
 
     const enhance = (wrap: HTMLElement) => {
+      if (wrap.dataset.researchNativeExpansion === "true") return;
       if (wrap.dataset.tableEnhanced === "true") return;
       if (wrap.closest("button, a, [role='button']")) return;
       if (wrap.closest(".cost-table-wrap")) return;
-      if (wrap.closest(".module-dashboard-table-shell, .qa-view, .research-view")) return;
-      if (wrap.closest(".nursing-worklist, .billing-audit-table")) return;
+      if (wrap.closest(".module-dashboard-table-shell, .qa-view")) return;
+      // Pharmacy keeps its own row selection and pagination, but still opts
+      // into the shared table expansion interaction.
+      const expansionOnly = wrap.dataset.tableExpansionOnly === "true";
+      if (!expansionOnly && wrap.closest(".nursing-worklist, .billing-audit-table")) return;
       if (wrap.closest(".hmis-rd-surface, .hmis-record-modal, .hmis-patient-detail-shell, .record-drawer, .patient-drawer-shell, .ml-inspector-wrap, [role='dialog']")) return;
       const table = wrap.querySelector("table");
       if (!table) return;
@@ -415,10 +419,10 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
           setSelectedRecord(recordData);
         }
       };
-      wrap.addEventListener("click", onRowClick);
+      if (!expansionOnly) wrap.addEventListener("click", onRowClick);
 
       cleanups.push(() => {
-        wrap.removeEventListener("click", onRowClick);
+        if (!expansionOnly) wrap.removeEventListener("click", onRowClick);
         expand.removeEventListener("click", onExpand);
         expand.remove();
         delete wrap.dataset.tableEnhanced;
@@ -616,6 +620,16 @@ export function TableInteractionLayer({ activeModuleId }: TableInteractionLayerP
         addPagination(table, wrap);
         enhance(wrap);
       });
+      // Some module workspaces render their table wrappers before the table
+      // contents settle. Explicitly re-check opted-in research surfaces so
+      // every Clinical Research table receives the shared expansion control.
+      document
+        .querySelectorAll<HTMLElement>(".research-view [data-table-expansion-only='true']")
+        .forEach((wrap) => {
+          if (wrap.querySelector("table") && wrap.dataset.tableEnhanced !== "true") {
+            enhance(wrap);
+          }
+        });
       paginationRefreshers.forEach((refresh) => refresh());
     };
 
