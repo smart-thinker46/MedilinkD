@@ -46,6 +46,10 @@ try {
         Write-Error "Signing certificate has expired ($($cert.NotAfter))."
         exit 1
     }
+    if ($cert.Subject -eq $cert.Issuer) {
+        Write-Error "Signing certificate is self-signed ($($cert.Subject)). signtool /pa requires a CA-issued Authenticode certificate."
+        exit 1
+    }
 
     $timestampSrv = "http://timestamp.digicert.com"
     & "signtool.exe" sign `

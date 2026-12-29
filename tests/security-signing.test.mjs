@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -57,23 +58,41 @@ test("Windows signing script and release workflow enforce fail-closed signing ga
   assert.ok(fs.existsSync(path.join(DESKTOP_ROOT, "docs/SECURITY_KEY_ROTATION_RUNBOOK.md")));
 });
 
-test("verify-release-signing rejects compromised updater key by default, permits explicit bridge flag, and validates replacement vault", async () => {
+test("verify-release-signing rejects compromised updater key by default, permits explicit bridge flag, and validates rotated config", async () => {
   const { verifySigningConfiguration } = await import("../scripts/verify-release-signing.mjs");
 
-  // 1. Default strict mode fails while tauri.conf.json still holds legacy pubkey 61517F9404BBA71E
-  assert.throws(
-    () => verifySigningConfiguration({ projectDir: DESKTOP_ROOT, requireSecrets: false }),
-    /61517F9404BBA71E/,
-  );
+  // 1. Live tauri.conf.json must no longer pin compromised key 61517F9404BBA71E
+  const liveOk = verifySigningConfiguration({ projectDir: DESKTOP_ROOT, requireSecrets: false });
+  assert.equal(liveOk.ok, true);
+  assert.notEqual(liveOk.updaterPubKeyId, "61517F9404BBA71E");
+  assert.equal(liveOk.bridgeMode, false);
 
-  // 2. Explicit bridge mode succeeds for staged transition
-  const bridgeOk = verifySigningConfiguration({
-    projectDir: DESKTOP_ROOT,
-    allowBridgeKey: true,
-    requireSecrets: false,
-  });
-  assert.equal(bridgeOk.ok, true);
-  assert.equal(bridgeOk.bridgeMode, true);
+  // 2. Simulated legacy config pinning 61517F9404BBA71E must fail strict mode and allow explicit bridge mode
+  const legacyTmp = fs.mkdtempSync(path.join(os.tmpdir(), "medilink-legacy-check-"));
+  try {
+    fs.mkdirSync(path.join(legacyTmp, "src-tauri"), { recursive: true });
+    const legacyConf = JSON.parse(
+      fs.readFileSync(path.join(DESKTOP_ROOT, "src-tauri/tauri.conf.json"), "utf8"),
+    );
+    legacyConf.plugins.updater.pubkey =
+      "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYxNTE3Rjk0MDRCQkE3MUUKUldRZXA3c0VsSDlSWVlGWXJ4VkQxWDBrR0Z4SHJnNHpYZ3hNOXdWTVdIMG1mUFNxZTZFeWdQUkMK";
+    fs.writeFileSync(path.join(legacyTmp, "src-tauri/tauri.conf.json"), JSON.stringify(legacyConf));
+
+    assert.throws(
+      () => verifySigningConfiguration({ projectDir: legacyTmp, requireSecrets: false }),
+      /61517F9404BBA71E/,
+    );
+
+    const bridgeOk = verifySigningConfiguration({
+      projectDir: legacyTmp,
+      allowBridgeKey: true,
+      requireSecrets: false,
+    });
+    assert.equal(bridgeOk.ok, true);
+    assert.equal(bridgeOk.bridgeMode, true);
+  } finally {
+    fs.rmSync(legacyTmp, { recursive: true, force: true });
+  }
 
   // 3. Simulated rotated release config using replacement vault keypair & PFX succeeds without bridge flag
   const privVault = path.join(VAULT_DIR, "tauri-updater.key");
@@ -82,7 +101,7 @@ test("verify-release-signing rejects compromised updater key by default, permits
   const pfxVault = path.join(VAULT_DIR, "windows-codesign.pfx");
   const pfxPassVault = path.join(VAULT_DIR, "windows-codesign.pass");
   if (fs.existsSync(privVault) && fs.existsSync(pubVault) && fs.existsSync(pfxVault)) {
-    const tmpProject = fs.mkdtempSync("/tmp/medilink-rotated-check-");
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "medilink-rotated-check-"));
     try {
       fs.mkdirSync(path.join(tmpProject, "src-tauri"), { recursive: true });
       const origConf = JSON.parse(

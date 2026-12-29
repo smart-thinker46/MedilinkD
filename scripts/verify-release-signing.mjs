@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -119,7 +120,7 @@ export function verifySigningConfiguration(opts = {}) {
     throw new Error("WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD are required on Windows.");
   }
   if (winPfxB64 && winPfxPass) {
-    const tmpPfx = path.join("/tmp", `medilink-verify-${process.pid}-${Date.now()}.pfx`);
+    const tmpPfx = path.join(os.tmpdir(), `medilink-verify-${process.pid}-${Date.now()}.pfx`);
     try {
       fs.writeFileSync(tmpPfx, Buffer.from(winPfxB64.replace(/\s+/g, ""), "base64"));
       const certPem = execFileSync(
@@ -131,6 +132,9 @@ export function verifySigningConfiguration(opts = {}) {
       const fp = x509.fingerprint256.replace(/:/g, "").toUpperCase();
       if (fp === COMPROMISED_WINDOWS_CERT_SHA256) {
         throw new Error("WINDOWS_CERTIFICATE_BASE64 uses the revoked/compromised signing certificate.");
+      }
+      if (new Date(x509.validTo).getTime() < Date.now()) {
+        throw new Error(`WINDOWS_CERTIFICATE_BASE64 expired on ${x509.validTo}.`);
       }
     } finally {
       if (fs.existsSync(tmpPfx)) fs.unlinkSync(tmpPfx);
