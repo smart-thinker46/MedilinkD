@@ -66,8 +66,7 @@
       "endpoints": [
         "https://github.com/smart-thinker46/MedilinkD/releases/latest/download/latest.json"
       ],
-      "dialog": false,
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYxNTE3Rjk0MDRCQkE3MUUKUldRZXA3c0VsSDlSWVlGWXJ4VkQxWDBrR0Z4SHJnNHpYZ3hNOXdWTVdIMG1mUFNxZTZFeWdQUkMK"
+      "dialog": false
     }
   }
 }
