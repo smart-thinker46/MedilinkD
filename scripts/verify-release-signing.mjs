@@ -116,9 +116,10 @@ export function verifySigningConfiguration(opts = {}) {
     opts.windowsPfxPassword ?? process.env.WINDOWS_CERTIFICATE_PASSWORD ?? "",
   ).trim();
   const platform = String(opts.platform ?? process.env.MATRIX_PLATFORM ?? "").trim();
-  if (requireSecrets && platform === "windows-latest" && (!winPfxB64 || !winPfxPass)) {
-    throw new Error("WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD are required on Windows.");
+  if (winPfxB64 && !winPfxPass) {
+    throw new Error("WINDOWS_CERTIFICATE_PASSWORD is required when WINDOWS_CERTIFICATE_BASE64 is configured.");
   }
+  let windowsAuthenticode = false;
   if (winPfxB64 && winPfxPass) {
     const tmpPfx = path.join(os.tmpdir(), `medilink-verify-${process.pid}-${Date.now()}.pfx`);
     try {
@@ -136,6 +137,7 @@ export function verifySigningConfiguration(opts = {}) {
       if (new Date(x509.validTo).getTime() < Date.now()) {
         throw new Error(`WINDOWS_CERTIFICATE_BASE64 expired on ${x509.validTo}.`);
       }
+      windowsAuthenticode = true;
     } finally {
       if (fs.existsSync(tmpPfx)) fs.unlinkSync(tmpPfx);
     }
@@ -145,6 +147,7 @@ export function verifySigningConfiguration(opts = {}) {
     ok: true,
     updaterPubKeyId: pubKeyId,
     bridgeMode: allowBridgeKey,
+    windowsAuthenticode,
   };
 }
 

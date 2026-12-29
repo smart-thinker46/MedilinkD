@@ -115,6 +115,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Security & signing gate
+        id: signing_gate
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -131,20 +132,22 @@ jobs:
             echo "ERROR: Signing key/certificate artifacts must never be tracked in Git." >&2
             exit 1
           fi
-          # 2. Require non-empty updater signing credentials
+          # 2. Require non-empty updater signing credentials (mandatory on ALL platforms)
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
             echo "ERROR: TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD are required." >&2
             exit 1
           fi
-          # 3. On Windows builds, require non-empty Authenticode credentials
-          if [ "$MATRIX_PLATFORM" = "windows-latest" ]; then
-            if [ -z "${WINDOWS_CERTIFICATE_BASE64:-}" ] || [ -z "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]; then
-              echo "ERROR: WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD are required on Windows." >&2
-              exit 1
+          # 3. Require non-null CSP and cryptographic signing verification (pubkey match + reject revoked/expired certs)
+          node "$PROJECT_PATH/scripts/verify-release-signing.mjs" --require-secrets
+          # 4. Windows Authenticode is optional until a CA-issued certificate is configured
+          if [ "$MATRIX_PLATFORM" = "windows-latest" ] && [ -n "${WINDOWS_CERTIFICATE_BASE64:-}" ] && [ -n "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]; then
+            echo "has_windows_cert=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_windows_cert=false" >> "$GITHUB_OUTPUT"
+            if [ "$MATRIX_PLATFORM" = "windows-latest" ]; then
+              echo "::warning::WINDOWS_CERTIFICATE_BASE64 not configured; publishing Windows NSIS installer with Tauri updater signature only (Authenticode skipped)."
             fi
           fi
-          # 4. Require non-null CSP and cryptographic signing verification (pubkey match + non-compromised certs)
-          node "$PROJECT_PATH/scripts/verify-release-signing.mjs" --require-secrets
 
       - name: Prepare Tauri signing key env
         shell: bash
@@ -182,7 +185,7 @@ jobs:
           args: --bundles ${{ matrix.bundles }}
         # End of Tauri build step
       - name: Sign Windows installer
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-latest' && steps.signing_gate.outputs.has_windows_cert == 'true'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
