@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 const COMPROMISED_WINDOWS_CERT_SHA256 =
   "8F36580062FB51FEEE82405326B78276AB5088877AC70CF6DAFF5EECBCF23802";
@@ -143,7 +144,7 @@ export function verifySigningConfiguration(opts = {}) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const opts = parseArgs(process.argv);
     const result = verifySigningConfiguration(opts);
