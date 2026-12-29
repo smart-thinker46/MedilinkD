@@ -392,7 +392,7 @@ export default function ReferralsView() {
                     <td><small>{row.feedback || row.relayStatus || "Pending"}</small></td>
                     <td>
                       <div className="referrals-row-actions">
-                        {row.pdfUrl ? <a className="referrals-mini-btn" href={backendHref(row.pdfUrl)} target="_blank" rel="noreferrer"><FileSignature size={13} /> Letter</a> : null}
+                        {row.pdfUrl ? <a className="referrals-mini-btn" href={backendHref(row.pdfUrl)} target="_blank" rel="noopener noreferrer"><FileSignature size={13} /> Letter</a> : null}
                         <button type="button" className="referrals-mini-btn" onClick={() => void transmitReferral(row)} disabled={saving === `tx-${row.id}`}><Send size={13} /> Relay</button>
                       </div>
                     </td>

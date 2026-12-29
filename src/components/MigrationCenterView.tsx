@@ -24,6 +24,7 @@ import { useLiveRefresh } from "../lib/liveRefresh";
 import { BarChartCard, ChartRow, DonutChartCard } from "./workspace/ModuleCharts";
 import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
 import { ModuleReferenceForms } from "./ModuleReferenceForms";
+import { StagedFormModal } from "./workspace/StagedFormModal";
 
 type MigrationRun = {
   id: string;
@@ -216,6 +217,7 @@ export function MigrationCenterView() {
   const [diagnosisText, setDiagnosisText] = useState("chest pain, likely cardiac");
   const [drugText, setDrugText] = useState("Panadol 500mg tabs");
   const [activePhaseIndex, setActivePhaseIndex] = useState(0);
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   useWorkspaceSectionSync({
     moduleId: 64,
@@ -694,13 +696,25 @@ export function MigrationCenterView() {
               <h2>Phase 1: Connect</h2>
               <p>Choose a source. File ingestion is connected to the live staging pipeline.</p>
             </div>
-            <button
-              type="button"
-              className="topbar-logout-btn"
-              onClick={() => window.open(`${API_BASE_URL}/migration/templates/patients.csv`, "_blank")}
-            >
-              <FileSpreadsheet size={16} /> Patient Template
-            </button>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="migration-primary-btn"
+                onClick={() => {
+                  setActivePhaseIndex(0);
+                  setWizardOpen(true);
+                }}
+              >
+                <Upload size={16} /> Open Migration Wizard
+              </button>
+              <button
+                type="button"
+                className="topbar-logout-btn"
+                onClick={() => window.open(`${API_BASE_URL}/migration/templates/patients.csv`, "_blank")}
+              >
+                <FileSpreadsheet size={16} /> Patient Template
+              </button>
+            </div>
           </div>
 
           <div className="migration-inline-actions" aria-label="Migration forms">
@@ -1038,6 +1052,205 @@ export function MigrationCenterView() {
           </div>
         </div>
       </section>
+
+      <StagedFormModal
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        moduleTitle="Legacy HMIS Migration"
+        moduleSubtitle="Governed 5-stage migration workflow"
+        stages={phases.map((p) => ({
+          key: p.key,
+          title: p.title,
+          subtitle: p.text,
+        }))}
+        activeStage={phases[boundedPhaseIndex].key}
+        onStageChange={(key) => {
+          const idx = phases.findIndex((p) => p.key === key);
+          if (idx >= 0) setActivePhaseIndex(idx);
+        }}
+        heading={`Stage ${boundedPhaseIndex + 1}: ${phases[boundedPhaseIndex].title}`}
+        description={phases[boundedPhaseIndex].text}
+        banner={{
+          label: "MIGRATION RUN",
+          title: activeRun ? `${activeRun.entity} · ${activeRun.status}` : "New Source Connection",
+          line: activeRun
+            ? `${activeRun.processedRecords || activeRun.stagedRecords || 0} / ${activeRun.totalRecords || 0} records`
+            : `${sourceSystem || sourceType} · ${entity}`,
+          chip: activeRun ? String(activeRun.status || "READY").toUpperCase() : "READY",
+          chipTone:
+            activeRun?.status === "COMPLETED"
+              ? "ok"
+              : activeRun?.status === "FAILED"
+                ? "bad"
+                : activeRun
+                  ? "mid"
+                  : "ok",
+        }}
+        onSubmit={boundedPhaseIndex === 0 ? uploadSource : undefined}
+        submitLabel={busy === "Connect" ? "Staging..." : "Connect & Stage Source"}
+        saving={Boolean(busy)}
+        error={error || null}
+        cancelLabel="Close"
+        footerExtra={
+          boundedPhaseIndex === 0 ? (
+            <button type="button" className="prf-btn" onClick={registerSource} disabled={Boolean(busy)}>
+              Register Read-Only Source
+            </button>
+          ) : null
+        }
+      >
+        {boundedPhaseIndex === 0 ? (
+          <div style={{ display: "grid", gap: "14px" }}>
+            <div className="migration-source-grid">
+              {sourceTypes.map((source) => (
+                <button
+                  key={source.id}
+                  type="button"
+                  className={`migration-source-card ${sourceType === source.id ? "active" : ""}`}
+                  onClick={() => setSourceType(source.id)}
+                >
+                  <source.icon size={18} />
+                  <strong>{source.label}</strong>
+                  <span>{source.detail}</span>
+                </button>
+              ))}
+            </div>
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Source system name</span>
+                <input value={sourceSystem} onChange={(event) => setSourceSystem(event.target.value)} />
+              </label>
+              <label className="module-form-field">
+                <span>Entity to migrate</span>
+                <select value={entity} onChange={(event) => setEntity(event.target.value)}>
+                  {entities.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label} - {item.dependency}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="module-form-field" style={{ gridColumn: "1 / -1" }}>
+                <span>Upload source export (CSV, Excel, JSON, XML, HL7)</span>
+                <input type="file" accept=".csv,.xlsx,.xls,.json,.xml,.hl7,.txt" onChange={setFile} />
+                <small>{selectedFile?.name || "No file chosen yet"}</small>
+              </label>
+            </div>
+          </div>
+        ) : boundedPhaseIndex === 1 ? (
+          <div style={{ display: "grid", gap: "14px" }}>
+            <div className="migration-metric-grid">
+              <div><span>Total records</span><strong>{activeRun?.totalRecords || 0}</strong></div>
+              <div><span>Staged safely</span><strong>{activeRun?.stagedRecords || 0}</strong></div>
+              <div><span>Source fields</span><strong>{activeRun?.sourceFields?.length || 0}</strong></div>
+              <div><span>Failures</span><strong>{activeRun?.failedRecords || errors.length}</strong></div>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button type="button" className="prf-btn pri" onClick={discoverSource} disabled={Boolean(busy) || !activeRun}>
+                Discover Schema
+              </button>
+            </div>
+            <div className="migration-discovery-list">
+              {sourceSchemas.length ? sourceSchemas.slice(0, 4).map((schema) => (
+                <div key={schema.id}>
+                  <strong>{schema.sourceTableName}</strong>
+                  <span>{schema.sourceRecordCount || 0} records · PK {schema.primaryKeyColumn || "not detected"}</span>
+                </div>
+              )) : <p className="migration-empty">Select a run and trigger schema discovery to inspect source columns.</p>}
+            </div>
+          </div>
+        ) : boundedPhaseIndex === 2 ? (
+          <div style={{ display: "grid", gap: "14px" }}>
+            <div className="migration-metric-grid">
+              <div><span>Direct</span><strong>{mappingStats.direct}</strong></div>
+              <div><span>Transformed</span><strong>{mappingStats.transformed}</strong></div>
+              <div><span>Needs review</span><strong>{mappingStats.missingTargets}</strong></div>
+              <div><span>Saved versions</span><strong>{mappingVersions.length}</strong></div>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button type="button" className="prf-btn pri" onClick={suggestMappings} disabled={Boolean(busy) || !activeRun}>
+                Auto-Map Fields
+              </button>
+              <button type="button" className="prf-btn" onClick={saveMappingVersion} disabled={Boolean(busy) || !activeRun}>
+                Save Mapping Version
+              </button>
+            </div>
+            <div className="migration-mapping-list">
+              {mappings.length ? mappings.slice(0, 8).map((mapping) => (
+                <div key={mapping.id}>
+                  <span>{mapping.sourceField}</span>
+                  <ArrowRight size={14} />
+                  <strong>{mapping.targetField}</strong>
+                  <small>{mapping.transformFunction || "direct"}</small>
+                </div>
+              )) : <p className="migration-empty">No mappings generated yet.</p>}
+            </div>
+          </div>
+        ) : boundedPhaseIndex === 3 ? (
+          <div style={{ display: "grid", gap: "14px" }}>
+            <div className={`migration-dryrun-gate ${dryRunReport?.gateStatus === "PASSED" ? "ok" : "blocked"}`}>
+              <div>
+                <strong>Dry-run live gate</strong>
+                <span>{dryRunReport ? `${dryRunReport.successRate}% success · ${dryRunReport.gateStatus}` : "Run dry validation to unlock live migration"}</span>
+              </div>
+              <b>{dryRunReport?.threshold || 99}% minimum</b>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button type="button" className="prf-btn pri" onClick={dryRun} disabled={Boolean(busy) || !activeRun}>
+                Run Dry Validation
+              </button>
+              <button type="button" className="prf-btn" onClick={reconcile} disabled={Boolean(busy) || !activeRun}>
+                Reconcile Counts
+              </button>
+            </div>
+            {errors.length > 0 ? (
+              <div className="migration-error-table">
+                {errors.slice(0, 6).map((row) => (
+                  <div key={row.id}>
+                    <strong>Row {row.sourceRow || "-"}</strong>
+                    <span>{row.error || row.action || "Validation issue"}</span>
+                    <button type="button" onClick={() => resolveError(row.id)} disabled={Boolean(busy)}>Resolve</button>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="migration-empty">No blocking validation exceptions.</p>}
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: "14px" }}>
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Cutover sign-off role</span>
+                <select value={signoffRole} onChange={(event) => setSignoffRole(event.target.value)}>
+                  <option>CLINICAL_LEADERSHIP</option>
+                  <option>IT</option>
+                  <option>FINANCE</option>
+                </select>
+              </label>
+              <div className="module-form-field">
+                <span>Approval status</span>
+                <strong>{cutover?.readyForCutover ? "Ready for go-forward" : `${cutover?.signoffs?.length || 0}/3 approvals`}</strong>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button type="button" className="prf-btn pri" onClick={liveRun} disabled={Boolean(busy) || !activeRun}>
+                Execute Live Migration
+              </button>
+              <button type="button" className="prf-btn" onClick={recordSignoff} disabled={Boolean(busy) || !activeRun}>
+                Record Sign-Off
+              </button>
+              <button type="button" className="prf-btn" onClick={startParallelRun} disabled={Boolean(busy) || !activeRun}>
+                Start Parallel Run
+              </button>
+              <button type="button" className="prf-btn" onClick={completeCutover} disabled={Boolean(busy) || !cutover?.readyForCutover || activeRun?.status !== "COMPLETED"}>
+                Certify Cutover
+              </button>
+              <button type="button" className="prf-btn ghost" onClick={rollback} disabled={Boolean(busy) || !activeRun}>
+                Rollback
+              </button>
+            </div>
+          </div>
+        )}
+      </StagedFormModal>
     </div>
   );
 }

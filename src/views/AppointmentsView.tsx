@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ModuleIcon } from "../components/layout/ModuleIcon";
 import { SimpleModulePlaceholder } from "../components/layout/SimpleModulePlaceholder";
 import { AppointmentForm } from "../components/appointments/AppointmentForm";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { api } from "../lib/api";
 import { setPatientQueueStatus } from "../lib/patientQueueState";
 import { useLiveRefresh } from "../lib/liveRefresh";
@@ -628,49 +629,62 @@ export default function AppointmentsView() {
         }}
       />
 
-      {waitingListOpen ? (
-        <div className="module-modal-backdrop" onClick={() => setWaitingListOpen(false)}>
-          <aside className="workflow-waiting-panel" onClick={(event) => event.stopPropagation()}>
-            <div className="workflow-waiting-panel-head">
-              <div>
-                <h3>Waiting List</h3>
-                <p>{waitingListRows.length} patient{waitingListRows.length === 1 ? "" : "s"} queued to Appointments.</p>
-                <label className="workflow-waiting-date">Check-in date
-                  <input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} />
-                </label>
+      <StagedFormModal
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        moduleTitle="Appointments Queue"
+        moduleSubtitle="Patient waiting list & check-in"
+        stages={[
+          { key: "waiting", title: "Waiting List", subtitle: `${waitingListRows.length} queued` },
+        ]}
+        activeStage="waiting"
+        heading="Appointments Waiting List"
+        description={`${waitingListRows.length} patient${waitingListRows.length === 1 ? "" : "s"} queued to Appointments.`}
+        banner={{
+          label: "APPOINTMENTS QUEUE",
+          title: `${waitingListRows.length} Waiting`,
+          line: `Check-in date: ${waitingCheckInDate}`,
+          chip: waitingListLoading ? "SYNCING" : waitingListRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: waitingListRows.length > 0 ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <button type="button" className="prf-btn" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>
+            {waitingListLoading ? "Refreshing..." : "Refresh Queue"}
+          </button>
+        }
+      >
+        <div className="workflow-waiting-panel-body" style={{ display: "grid", gap: "12px" }}>
+          <label className="workflow-waiting-date" style={{ maxWidth: "240px" }}>
+            Check-in date
+            <input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} />
+          </label>
+          {waitingListLoading ? (
+            <div className="pv-empty">Loading queued patients...</div>
+          ) : waitingListRows.length === 0 ? (
+            <div className="pv-empty">No queued patients for Appointments.</div>
+          ) : (
+            waitingListRows.map((row) => (
+              <div key={String(row?.tokenId || row?.tokenNumber || row?.patientId)} className="workflow-waiting-item">
+                <div className="workflow-waiting-copy">
+                  <strong>{String(row?.patientName || "Queued patient")}</strong>
+                  <span>{String(row?.tokenNumber || "")} · {String(row?.priority || "WAITING")}</span>
+                </div>
+                <div className="workflow-waiting-actions">
+                  <button
+                    type="button"
+                    className="patient-search-checkin workflow-waiting-checkin"
+                    onClick={() => checkInQueuedAppointmentPatient(row, waitingCheckInDate)}
+                  >
+                    {checkedInQueuePatients[String(row?.patientId || "")] ? "Checked In" : "Check In"}
+                  </button>
+                </div>
               </div>
-              <button type="button" className="workflow-waiting-close" onClick={() => setWaitingListOpen(false)}>
-                ×
-              </button>
-            </div>
-            <div className="workflow-waiting-panel-body">
-              {waitingListLoading ? (
-                <div className="pv-empty">Loading queued patients...</div>
-              ) : waitingListRows.length === 0 ? (
-                <div className="pv-empty">No queued patients for Appointments.</div>
-              ) : (
-                waitingListRows.map((row) => (
-                  <div key={String(row?.tokenId || row?.tokenNumber || row?.patientId)} className="workflow-waiting-item">
-                    <div className="workflow-waiting-copy">
-                      <strong>{String(row?.patientName || "Queued patient")}</strong>
-                      <span>{String(row?.tokenNumber || "")} · {String(row?.priority || "WAITING")}</span>
-                    </div>
-                    <div className="workflow-waiting-actions">
-                      <button
-                        type="button"
-                        className="patient-search-checkin workflow-waiting-checkin"
-                        onClick={() => checkInQueuedAppointmentPatient(row, waitingCheckInDate)}
-                      >
-                        {checkedInQueuePatients[String(row?.patientId || "")] ? "Checked In" : "Check In"}
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </aside>
+            ))
+          )}
         </div>
-      ) : null}
+      </StagedFormModal>
 
       {notice ? (
         <div className={`module-notice-toast is-${noticeTone(notice)}`} role="status" aria-live="polite">

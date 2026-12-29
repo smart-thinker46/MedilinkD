@@ -589,49 +589,68 @@ export default function PhysiotherapyView() {
         </div>
       ) : null}
 
-      {workflowPopup ? (
-        <div className="physio-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>
-          <section className="physio-workflow-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-            <header>
-              <div>
-                <span>PHYSIOTHERAPY WORKFLOW</span>
-                <h2>{workflowPopup === "monitor" ? "Monitor Patient" : workflowPopup === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2>
-                <p>{workflowPopup === "monitor" ? "Select an active referral to open the rehabilitation workspace." : workflowPopup === "waiting" ? "Patients currently queued for Physiotherapy." : "Route a registered patient to the Physiotherapy service point."}</p>
-              </div>
-              <button type="button" onClick={() => setWorkflowPopup("")} aria-label="Close physiotherapy workflow popup"><X size={17} /></button>
-            </header>
-            <div className="physio-workflow-body">
-              {workflowPopup === "monitor" ? (
-                <div className="physio-workflow-list">
-                  {referrals.length ? referrals.slice(0, 50).map((row) => (
-                    <button type="button" key={row.referralId} onClick={() => { selectReferral(row); setWorkflowPopup(""); }}>
-                      <strong>{row.patientName || "Patient"}</strong>
-                      <span>{row.diagnosis || "No diagnosis"} · {row.status || "PENDING"}</span>
-                    </button>
-                  )) : <p className="physio-workflow-note">No physiotherapy referrals were returned.</p>}
-                </div>
-              ) : null}
-              {workflowPopup === "waiting" ? (
-                <div className="physio-workflow-list">
-                  <label className="physio-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>
-                  {workflowLoading ? <p className="physio-workflow-note">Loading waiting list...</p> : waitingRows.length ? waitingRows.map((row, index) => (
-                    <div className="physio-workflow-list-item" key={row.id || row.tokenId || row.tokenNumber || index}>
-                      <button type="button" onClick={() => { const referral = referrals.find((item) => item.patientId === row.patientId); if (referral) selectReferral(referral); setWorkflowPopup(""); }}><strong>{row.patientName || row.name || row.patientCode || row.patientId || "Patient"}</strong><span>{row.tokenNumber || row.token || "-"} · {row.status || "WAITING"}{row.sourceModule || row.source ? ` · From ${row.sourceModule || row.source}` : ""}</span></button>
-                      <button type="button" className="physio-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button>
-                    </div>
-                  )) : <p className="physio-workflow-note">No patients are waiting for Physiotherapy.</p>}
-                </div>
-              ) : null}
-              {workflowPopup === "queue" ? (
-                <form className="physio-workflow-form" onSubmit={queueSelectedPatient}>
-                  <label><span>Registered patient</span><select value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)} required><option value="">Select a patient</option>{patientOptions.map((patient) => <option key={patient.id} value={patient.id}>{patient.label}</option>)}</select></label>
-                  <footer><button type="button" className="nursing-secondary-btn" onClick={() => setWorkflowPopup("")}>Cancel</button><button type="submit" className="nursing-action-btn" disabled={saving === "queue-patient"}>{saving === "queue-patient" ? "Queueing..." : "Queue Patient"}</button></footer>
-                </form>
-              ) : null}
+      <StagedFormModal
+        open={Boolean(workflowPopup)}
+        onClose={() => setWorkflowPopup("")}
+        moduleTitle="Physiotherapy Workflow"
+        moduleSubtitle="Rehabilitation & therapy workspace"
+        stages={[
+          { key: "monitor", title: "Monitor Patient", subtitle: "Open active referral" },
+          { key: "waiting", title: "Waiting List", subtitle: `${waitingRows.length} queued` },
+          { key: "queue", title: "Queue Patient", subtitle: "Route to Physiotherapy" },
+        ]}
+        activeStage={workflowPopup || "monitor"}
+        onStageChange={(stage) => setWorkflowPopup(stage as "monitor" | "waiting" | "queue")}
+        heading={workflowPopup === "monitor" ? "Monitor Patient" : workflowPopup === "waiting" ? "Open Waiting List" : "Queue Patient"}
+        description={workflowPopup === "monitor" ? "Select an active referral to open the rehabilitation workspace." : workflowPopup === "waiting" ? "Patients currently queued for Physiotherapy." : "Route a registered patient to the Physiotherapy service point."}
+        banner={{
+          label: "PHYSIOTHERAPY WORKFLOW",
+          title: workflowPopup === "waiting" ? `${waitingRows.length} Waiting` : workflowPopup === "queue" ? "Queue Intake" : `${referrals.length} Referrals`,
+          line: "Physiotherapy & Rehab service point",
+          chip: workflowLoading ? "SYNCING" : "ACTIVE",
+          chipTone: "ok",
+        }}
+        onSubmit={workflowPopup === "queue" ? queueSelectedPatient : undefined}
+        submitLabel={saving === "queue-patient" ? "Queueing..." : "Queue Patient"}
+        saving={saving === "queue-patient"}
+        cancelLabel={workflowPopup === "queue" ? "Cancel" : "Close"}
+        hidePrevNext
+      >
+        <div className="physio-workflow-body" style={{ padding: 0 }}>
+          {workflowPopup === "monitor" ? (
+            <div className="physio-workflow-list">
+              {referrals.length ? referrals.slice(0, 50).map((row) => (
+                <button type="button" key={row.referralId} onClick={() => { selectReferral(row); setWorkflowPopup(""); }}>
+                  <strong>{row.patientName || "Patient"}</strong>
+                  <span>{row.diagnosis || "No diagnosis"} · {row.status || "PENDING"}</span>
+                </button>
+              )) : <p className="physio-workflow-note">No physiotherapy referrals were returned.</p>}
             </div>
-          </section>
+          ) : null}
+          {workflowPopup === "waiting" ? (
+            <div className="physio-workflow-list">
+              <label className="physio-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>
+              {workflowLoading ? <p className="physio-workflow-note">Loading waiting list...</p> : waitingRows.length ? waitingRows.map((row, index) => (
+                <div className="physio-workflow-list-item" key={row.id || row.tokenId || row.tokenNumber || index}>
+                  <button type="button" onClick={() => { const referral = referrals.find((item) => item.patientId === row.patientId); if (referral) selectReferral(referral); setWorkflowPopup(""); }}><strong>{row.patientName || row.name || row.patientCode || row.patientId || "Patient"}</strong><span>{row.tokenNumber || row.token || "-"} · {row.status || "WAITING"}{row.sourceModule || row.source ? ` · From ${row.sourceModule || row.source}` : ""}</span></button>
+                  <button type="button" className="physio-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button>
+                </div>
+              )) : <p className="physio-workflow-note">No patients are waiting for Physiotherapy.</p>}
+            </div>
+          ) : null}
+          {workflowPopup === "queue" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Registered patient *</span>
+                <select value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)} required>
+                  <option value="">Select a patient</option>
+                  {patientOptions.map((patient) => <option key={patient.id} value={patient.id}>{patient.label}</option>)}
+                </select>
+              </label>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </StagedFormModal>
 
       <div className="pv-search-bar physio-filter-bar physio-top-filter-bar">
         <div className="pv-search-wrap">

@@ -26,6 +26,7 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import {
   ActionOverflowMenu,
   StatusBadge,
@@ -2231,55 +2232,43 @@ export default function NursingView() {
           </div>
         </section>
 
-        {selectedVisit ? (
-        <div
-          className="nursing-care-modal-backdrop"
-          role="presentation"
-          onMouseDown={() => setSelectedVisit(null)}
-        >
-        <section
-          className="nursing-care-panel nursing-care-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="nursing-care-modal-title"
-          onMouseDown={(event) => event.stopPropagation()}
-        >
-          <div className="nursing-care-header">
-            <div className="nursing-care-header-meta">
-              <span>Selected Patient · Nursing Care Board</span>
-              <strong id="nursing-care-modal-title">{`${patientName(selectedVisit)} | ${patientMrn(selectedVisit)}`}</strong>
-            </div>
-            <div className="nursing-care-header-actions">
-              {selectedAssignment ? (
-                <StatusBadge
-                  label={`RN: ${selectedAssignment.assignedToNurseName} (${selectedAssignment.shiftName})`}
-                  tone="success"
-                />
-              ) : null}
-              {selectedAssignment ? (
-                <button
-                  type="button"
-                  className="ml-btn ml-btn-sm ml-btn-danger"
-                  onClick={() => void releasePatientAssignment(selectedAssignment.assignmentId)}
-                  disabled={saving === "release-assign"}
-                >
-                  Release RN
-                </button>
-              ) : null}
-              <StatusBadge label={selectedVisit?.visitType || "Nursing"} tone="info" />
+        <StagedFormModal
+          open={Boolean(selectedVisit)}
+          onClose={() => setSelectedVisit(null)}
+          moduleTitle="Nursing Care Board"
+          moduleSubtitle={selectedVisit ? `${patientName(selectedVisit)} | ${patientMrn(selectedVisit)}` : "Patient clinical workspace"}
+          stages={VALID_TABS.map((key) => ({
+            key,
+            title: SECTION_META[key]?.title?.split(" ")[0] || key,
+            subtitle: SECTION_META[key]?.subtitle || "",
+          }))}
+          activeStage={activeTab}
+          onStageChange={(stage) => setActiveTab(stage as typeof activeTab)}
+          heading={selectedVisit ? `${patientName(selectedVisit)} | ${patientMrn(selectedVisit)}` : "Nursing Care Board"}
+          description={selectedVisit ? `Visit ${String(selectedVisit.id || "").slice(0, 12)} · ${selectedVisit.status || "OPEN"} · ${selectedVisit.visitType || "Nursing"}` : ""}
+          banner={{
+            label: "PATIENT CARE BOARD",
+            title: selectedVisit ? patientName(selectedVisit) : "No patient selected",
+            line: selectedAssignment ? `RN: ${selectedAssignment.assignedToNurseName} (${selectedAssignment.shiftName})` : "Unassigned RN",
+            chip: selectedVisit?.visitType || "NURSING",
+            chipTone: selectedAllergies.length > 0 ? "bad" : "ok",
+          }}
+          cancelLabel="Close Care Board"
+          hidePrevNext
+          footerExtra={
+            selectedAssignment ? (
               <button
                 type="button"
-                className="nursing-care-close"
-                onClick={() => setSelectedVisit(null)}
-                aria-label="Close patient care board"
-                title="Close patient care board"
+                className="prf-btn"
+                onClick={() => void releasePatientAssignment(selectedAssignment.assignmentId)}
+                disabled={saving === "release-assign"}
               >
-                <X size={17} />
+                Release RN
               </button>
-            </div>
-          </div>
-
-          <div className="nursing-care-modal-body">
+            ) : null
+          }
+        >
+          <div className="nursing-care-modal-body" style={{ padding: 0 }}>
           {selectedVisit ? (
             <div className="nursing-patient-context-bar">
               <div>
@@ -2809,9 +2798,7 @@ export default function NursingView() {
             ) : null}
           </div>
           </div>
-        </section>
-        </div>
-        ) : null}
+        </StagedFormModal>
       </div>
 
       {/* ─── POPUP DIALOGS FOR ALL NURSING DATA-ENTRY WORKFLOWS ─── */}

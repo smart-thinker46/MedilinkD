@@ -4808,7 +4808,7 @@ function SettingsView({
               className="btn-primary"
               href={MARKETING_PRICING_URL}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               onClick={(event) => {
                 event.preventDefault();
                 void openExternalUrl(MARKETING_PRICING_URL);
@@ -5769,7 +5769,7 @@ function LicenseActivationScreen({
           <a
             href={MARKETING_PRICING_URL}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             onClick={(event) => {
               event.preventDefault();
               void openExternalUrl(MARKETING_PRICING_URL);

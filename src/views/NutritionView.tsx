@@ -485,57 +485,76 @@ export default function NutritionView() {
         </div>
       ) : null}
 
-      {workflowPopup ? (
-        <div className="nutrition-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>
-          <section className="nutrition-workflow-modal" role="dialog" aria-modal="true" aria-labelledby="nutrition-workflow-title" onClick={(event) => event.stopPropagation()}>
-            <header>
-              <div>
-                <span>NUTRITION WORKSPACE</span>
-                <h2 id="nutrition-workflow-title">{workflowPopup === "monitor" ? "Monitor nutrition patients" : workflowPopup === "waiting" ? "Nutrition waiting list" : "Queue a patient"}</h2>
-                <p>{workflowPopup === "monitor" ? "Select an active nutrition episode to open its clinical workspace." : workflowPopup === "waiting" ? "Review patients sent to Nutrition from another service and check them in." : "Send a registered patient to the Nutrition queue without leaving this module."}</p>
-              </div>
-              <button type="button" aria-label="Close nutrition workspace" onClick={() => setWorkflowPopup("")}><X size={17} /></button>
-            </header>
-            <div className="nutrition-workflow-body">
-              {workflowPopup === "monitor" ? (
-                <div className="nutrition-workflow-list">
-                  {assessments.length ? assessments.slice(0, 50).map((row) => (
-                    <button key={row.id} type="button" onClick={() => { setSelectedAssessmentId(row.id); setWorkflowPopup(""); }}>
-                      <strong>{patientLabel(row.patientId)}</strong>
-                      <span>{row.diagnosis || "Nutrition assessment"} · {row.riskCategory || "LOW"} risk · {formatDateTime(row.assessedAt || row.createdAt)}</span>
-                    </button>
-                  )) : <p className="nutrition-workflow-note">No nutrition assessments are available to monitor.</p>}
-                </div>
-              ) : null}
-              {workflowPopup === "waiting" ? (
-                <div>
-                  <label className="nutrition-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>
-                  {workflowLoading ? <p className="nutrition-workflow-note">Loading Nutrition waiting list...</p> : waitingRows.length ? (
-                    <div className="nutrition-workflow-list">
-                      {waitingRows.map((row, index) => {
-                        const key = row.id || row.tokenId || row.tokenNumber || index;
-                        return <div className="nutrition-workflow-list-item" key={key}>
-                          <button type="button" onClick={() => { const matching = assessments.find((assessment) => assessment.patientId === row.patientId); if (matching) setSelectedAssessmentId(matching.id); setWorkflowPopup(""); }}>
-                            <strong>{row.patientName || row.patientCode || patientLabel(row.patientId)}</strong>
-                            <span>Token {row.tokenNumber || row.token || "-"} · {row.status || "WAITING"} · From {row.sourceModule || row.departmentName || row.departmentId || "another service"}</span>
-                          </button>
-                          <button type="button" className="nutrition-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button>
-                        </div>;
-                      })}
-                    </div>
-                  ) : <p className="nutrition-workflow-note">No patients are currently waiting for Nutrition.</p>}
-                </div>
-              ) : null}
-              {workflowPopup === "queue" ? (
-                <form className="nutrition-workflow-form" onSubmit={queueSelectedPatient}>
-                  <label><span>Registered patient</span><select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}><option value="">Select a patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></label>
-                  <footer><button type="button" className="nursing-secondary-btn" onClick={() => setWorkflowPopup("")}>Cancel</button><button type="submit" className="nursing-action-btn" disabled={saving === "queue-patient"}><Send size={15} /> {saving === "queue-patient" ? "Queueing..." : "Queue Patient"}</button></footer>
-                </form>
-              ) : null}
+      <StagedFormModal
+        open={Boolean(workflowPopup)}
+        onClose={() => setWorkflowPopup("")}
+        moduleTitle="Nutrition Workspace"
+        moduleSubtitle="Dietetics & nutrition workflow"
+        stages={[
+          { key: "monitor", title: "Monitor Patients", subtitle: "Open active episode" },
+          { key: "waiting", title: "Waiting List", subtitle: `${waitingRows.length} queued` },
+          { key: "queue", title: "Queue Patient", subtitle: "Route to Nutrition" },
+        ]}
+        activeStage={workflowPopup || "monitor"}
+        onStageChange={(stage) => setWorkflowPopup(stage as "monitor" | "waiting" | "queue")}
+        heading={workflowPopup === "monitor" ? "Monitor Nutrition Patients" : workflowPopup === "waiting" ? "Nutrition Waiting List" : "Queue a Patient"}
+        description={workflowPopup === "monitor" ? "Select an active nutrition episode to open its clinical workspace." : workflowPopup === "waiting" ? "Review patients sent to Nutrition from another service and check them in." : "Send a registered patient to the Nutrition queue without leaving this module."}
+        banner={{
+          label: "NUTRITION WORKSPACE",
+          title: workflowPopup === "waiting" ? `${waitingRows.length} Waiting` : workflowPopup === "queue" ? "Queue Intake" : `${assessments.length} Episodes`,
+          line: "Nutrition & Dietetics service point",
+          chip: workflowLoading ? "SYNCING" : "ACTIVE",
+          chipTone: "ok",
+        }}
+        onSubmit={workflowPopup === "queue" ? queueSelectedPatient : undefined}
+        submitLabel={saving === "queue-patient" ? "Queueing..." : "Queue Patient"}
+        saving={saving === "queue-patient"}
+        cancelLabel={workflowPopup === "queue" ? "Cancel" : "Close"}
+        hidePrevNext
+      >
+        <div className="nutrition-workflow-body" style={{ padding: 0 }}>
+          {workflowPopup === "monitor" ? (
+            <div className="nutrition-workflow-list">
+              {assessments.length ? assessments.slice(0, 50).map((row) => (
+                <button key={row.id} type="button" onClick={() => { setSelectedAssessmentId(row.id); setWorkflowPopup(""); }}>
+                  <strong>{patientLabel(row.patientId)}</strong>
+                  <span>{row.diagnosis || "Nutrition assessment"} · {row.riskCategory || "LOW"} risk · {formatDateTime(row.assessedAt || row.createdAt)}</span>
+                </button>
+              )) : <p className="nutrition-workflow-note">No nutrition assessments are available to monitor.</p>}
             </div>
-          </section>
+          ) : null}
+          {workflowPopup === "waiting" ? (
+            <div>
+              <label className="nutrition-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>
+              {workflowLoading ? <p className="nutrition-workflow-note">Loading Nutrition waiting list...</p> : waitingRows.length ? (
+                <div className="nutrition-workflow-list">
+                  {waitingRows.map((row, index) => {
+                    const key = row.id || row.tokenId || row.tokenNumber || index;
+                    return <div className="nutrition-workflow-list-item" key={key}>
+                      <button type="button" onClick={() => { const matching = assessments.find((assessment) => assessment.patientId === row.patientId); if (matching) setSelectedAssessmentId(matching.id); setWorkflowPopup(""); }}>
+                        <strong>{row.patientName || row.patientCode || patientLabel(row.patientId)}</strong>
+                        <span>Token {row.tokenNumber || row.token || "-"} · {row.status || "WAITING"} · From {row.sourceModule || row.departmentName || row.departmentId || "another service"}</span>
+                      </button>
+                      <button type="button" className="nutrition-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button>
+                    </div>;
+                  })}
+                </div>
+              ) : <p className="nutrition-workflow-note">No patients are currently waiting for Nutrition.</p>}
+            </div>
+          ) : null}
+          {workflowPopup === "queue" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Registered patient *</span>
+                <select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}>
+                  <option value="">Select a patient</option>
+                  {patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}
+                </select>
+              </label>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </StagedFormModal>
 
       <div className="pv-search-bar nutrition-filter-bar nutrition-top-filter-bar">
         <div className="pv-search-wrap">

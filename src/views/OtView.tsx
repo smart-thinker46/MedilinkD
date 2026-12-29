@@ -901,20 +901,34 @@ export default function OtView() {
         </div>
       ) : null}
 
-      {waitingListOpen ? (
-        <div className="module-form-overlay" role="dialog" aria-modal="true" aria-labelledby="ot-waiting-title">
-          <div className="module-form-panel module-form-modal ot-modal ot-waiting-modal">
-            <div className="module-form-header"><div className="module-form-icon"><ClipboardCheck size={20} /></div><div><p className="module-form-kicker">OPERATING THEATRE QUEUE</p><h3 id="ot-waiting-title" className="module-form-title">Open Waiting List</h3></div><button type="button" className="module-form-close" onClick={() => setWaitingListOpen(false)} aria-label="Close waiting list"><X size={18} /></button></div>
-            <div className="module-form-body">
-              <p className="pv-subtitle">Patients currently queued to the Operating Theatre service point.</p>
-              <div className="pv-table-wrap"><table className="pv-table"><thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead><tbody>
-                {waitingListLoading ? <tr><td colSpan={5} className="pv-empty">Loading theatre waiting list...</td></tr> : waitingListRows.length === 0 ? <tr><td colSpan={5} className="pv-empty">No patients are waiting for Operating Theatre.</td></tr> : waitingListRows.map((row, index) => <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}><td>{row.tokenNumber || "-"}</td><td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td><td>{row.priority || "GENERAL"}</td><td>{row.issuedAt ? formatDateTime(row.issuedAt) : "-"}</td><td>{row.status || "WAITING"}</td></tr>)}
-              </tbody></table></div>
-            </div>
-            <div className="module-form-footer"><button type="button" className="form-btn form-btn-cancel" onClick={() => setWaitingListOpen(false)}>Close</button><button type="button" className="form-btn form-btn-primary" onClick={loadWaitingList} disabled={waitingListLoading}><RefreshCw size={15} /> Refresh</button></div>
-          </div>
-        </div>
-      ) : null}
+      <StagedFormModal
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        moduleTitle="Operating Theatre Queue"
+        moduleSubtitle="Scheduled & pending theatre patients"
+        stages={[{ key: "waiting", title: "Waiting List", subtitle: `${waitingListRows.length} queued` }]}
+        activeStage="waiting"
+        heading="Operating Theatre Waiting List"
+        description="Patients currently queued to the Operating Theatre service point."
+        banner={{
+          label: "THEATRE QUEUE",
+          title: `${waitingListRows.length} Waiting`,
+          line: "Operating Theatre service point",
+          chip: waitingListLoading ? "SYNCING" : waitingListRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: waitingListRows.length > 0 ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <button type="button" className="prf-btn" onClick={loadWaitingList} disabled={waitingListLoading}>
+            <RefreshCw size={14} style={{ marginRight: 5 }} /> {waitingListLoading ? "Refreshing..." : "Refresh"}
+          </button>
+        }
+      >
+        <div className="pv-table-wrap"><table className="pv-table"><thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead><tbody>
+          {waitingListLoading ? <tr><td colSpan={5} className="pv-empty">Loading theatre waiting list...</td></tr> : waitingListRows.length === 0 ? <tr><td colSpan={5} className="pv-empty">No patients are waiting for Operating Theatre.</td></tr> : waitingListRows.map((row, index) => <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}><td>{row.tokenNumber || "-"}</td><td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td><td>{row.priority || "GENERAL"}</td><td>{row.issuedAt ? formatDateTime(row.issuedAt) : "-"}</td><td>{row.status || "WAITING"}</td></tr>)}
+        </tbody></table></div>
+      </StagedFormModal>
 
       <div className="ot-stats-grid">
         {statCards.map((card) => {

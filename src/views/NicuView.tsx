@@ -1111,20 +1111,34 @@ export default function NicuView() {
         </div>
       </header>
 
-      {waitingListOpen ? (
-        <div className="module-form-overlay">
-          <section className="module-form-panel icu-modal" role="dialog" aria-modal="true" aria-labelledby="nicu-waiting-title">
-            <div className="module-form-header"><div className="module-form-icon"><ClipboardCheck size={20} /></div><div><p className="module-form-kicker">NICU QUEUE</p><h3 id="nicu-waiting-title" className="module-form-title">Open Waiting List</h3></div><button type="button" className="module-form-close" onClick={() => setWaitingListOpen(false)} aria-label="Close waiting list"><X size={18} /></button></div>
-            <div className="module-form-body">
-              <p className="pv-subtitle">Patients currently queued to the NICU service point.</p>
-              <div className="pv-table-wrap"><table className="pv-table"><thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead><tbody>
-                {waitingListLoading ? <tr><td colSpan={5} className="pv-empty">Loading NICU waiting list...</td></tr> : waitingListRows.length === 0 ? <tr><td colSpan={5} className="pv-empty">No patients are waiting for NICU.</td></tr> : waitingListRows.map((row, index) => <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}><td>{row.tokenNumber || "-"}</td><td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td><td>{row.priority || "GENERAL"}</td><td>{row.issuedAt ? fmtDate(row.issuedAt) : "-"}</td><td>{row.status || "WAITING"}</td></tr>)}
-              </tbody></table></div>
-            </div>
-            <div className="module-form-footer"><button type="button" className="icu-btn is-neutral" onClick={() => setWaitingListOpen(false)}>Close</button><button type="button" className="icu-btn is-info" onClick={loadWaitingList} disabled={waitingListLoading}><RefreshCw size={15} /> Refresh</button></div>
-          </section>
-        </div>
-      ) : null}
+      <StagedFormModal
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        moduleTitle="NICU Queue"
+        moduleSubtitle="Neonatal intensive care waiting list"
+        stages={[{ key: "waiting", title: "Waiting List", subtitle: `${waitingListRows.length} queued` }]}
+        activeStage="waiting"
+        heading="NICU Waiting List"
+        description="Patients currently queued to the NICU service point."
+        banner={{
+          label: "NICU QUEUE",
+          title: `${waitingListRows.length} Waiting`,
+          line: "Neonatal ICU service point",
+          chip: waitingListLoading ? "SYNCING" : waitingListRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: waitingListRows.length > 0 ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <button type="button" className="prf-btn" onClick={loadWaitingList} disabled={waitingListLoading}>
+            <RefreshCw size={14} style={{ marginRight: 5 }} /> {waitingListLoading ? "Refreshing..." : "Refresh"}
+          </button>
+        }
+      >
+        <div className="pv-table-wrap"><table className="pv-table"><thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead><tbody>
+          {waitingListLoading ? <tr><td colSpan={5} className="pv-empty">Loading NICU waiting list...</td></tr> : waitingListRows.length === 0 ? <tr><td colSpan={5} className="pv-empty">No patients are waiting for NICU.</td></tr> : waitingListRows.map((row, index) => <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}><td>{row.tokenNumber || "-"}</td><td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td><td>{row.priority || "GENERAL"}</td><td>{row.issuedAt ? fmtDate(row.issuedAt) : "-"}</td><td>{row.status || "WAITING"}</td></tr>)}
+        </tbody></table></div>
+      </StagedFormModal>
 
       {loadError ? (
         <WorkspaceErrorBanner

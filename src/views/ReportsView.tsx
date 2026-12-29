@@ -210,7 +210,24 @@ export default function ReportsPage() {
       if (format === "pdf") {
         const printWindow = window.open("", "_blank");
         if (!printWindow) throw new Error("Allow pop-ups to print the hospital report.");
-        printWindow.document.open(); printWindow.document.write(response.data?.content || "<p>No report data.</p>"); printWindow.document.close();
+        printWindow.opener = null;
+        const rawContent = String(response.data?.content || "<p>No report data.</p>");
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(rawContent, "text/html");
+        doc.querySelectorAll("script,iframe,object,embed,link,meta,base,form").forEach((el) => el.remove());
+        doc.querySelectorAll("*").forEach((el) => {
+          for (const attr of Array.from(el.attributes)) {
+            const name = attr.name.toLowerCase();
+            if (name.startsWith("on") || name === "srcdoc") {
+              el.removeAttribute(attr.name);
+            } else if (["href", "src", "action", "formaction"].includes(name) && /^(javascript|vbscript|data):/i.test(attr.value.trim())) {
+              el.removeAttribute(attr.name);
+            }
+          }
+        });
+        printWindow.document.open();
+        printWindow.document.write(`<!DOCTYPE html><html><head>${doc.head.innerHTML}</head><body>${doc.body.innerHTML}</body></html>`);
+        printWindow.document.close();
       } else if (format === "xlsx") {
         downloadBase64(response.data?.content || "", response.data?.filename || `medilink-${reportType}.xlsx`, response.data?.mimeType || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       } else {

@@ -467,20 +467,34 @@ export default function IcuView() {
         </div>
       ) : null}
 
-      {waitingListOpen ? (
-        <div className="module-form-overlay">
-          <section className="module-form-panel icu-modal" role="dialog" aria-modal="true" aria-labelledby="icu-waiting-title">
-            <div className="module-form-header"><div className="module-form-icon"><ClipboardCheck size={20} /></div><div><p className="module-form-kicker">ICU QUEUE</p><h3 id="icu-waiting-title" className="module-form-title">Open Waiting List</h3></div><button type="button" className="module-form-close" onClick={() => setWaitingListOpen(false)}><X size={18} /></button></div>
-            <div className="module-form-body">
-              <p className="pv-subtitle">Patients currently queued to the ICU service point.</p>
-              <div className="pv-table-wrap"><table className="pv-table"><thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead><tbody>
-                {waitingListLoading ? <tr><td colSpan={5} className="pv-empty">Loading ICU waiting list...</td></tr> : waitingListRows.length === 0 ? <tr><td colSpan={5} className="pv-empty">No patients are waiting for ICU.</td></tr> : waitingListRows.map((row, index) => <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}><td>{row.tokenNumber || "-"}</td><td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td><td>{row.priority || "GENERAL"}</td><td>{row.issuedAt ? fmt(row.issuedAt) : "-"}</td><td>{row.status || "WAITING"}</td></tr>)}
-              </tbody></table></div>
-            </div>
-            <div className="module-form-footer"><button type="button" className="icu-btn is-neutral" onClick={() => setWaitingListOpen(false)}>Close</button><button type="button" className="icu-btn is-info" onClick={loadWaitingList} disabled={waitingListLoading}><RefreshCw size={15} /> Refresh</button></div>
-          </section>
-        </div>
-      ) : null}
+      <StagedFormModal
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        moduleTitle="ICU Queue"
+        moduleSubtitle="Critical care waiting list"
+        stages={[{ key: "waiting", title: "Waiting List", subtitle: `${waitingListRows.length} queued` }]}
+        activeStage="waiting"
+        heading="ICU Waiting List"
+        description="Patients currently queued to the ICU service point."
+        banner={{
+          label: "ICU QUEUE",
+          title: `${waitingListRows.length} Waiting`,
+          line: "Intensive Care Unit service point",
+          chip: waitingListLoading ? "SYNCING" : waitingListRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: waitingListRows.length > 0 ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <button type="button" className="prf-btn" onClick={loadWaitingList} disabled={waitingListLoading}>
+            <RefreshCw size={14} style={{ marginRight: 5 }} /> {waitingListLoading ? "Refreshing..." : "Refresh"}
+          </button>
+        }
+      >
+        <div className="pv-table-wrap"><table className="pv-table"><thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead><tbody>
+          {waitingListLoading ? <tr><td colSpan={5} className="pv-empty">Loading ICU waiting list...</td></tr> : waitingListRows.length === 0 ? <tr><td colSpan={5} className="pv-empty">No patients are waiting for ICU.</td></tr> : waitingListRows.map((row, index) => <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}><td>{row.tokenNumber || "-"}</td><td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td><td>{row.priority || "GENERAL"}</td><td>{row.issuedAt ? fmt(row.issuedAt) : "-"}</td><td>{row.status || "WAITING"}</td></tr>)}
+        </tbody></table></div>
+      </StagedFormModal>
 
       <div className="icu-stats-grid">
         {statCards.map((card) => {

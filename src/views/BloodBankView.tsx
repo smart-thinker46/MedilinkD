@@ -1999,48 +1999,53 @@ export default function BloodBankView() {
         </StagedFormModal>
       ) : null}
 
-      {waitingListOpen ? (
-        <div className="module-form-overlay" role="dialog" aria-modal="true" aria-labelledby="bloodbank-waiting-title">
-          <section className="module-form-panel module-form-modal">
-            <div className="module-form-header">
-              <div>
-                <p className="module-form-kicker">BLOOD BANK QUEUE</p>
-                <h3 id="bloodbank-waiting-title" className="module-form-title">Waiting List</h3>
-              </div>
-              <button type="button" className="module-form-close" onClick={() => setWaitingListOpen(false)} aria-label="Close waiting list">×</button>
-            </div>
-            <div className="module-form-body">
-              <p className="pv-subtitle">Patients currently queued for Blood Bank services.</p>
-              <div className="pv-table-wrap">
-                <table className="pv-table">
-                  <thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead>
-                  <tbody>
-                    {waitingListLoading ? (
-                      <tr><td colSpan={5} className="pv-empty">Loading Blood Bank waiting list...</td></tr>
-                    ) : waitingListRows.length === 0 ? (
-                      <tr><td colSpan={5} className="pv-empty">No patients are waiting in the Blood Bank queue.</td></tr>
-                    ) : (
-                      waitingListRows.map((row, index) => (
-                        <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}>
-                          <td>{row.tokenNumber || "-"}</td>
-                          <td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td>
-                          <td>{row.priority || "ROUTINE"}</td>
-                          <td>{row.issuedAt ? formatDateTime(row.issuedAt) : "-"}</td>
-                          <td>{row.status || "WAITING"}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setWaitingListOpen(false)}>Close</button>
-              <button type="button" className="form-btn form-btn-primary" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>Refresh</button>
-            </div>
-          </section>
+      <StagedFormModal
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        moduleTitle="Blood Bank Queue"
+        moduleSubtitle="Patients awaiting Blood Bank services"
+        stages={[{ key: "waiting", title: "Waiting List", subtitle: `${waitingListRows.length} queued` }]}
+        activeStage="waiting"
+        heading="Blood Bank Waiting List"
+        description="Patients currently queued for Blood Bank services."
+        banner={{
+          label: "BLOOD BANK QUEUE",
+          title: `${waitingListRows.length} Waiting`,
+          line: "Cross-match & transfusion desk",
+          chip: waitingListLoading ? "SYNCING" : waitingListRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: waitingListRows.length > 0 ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <button type="button" className="prf-btn" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>
+            {waitingListLoading ? "Refreshing..." : "Refresh"}
+          </button>
+        }
+      >
+        <div className="pv-table-wrap">
+          <table className="pv-table">
+            <thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead>
+            <tbody>
+              {waitingListLoading ? (
+                <tr><td colSpan={5} className="pv-empty">Loading Blood Bank waiting list...</td></tr>
+              ) : waitingListRows.length === 0 ? (
+                <tr><td colSpan={5} className="pv-empty">No patients are waiting in the Blood Bank queue.</td></tr>
+              ) : (
+                waitingListRows.map((row, index) => (
+                  <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}>
+                    <td>{row.tokenNumber || "-"}</td>
+                    <td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed patient"}</td>
+                    <td>{row.priority || "ROUTINE"}</td>
+                    <td>{row.issuedAt ? formatDateTime(row.issuedAt) : "-"}</td>
+                    <td>{row.status || "WAITING"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      ) : null}
+      </StagedFormModal>
       {showOrdersWorklist && (
         <OrderInbox
           destinationModule="BLOOD_BANK"

@@ -143,29 +143,59 @@ const fmtDate = (value: unknown) => {
   return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 };
 
+const escapeHtml = (value: unknown) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const sanitizeHtmlFragment = (rawHtml: string) => {
+  if (typeof DOMParser === "undefined") {
+    return escapeHtml(rawHtml);
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, "text/html");
+  doc.querySelectorAll("script,style,iframe,object,embed,svg,math,link,meta,base,form,header,footer").forEach((el) => el.remove());
+  doc.querySelectorAll("*").forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value.trim().toLowerCase();
+      if (name.startsWith("on") || name === "style" || name === "srcdoc") {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      if (["href", "src", "action", "formaction", "xlink:href"].includes(name)) {
+        if (/^(javascript|vbscript|data):/i.test(val)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+  });
+  return doc.body.innerHTML;
+};
+
 const templateHtml = (value: unknown, row: any, facility: { name: string; address: string; phone: string; email: string; website: string }) => {
   let html = String(value || "").trim();
   const body = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
   if (body) html = body[1];
-  html = html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<script[\s\S]*?<\/script>/gi, "");
-  html = html.replace(/<header\b[\s\S]*?<\/header>/gi, "").replace(/<footer\b[\s\S]*?<\/footer>/gi, "");
-  html = html.replace(/<main\b[^>]*>/gi, "").replace(/<\/main>/gi, "");
-  html = html.replace(/\s(on\w+|style)\s*=\s*("[^"]*"|'[^']*')/gi, "");
+  html = sanitizeHtmlFragment(html);
   const values: Record<string, string> = {
-    "hospital.name": facility.name,
-    "hospital.address": facility.address,
-    "hospital.phone": facility.phone,
-    "hospital.email": facility.email,
-    "hospital.website": facility.website,
-    "patient.fullName": row.patientName || row.patient?.fullName || "",
-    "patient.mrn": row.mrn || row.patient?.mrn || row.patientId || "",
-    "patient.dateOfBirth": row.dateOfBirth || row.patient?.dateOfBirth || "",
-    "patient.gender": row.gender || row.patient?.gender || "",
-    "patient.phone": row.phone || row.patient?.phone || "",
-    "encounter.number": row.encounterId || "",
-    "encounter.clinician": row.clinicianName || row.clinician?.name || "",
-    "document.version": row.versionNumber || row.consentFormVersion || "v1.0",
-    "document.effectiveDate": fmtDate(row.effectiveFrom || row.consentedAt || today),
+    "hospital.name": escapeHtml(facility.name),
+    "hospital.address": escapeHtml(facility.address),
+    "hospital.phone": escapeHtml(facility.phone),
+    "hospital.email": escapeHtml(facility.email),
+    "hospital.website": escapeHtml(facility.website),
+    "patient.fullName": escapeHtml(row.patientName || row.patient?.fullName || ""),
+    "patient.mrn": escapeHtml(row.mrn || row.patient?.mrn || row.patientId || ""),
+    "patient.dateOfBirth": escapeHtml(row.dateOfBirth || row.patient?.dateOfBirth || ""),
+    "patient.gender": escapeHtml(row.gender || row.patient?.gender || ""),
+    "patient.phone": escapeHtml(row.phone || row.patient?.phone || ""),
+    "encounter.number": escapeHtml(row.encounterId || ""),
+    "encounter.clinician": escapeHtml(row.clinicianName || row.clinician?.name || ""),
+    "document.version": escapeHtml(row.versionNumber || row.consentFormVersion || "v1.0"),
+    "document.effectiveDate": escapeHtml(fmtDate(row.effectiveFrom || row.consentedAt || today)),
   };
   return html.replace(/\{\{([^}]+)\}\}/g, (_match, key: string) => values[key.trim()] || "");
 };
@@ -859,20 +889,29 @@ export default function ConsentView() {
 function ConsentModal({ title, tone, onClose, children, document = false }: { title: string; tone: string; onClose: () => void; children: ReactNode; document?: boolean }) {
   if (document) {
     return (
-      <div
-        className="consent-modal-backdrop is-document-view"
-        role="presentation"
-        onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      <StagedFormModal
+        open
+        onClose={onClose}
+        moduleTitle="Consent Document Viewer"
+        moduleSubtitle="Signed & witnessed consent record"
+        stages={[{ key: "document", title: "Consent Record", subtitle: "Read-only legal copy" }]}
+        activeStage="document"
+        heading={title}
+        description="Tamper-evident digital consent record (Kenya DPA 2019)."
+        banner={{
+          label: "LEGAL DOCUMENT",
+          title,
+          line: "Authorised read-only copy",
+          chip: tone.toUpperCase(),
+          chipTone: tone === "red" ? "bad" : tone === "orange" ? "warn" : tone === "green" || tone === "teal" ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
       >
-        <section
-          className={`consent-modal is-${tone} is-document`}
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className={`consent-modal is-${tone} is-document`} style={{ boxShadow: "none", border: 0, width: "100%", maxWidth: "100%", padding: 0 }}>
           {children}
-        </section>
-      </div>
+        </div>
+      </StagedFormModal>
     );
   }
   return (
@@ -980,7 +1019,8 @@ function DocumentView({ row, facility, onClose }: { row: any; facility: { name: 
     const cleanTitle = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")} - ${facility.name}`;
     const printWindow = window.open("", "_blank", "width=850,height=900");
     if (printWindow) {
-      printWindow.document.write(getCleanPrintHtml(cleanTitle, printContent.innerHTML));
+      printWindow.opener = null;
+      printWindow.document.write(getCleanPrintHtml(cleanTitle, sanitizeHtmlFragment(printContent.innerHTML)));
       printWindow.document.close();
       printWindow.focus();
       setTimeout(() => {
@@ -998,7 +1038,8 @@ function DocumentView({ row, facility, onClose }: { row: any; facility: { name: 
     const cleanTitle = `${title.replace(/[^a-zA-Z0-9_-]/g, "_")} - ${code} - ${facility.name}`;
     const printWindow = window.open("", "_blank", "width=850,height=900");
     if (printWindow) {
-      printWindow.document.write(getCleanPrintHtml(cleanTitle, printContent.innerHTML));
+      printWindow.opener = null;
+      printWindow.document.write(getCleanPrintHtml(cleanTitle, sanitizeHtmlFragment(printContent.innerHTML)));
       printWindow.document.close();
       printWindow.focus();
       setTimeout(() => {

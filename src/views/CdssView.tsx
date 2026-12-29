@@ -366,19 +366,58 @@ export default function CdssView() {
         </div>
       </header>
 
-      {workflowPopup ? <div className="cdss-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>
-        <section className="cdss-workflow-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-          <WorkflowStages workflow={workflowPopup} />
-          <div className="cdss-workflow-main">
-            <header><div><span>CDSS WORKFLOW</span><h2>{workflowPopup === "monitor" ? "Monitor Patient" : workflowPopup === "waiting" ? "Open Waiting List" : "Queue Patient"}</h2><p>{workflowPopup === "monitor" ? "Select a registered patient to open a safety review." : workflowPopup === "waiting" ? "Patients currently queued to the CDSS service point." : "Route a registered patient to the CDSS review queue."}</p></div><button type="button" onClick={() => setWorkflowPopup("")} aria-label="Close workflow popup"><X size={17} /></button></header>
-          <div className="cdss-workflow-body">
-            {workflowPopup === "monitor" ? <div className="cdss-workflow-list">{patients.length ? patients.slice(0, 40).map((patient) => <button type="button" key={patient.id} onClick={() => { setReviewForm((state) => ({ ...state, patientId: patient.id })); setWorkflowPopup(""); setReviewOpen(true); }}><strong>{[patient.firstName, patient.lastName].filter(Boolean).join(" ") || patient.name || "Unnamed patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id}</span></button>) : <p className="cdss-note">No registered patients were returned.</p>}</div> : null}
-            {workflowPopup === "waiting" ? <div className="cdss-workflow-list">{workflowLoading ? <p className="cdss-note">Loading waiting list...</p> : waitingRows.length ? waitingRows.map((row, index) => <div key={row.id || row.tokenId || index}><strong>{row.patientName || row.name || row.patientCode || row.patientId}</strong><span>{row.tokenNumber || "-"} · {row.status || "WAITING"}</span></div>) : <p className="cdss-note">No patients are waiting for CDSS.</p>}</div> : null}
-            {workflowPopup === "queue" ? <form className="cdss-workflow-form" onSubmit={queueSelectedPatient}><label><span>Registered patient</span><select value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)} required><option value="">Select a patient</option>{patientOptions.map((patient) => <option key={patient.id} value={patient.id}>{patient.label}</option>)}</select></label><footer><button type="button" className="cdss-btn ghost" onClick={() => setWorkflowPopup("")}>Cancel</button><button type="submit" className="cdss-btn blue" disabled={saving === "queue-patient"}>{saving === "queue-patient" ? "Queueing..." : "Queue Patient"}</button></footer></form> : null}
-          </div>
-          </div>
-        </section>
-      </div> : null}
+      <StagedFormModal
+        open={Boolean(workflowPopup)}
+        onClose={() => setWorkflowPopup("")}
+        moduleTitle="CDSS Workflow"
+        moduleSubtitle="Clinical Decision Support"
+        stages={
+          workflowPopup === "queue"
+            ? [
+                { key: "queue", title: "Patient", subtitle: "Choose registered patient" },
+                { key: "confirm", title: "Queue details", subtitle: "Confirm service point", disabled: true },
+              ]
+            : workflowPopup === "monitor"
+              ? [
+                  { key: "monitor", title: "Find patient", subtitle: "Choose registered patient" },
+                  { key: "review", title: "Safety review", subtitle: "Open clinical review", disabled: true },
+                ]
+              : [
+                  { key: "waiting", title: "Waiting list", subtitle: `${waitingRows.length} queued` },
+                ]
+        }
+        activeStage={workflowPopup || "waiting"}
+        heading={workflowPopup === "monitor" ? "Monitor Patient" : workflowPopup === "waiting" ? "Open Waiting List" : "Queue Patient"}
+        description={workflowPopup === "monitor" ? "Select a registered patient to open a safety review." : workflowPopup === "waiting" ? "Patients currently queued to the CDSS service point." : "Route a registered patient to the CDSS review queue."}
+        banner={{
+          label: "CDSS WORKFLOW",
+          title: workflowPopup === "monitor" ? "Select Patient" : workflowPopup === "waiting" ? `${waitingRows.length} Waiting` : "Queue Intake",
+          line: "Clinical Decision Support service point",
+          chip: workflowLoading ? "SYNCING" : "ACTIVE",
+          chipTone: "ok",
+        }}
+        onSubmit={workflowPopup === "queue" ? queueSelectedPatient : undefined}
+        submitLabel={saving === "queue-patient" ? "Queueing..." : "Queue Patient"}
+        saving={saving === "queue-patient"}
+        cancelLabel={workflowPopup === "queue" ? "Cancel" : "Close"}
+        hidePrevNext
+      >
+        <div className="cdss-workflow-body" style={{ padding: 0 }}>
+          {workflowPopup === "monitor" ? <div className="cdss-workflow-list">{patients.length ? patients.slice(0, 40).map((patient) => <button type="button" key={patient.id} onClick={() => { setReviewForm((state) => ({ ...state, patientId: patient.id })); setWorkflowPopup(""); setReviewOpen(true); }}><strong>{[patient.firstName, patient.lastName].filter(Boolean).join(" ") || patient.name || "Unnamed patient"}</strong><span>{patient.patientCode || patient.mrn || patient.id}</span></button>) : <p className="cdss-note">No registered patients were returned.</p>}</div> : null}
+          {workflowPopup === "waiting" ? <div className="cdss-workflow-list">{workflowLoading ? <p className="cdss-note">Loading waiting list...</p> : waitingRows.length ? waitingRows.map((row, index) => <div key={row.id || row.tokenId || index}><strong>{row.patientName || row.name || row.patientCode || row.patientId}</strong><span>{row.tokenNumber || "-"} · {row.status || "WAITING"}</span></div>) : <p className="cdss-note">No patients are waiting for CDSS.</p>}</div> : null}
+          {workflowPopup === "queue" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Registered patient *</span>
+                <select value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)} required>
+                  <option value="">Select a patient</option>
+                  {patientOptions.map((patient) => <option key={patient.id} value={patient.id}>{patient.label}</option>)}
+                </select>
+              </label>
+            </div>
+          ) : null}
+        </div>
+      </StagedFormModal>
 
       <section className="cdss-filter">
         <label className="cdss-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search rules, alerts, severity, patient..." /></label>
@@ -692,83 +731,36 @@ function DetailRow({ label, value }: { label: string; value: any }) {
   );
 }
 
-function WorkflowStages({ workflow }: { workflow: "monitor" | "waiting" | "queue" }) {
-  const stages = workflow === "queue"
-    ? [
-        ["Patient", "Choose a registered patient"],
-        ["Queue details", "Confirm the service point"],
-        ["Complete", "Add patient to the queue"],
-      ]
-    : workflow === "monitor"
-      ? [
-          ["Find patient", "Choose a registered patient"],
-          ["Safety review", "Open clinical review"],
-          ["Continue", "Proceed with the selected patient"],
-        ]
-      : [
-          ["Waiting list", "Review queued patients"],
-          ["Queue status", "Check current status"],
-          ["Continue", "Return to the workspace"],
-        ];
-
-  return (
-    <aside className="cdss-workflow-stage-rail" aria-label="CDSS workflow stages">
-      <div className="cdss-stage-brand"><b>MEDILINK HMIS</b><small>Clinical Decision Support</small></div>
-      <div className="cdss-stage-rule" />
-      <small className="cdss-stage-kicker">WORKFLOW STAGES</small>
-      <ol className="cdss-stage-list">
-        {stages.map(([title, subtitle], index) => (
-          <li className={index === 0 ? "is-active" : ""} key={title}>
-            <span>{index + 1}</span>
-            <div><b>{title}</b><small>{subtitle}</small></div>
-          </li>
-        ))}
-      </ol>
-      <div className="cdss-stage-summary"><small>Current step</small><strong>{stages[0][0]}</strong><span>IN PROGRESS</span></div>
-    </aside>
-  );
-}
-
 type CdssStage = { title: string; subtitle: string };
 
 function Modal({ title, subtitle, stages, statusText, children, onClose }: { title: string; subtitle: string; stages: CdssStage[]; statusText: string; children: ReactNode; onClose: () => void }) {
   return (
-    <div className="cdss-final-form-modal-backdrop" role="presentation" onClick={onClose}>
-      <section className="cdss-final-form-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-        <aside className="cdss-final-form-modal-rail" aria-label="Form workflow stages">
-          <div className="cdss-stage-brand">
-            <b>MEDILINK HMIS</b>
-            <small>Clinical Decision Support</small>
-          </div>
-          <div className="cdss-stage-rule" />
-          <small className="cdss-stage-kicker">FORM WORKFLOW</small>
-          <ol className="cdss-stage-list">
-            {stages.map((stage, index) => (
-              <li className={index === 0 ? "is-active" : ""} key={stage.title}>
-                <span>{index + 1}</span>
-                <div><b>{stage.title}</b><small>{stage.subtitle}</small></div>
-              </li>
-            ))}
-          </ol>
-          <div className="cdss-stage-summary">
-            <small>Live summary</small>
-            <strong>{statusText}</strong>
-            <span>{reviewFormStatus(statusText)}</span>
-          </div>
-        </aside>
-        <div className="cdss-final-form-modal-main">
-          <header className="cdss-final-form-modal-header">
-            <div>
-              <small>STEP 1 OF {stages.length}</small>
-              <h2>{title}</h2>
-              <p>{subtitle}</p>
-            </div>
-            <button type="button" onClick={onClose} aria-label={`Close ${title}`}><X size={17} /></button>
-          </header>
-          <div className="cdss-final-form-modal-body">{children}</div>
-        </div>
-      </section>
-    </div>
+    <StagedFormModal
+      open
+      onClose={onClose}
+      moduleTitle="Clinical Decision Support"
+      moduleSubtitle="Point-of-care safety review"
+      stages={stages.map((stage, idx) => ({
+        key: `stage-${idx}`,
+        title: stage.title,
+        subtitle: stage.subtitle,
+      }))}
+      activeStage={statusText === "Ready to begin" ? "stage-0" : "stage-1"}
+      heading={title}
+      description={subtitle}
+      banner={{
+        label: "LIVE SUMMARY",
+        title: statusText,
+        line: "Drug-allergy, interaction & dosing checks",
+        chip: reviewFormStatus(statusText),
+        chipTone: statusText === "Ready to begin" ? "mid" : "ok",
+      }}
+      cancelLabel="Close"
+      hideFooter
+      hidePrevNext
+    >
+      <div className="cdss-final-form-modal-body" style={{ padding: 0 }}>{children}</div>
+    </StagedFormModal>
   );
 }
 

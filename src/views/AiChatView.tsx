@@ -389,7 +389,7 @@ export default function AiChatView() {
                               {href ? (
                                 <>
                                   {" · "}
-                                  <a href={href} target="_blank" rel="noreferrer" className="underline">
+                                  <a href={href} target="_blank" rel="noopener noreferrer" className="underline">
                                     source
                                   </a>
                                 </>

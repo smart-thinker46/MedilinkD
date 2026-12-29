@@ -789,30 +789,37 @@ export default function LaboratoryView() {
           </div>
         </section>
 
-        {selected ? <div className="lab-order-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
-        <section className="nursing-care-panel lab-selected-order-panel" role="dialog" aria-modal="true" aria-label="Selected laboratory order" onMouseDown={(event) => event.stopPropagation()}>
-          <div className="nursing-care-header">
-            <div>
-              <span>Selected Order</span>
-              <strong>{selected ? `${patientName(selected)} | ${selected.testName}` : "No order selected"}</strong>
-            </div>
-            <div className="lab-order-header-meta">
-              <span className="pv-badge">{statusLabel(selected)}</span>
-              <button type="button" className="lab-order-close" onClick={() => setSelected(null)} aria-label="Close selected order"> <X size={16} /> </button>
-            </div>
-          </div>
-          <div className="nursing-tabs lab-tabs lab-order-actions">
-            <button type="button" disabled={!canClaim} onClick={() => selected && claimOrder(selected)}><PlayCircle size={15} /> Claim</button>
-            <button type="button" disabled={!canCollect} onClick={() => openModal("collect")}><TestTube2 size={15} /> Collect</button>
-            <button type="button" disabled={!selected} onClick={() => selected && printSpecimenLabel(selected)}><Printer size={15} /> Print Label</button>
-            <button type="button" disabled={!canScan} onClick={() => openModal("barcode")}><Barcode size={15} /> Scan</button>
-            <button type="button" disabled={!canEnterResult} onClick={() => openModal("result")}><FlaskConical size={15} /> Result</button>
-            <button type="button" disabled={!canVerify} onClick={() => openModal("verify")}><ClipboardCheck size={15} /> Verify / Release</button>
-            <button type="button" disabled={!canReject} onClick={() => openModal("reject")}><XCircle size={15} /> Reject</button>
-          </div>
-          <div className="nursing-workspace">
-            {selected ? (
-              <div className="nursing-clinical-card">
+        <StagedFormModal
+          open={Boolean(selected)}
+          onClose={() => setSelected(null)}
+          moduleTitle="Laboratory Order"
+          moduleSubtitle="Specimen chain of custody & results"
+          stages={[{ key: "detail", title: "Order Detail", subtitle: selected ? statusLabel(selected) : "Inspect order" }]}
+          activeStage="detail"
+          heading={selected ? `${patientName(selected)} | ${selected.testName}` : "Laboratory Order"}
+          description={selected ? `Priority: ${priorityLabel(selected)} · Sample: ${selected.sample?.sampleType || selected.sampleType || "Not collected"}` : ""}
+          banner={{
+            label: "LAB ORDER",
+            title: selected ? selected.testName || "Order" : "None",
+            line: selected ? `Barcode: ${sampleId(selected)}` : "",
+            chip: selected ? statusLabel(selected) : "IDLE",
+            chipTone: qcFailed ? "bad" : "ok",
+          }}
+          cancelLabel="Close"
+          hidePrevNext
+        >
+          {selected ? (
+            <div style={{ display: "grid", gap: "14px" }}>
+              <div className="nursing-tabs lab-tabs lab-order-actions" style={{ margin: 0 }}>
+                <button type="button" disabled={!canClaim} onClick={() => selected && claimOrder(selected)}><PlayCircle size={15} /> Claim</button>
+                <button type="button" disabled={!canCollect} onClick={() => openModal("collect")}><TestTube2 size={15} /> Collect</button>
+                <button type="button" disabled={!selected} onClick={() => selected && printSpecimenLabel(selected)}><Printer size={15} /> Print Label</button>
+                <button type="button" disabled={!canScan} onClick={() => openModal("barcode")}><Barcode size={15} /> Scan</button>
+                <button type="button" disabled={!canEnterResult} onClick={() => openModal("result")}><FlaskConical size={15} /> Result</button>
+                <button type="button" disabled={!canVerify} onClick={() => openModal("verify")}><ClipboardCheck size={15} /> Verify / Release</button>
+                <button type="button" disabled={!canReject} onClick={() => openModal("reject")}><XCircle size={15} /> Reject</button>
+              </div>
+              <div className="nursing-clinical-card" style={{ border: 0, padding: 0, boxShadow: "none" }}>
                 <h3 className="form-title"><FlaskConical size={18} /> Order Detail</h3>
                 <div className="lab-detail-grid">
                   <span><strong>Patient</strong>{patientName(selected)} ({patientCode(selected)})</span>
@@ -839,10 +846,9 @@ export default function LaboratoryView() {
                   )) : <p>No custody events recorded yet.</p>}
                 </div>
               </div>
-            ) : null}
-          </div>
-        </section>
-        </div> : null}
+            </div>
+          ) : null}
+        </StagedFormModal>
       </div>
 
       <div className="lab-bottom-grid">

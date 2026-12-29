@@ -514,30 +514,73 @@ export default function DentalView() {
         </div>
       ) : null}
 
-      {workflowPopup ? (
-        <div className="dental-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>
-          <section className="dental-workflow-modal" role="dialog" aria-modal="true" aria-labelledby="dental-workflow-title" onClick={(event) => event.stopPropagation()}>
-            <header>
-              <div><span>DENTAL CLINIC WORKSPACE</span><h2 id="dental-workflow-title">{workflowPopup === "monitor" ? "Monitor dental patients" : workflowPopup === "waiting" ? "Dental waiting list" : "Queue a patient"}</h2><p>{workflowPopup === "monitor" ? "Select an active chart to open the patient dental workspace." : workflowPopup === "waiting" ? "Review referrals and patients sent to Dental from other services." : "Route a registered patient to the Dental specialty queue."}</p></div>
-              <button type="button" aria-label="Close Dental workspace" onClick={() => setWorkflowPopup("")}><X size={17} /></button>
-            </header>
-            <div className="dental-workflow-body">
-              {workflowPopup === "monitor" ? (
-                <div className="dental-workflow-list">
-                  {charts.length ? charts.slice(0, 50).map((row) => <button key={row.id} type="button" onClick={() => { setSelectedChartId(row.id); setWorkflowPopup(""); }}><strong>{patientLabel(row.patientId)}</strong><span>{row.occlusion || "Dental chart"} · {formatDate(row.chartDate)}</span></button>) : <p className="dental-workflow-note">No dental charts are available to monitor.</p>}
-                </div>
-              ) : null}
-              {workflowPopup === "waiting" ? (
-                <div>
-                  <label className="dental-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>
-                  {workflowLoading ? <p className="dental-workflow-note">Loading Dental waiting list...</p> : waitingRows.length ? <div className="dental-workflow-list">{waitingRows.map((row, index) => <div className="dental-workflow-list-item" key={row.id || row.tokenId || row.tokenNumber || index}><button type="button" onClick={() => { const chart = charts.find((item) => item.patientId === row.patientId); if (chart) setSelectedChartId(chart.id); setWorkflowPopup(""); }}><strong>{row.patientName || row.patientCode || patientLabel(row.patientId)}</strong><span>Token {row.tokenNumber || row.token || "-"} · {row.status || "WAITING"} · From {row.sourceModule || row.departmentName || row.departmentId || "another service"}</span></button><button type="button" className="dental-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}</div> : <p className="dental-workflow-note">No patients are currently waiting for Dental.</p>}
-                </div>
-              ) : null}
-              {workflowPopup === "queue" ? <form className="dental-workflow-form" onSubmit={queueSelectedPatient}><label><span>Registered patient</span><select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}><option value="">Select a patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></label><footer><button type="button" className="nursing-secondary-btn" onClick={() => setWorkflowPopup("")}>Cancel</button><button type="submit" className="nursing-action-btn" disabled={saving === "queue-patient"}><ClipboardList size={15} /> {saving === "queue-patient" ? "Queueing..." : "Queue Patient"}</button></footer></form> : null}
+      <StagedFormModal
+        open={Boolean(workflowPopup)}
+        onClose={() => setWorkflowPopup("")}
+        moduleTitle="Dental Clinic Workspace"
+        moduleSubtitle="Specialty dental workflow"
+        stages={[
+          { key: "monitor", title: "Monitor Patients", subtitle: "Open dental chart" },
+          { key: "waiting", title: "Waiting List", subtitle: `${waitingRows.length} queued` },
+          { key: "queue", title: "Queue Patient", subtitle: "Route to Dental" },
+        ]}
+        activeStage={workflowPopup || "monitor"}
+        onStageChange={(stage) => setWorkflowPopup(stage as "monitor" | "waiting" | "queue")}
+        heading={workflowPopup === "monitor" ? "Monitor Dental Patients" : workflowPopup === "waiting" ? "Dental Waiting List" : "Queue a Patient"}
+        description={workflowPopup === "monitor" ? "Select an active chart to open the patient dental workspace." : workflowPopup === "waiting" ? "Review referrals and patients sent to Dental from other services." : "Route a registered patient to the Dental specialty queue."}
+        banner={{
+          label: "DENTAL WORKSPACE",
+          title: workflowPopup === "waiting" ? `${waitingRows.length} Waiting` : workflowPopup === "queue" ? "Queue Intake" : `${charts.length} Charts`,
+          line: "Dental specialty service point",
+          chip: workflowLoading ? "SYNCING" : "ACTIVE",
+          chipTone: "ok",
+        }}
+        onSubmit={workflowPopup === "queue" ? queueSelectedPatient : undefined}
+        submitLabel={saving === "queue-patient" ? "Queueing..." : "Queue Patient"}
+        saving={saving === "queue-patient"}
+        cancelLabel={workflowPopup === "queue" ? "Cancel" : "Close"}
+        hidePrevNext
+      >
+        <div className="dental-workflow-body" style={{ padding: 0 }}>
+          {workflowPopup === "monitor" ? (
+            <div className="dental-workflow-list">
+              {charts.length ? charts.slice(0, 50).map((row) => <button key={row.id} type="button" onClick={() => { setSelectedChartId(row.id); setWorkflowPopup(""); }}><strong>{patientLabel(row.patientId)}</strong><span>{row.occlusion || "Dental chart"} · {formatDate(row.chartDate)}</span></button>) : <p className="dental-workflow-note">No dental charts are available to monitor.</p>}
             </div>
-          </section>
+          ) : null}
+          {workflowPopup === "waiting" ? (
+            <div>
+              <label className="dental-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>
+              {workflowLoading ? <p className="dental-workflow-note">Loading Dental waiting list...</p> : waitingRows.length ? <div className="dental-workflow-list">{waitingRows.map((row, index) => <div className="dental-workflow-list-item" key={row.id || row.tokenId || row.tokenNumber || index}><button type="button" onClick={() => { const chart = charts.find((item) => item.patientId === row.patientId); if (chart) setSelectedChartId(chart.id); setWorkflowPopup(""); }}><strong>{row.patientName || row.patientCode || patientLabel(row.patientId)}</strong><span>Token {row.tokenNumber || row.token || "-"} · {row.status || "WAITING"} · From {row.sourceModule || row.departmentName || row.departmentId || "another service"}</span></button><button type="button" className="dental-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}</div> : <p className="dental-workflow-note">No patients are currently waiting for Dental.</p>}
+            </div>
+          ) : null}
+          {workflowPopup === "queue" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Registered patient *</span>
+                <select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}>
+                  <option value="">Select a patient</option>
+                  {patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}
+                </select>
+              </label>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </StagedFormModal>
+
+      <div className="pv-search-bar dental-filter-bar dental-top-filter-bar">
+        <div className="pv-search-wrap">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input className="pv-search" placeholder="Search patient, MRN, chart notes..." value={search} onChange={(event) => setSearch(event.target.value)} />
+        </div>
+        <select className="nursing-filter-select" value={dentition} onChange={(event) => setDentition(event.target.value as any)}>
+          <option value="PERMANENT">Permanent</option>
+          <option value="DECIDUOUS">Deciduous</option>
+        </select>
+        <select className="nursing-filter-select" value={conditionFilter} onChange={(event) => setConditionFilter(event.target.value)}>
+          <option value="ALL">All conditions</option>
+          {conditionOptions.filter((item) => item !== "SOUND").map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
+        </select>
+      </div>
 
       <div className="pv-stats nursing-stats-grid">
         {statCards.map(({ label, value, color, icon: Icon, action }) => (
@@ -551,20 +594,6 @@ export default function DentalView() {
 
       <div className="dental-layout">
         <section className="nursing-worklist">
-          <div className="pv-search-bar dental-filter-bar">
-            <div className="pv-search-wrap">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input className="pv-search" placeholder="Search patient, MRN, chart notes..." value={search} onChange={(event) => setSearch(event.target.value)} />
-            </div>
-            <select className="nursing-filter-select" value={dentition} onChange={(event) => setDentition(event.target.value as any)}>
-              <option value="PERMANENT">Permanent</option>
-              <option value="DECIDUOUS">Deciduous</option>
-            </select>
-            <select className="nursing-filter-select" value={conditionFilter} onChange={(event) => setConditionFilter(event.target.value)}>
-              <option value="ALL">All conditions</option>
-              {conditionOptions.filter((item) => item !== "SOUND").map((item) => <option key={item} value={item}>{item.replace(/_/g, " ")}</option>)}
-            </select>
-          </div>
           <div className="pv-table-wrap">
             <table className="pv-table">
               <thead><tr><th>Patient</th><th>Chart Date</th><th>Hygiene</th><th>Notes</th></tr></thead>
@@ -655,7 +684,7 @@ export default function DentalView() {
                 {selectedActivityRows.length === 0 ? (
                   <tr><td colSpan={5} className="pv-empty">No radiographs, prescriptions, or instruction sheets recorded.</td></tr>
                 ) : selectedActivityRows.map((row) => (
-                  <tr key={`${row.kind}-${row.id}`}><td>{row.kind}</td><td>{row.detail}</td><td><span className="pv-badge is-info">{row.status}</span></td><td>{formatDate(row.recorded)}</td><td>{row.action ? <a className="pv-link-btn" href={row.action} target="_blank" rel="noreferrer">View PACS</a> : "-"}</td></tr>
+                  <tr key={`${row.kind}-${row.id}`}><td>{row.kind}</td><td>{row.detail}</td><td><span className="pv-badge is-info">{row.status}</span></td><td>{formatDate(row.recorded)}</td><td>{row.action && /^https?:\/\//i.test(String(row.action).trim()) ? <a className="pv-link-btn" href={String(row.action).trim()} target="_blank" rel="noopener noreferrer">View PACS</a> : "-"}</td></tr>
                 ))}
               </tbody>
             </table>

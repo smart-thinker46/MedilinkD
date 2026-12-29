@@ -846,18 +846,28 @@ export default function MortuaryView() {
         </MortuaryFormShell>
       ) : null}
 
-      {detailRecord ? (
-        <div className="mortuary-detail-backdrop" onClick={() => setDetailRecord(null)}>
-          <aside className="mortuary-detail-panel" onClick={(event) => event.stopPropagation()}>
-            <div className="mortuary-detail-header">
-              <div>
-                <span>Mortuary Record</span>
-                <h2>{detailRecord.deceasedName || "Unnamed body"} {detailRecord.isUnidentified ? "(Unidentified)" : ""}</h2>
-                <p>{detailRecord.mortuaryNumber || detailRecord.id.slice(0, 8)}</p>
-              </div>
-              <button type="button" onClick={() => setDetailRecord(null)} aria-label="Close detail panel">x</button>
-            </div>
-            <div className="mortuary-detail-actions">
+      <StagedFormModal
+        open={Boolean(detailRecord)}
+        onClose={() => setDetailRecord(null)}
+        moduleTitle="Mortuary Record"
+        moduleSubtitle="Custody, clearance & 4-gate verification"
+        stages={[{ key: "dossier", title: "Case Dossier", subtitle: "Identity & clearance" }]}
+        activeStage="dossier"
+        heading={detailRecord ? `${detailRecord.deceasedName || "Unnamed body"}${detailRecord.isUnidentified ? " (Unidentified)" : ""}` : "Mortuary Record"}
+        description={detailRecord ? `Ref: ${detailRecord.mortuaryNumber || detailRecord.id.slice(0, 8)} · ${detailRecord.bodyReleased ? "RELEASED" : "IN CUSTODY"}` : ""}
+        banner={{
+          label: "MORTUARY RECORD",
+          title: detailRecord?.mortuaryNumber || detailRecord?.id?.slice(0, 8) || "Record",
+          line: detailRecord?.bodyReleased ? "Released to claimant" : "Active custody",
+          chip: detailRecord?.policeHold ? "POLICE HOLD" : detailRecord?.bodyReleased ? "RELEASED" : "ACTIVE",
+          chipTone: detailRecord?.policeHold ? "bad" : detailRecord?.bodyReleased ? "mid" : "ok",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+      >
+        {detailRecord ? (
+          <div style={{ display: "grid", gap: "16px" }}>
+            <div className="mortuary-detail-actions" style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: 0 }}>
               <button type="button" onClick={() => { setDetailRecord(null); openModal("allocate", detailRecord); }} disabled={Boolean(detailRecord.bodyReleased)}><ModuleIcon name="hotel" /> Storage</button>
               <button type="button" onClick={() => { setDetailRecord(null); openModal("movement", detailRecord); }} disabled={Boolean(detailRecord.bodyReleased)}><ModuleIcon name="sync" /> Move</button>
               <button type="button" onClick={() => { setDetailRecord(null); openModal("belongings", detailRecord); }}><ModuleIcon name="inventory" /> Belongings</button>
@@ -869,7 +879,7 @@ export default function MortuaryView() {
               <button type="button" onClick={() => { setDetailRecord(null); openModal("embalming", detailRecord); }} disabled={Boolean(detailRecord.bodyReleased)}><ModuleIcon name="clinical_clipboard" /> Embalming</button>
               <button type="button" onClick={() => { setDetailRecord(null); openModal("release", detailRecord); }} disabled={Boolean(detailRecord.bodyReleased)}><ModuleIcon name="verified" /> Release</button>
             </div>
-            <div className="mortuary-detail-body">
+            <div className="mortuary-detail-body" style={{ padding: 0 }}>
               <MortuaryDetailSection title="4-Gate Release Verification Matrix" rows={[
                 ["Gate 1: Death Certificate", detailRecord.verificationMatrix?.gate1Certificate || detailRecord.certificate?.certificateSerial ? "CLEARED" : "PENDING CERTIFICATE"],
                 ["Gate 2: Medico-legal Clearance", detailRecord.verificationMatrix?.gate2LegalPolice || !detailRecord.policeHold ? "CLEARED" : "POLICE HOLD ACTIVE"],
@@ -938,52 +948,57 @@ export default function MortuaryView() {
                 ["Release date", detailRecord.release?.releaseDate ? formatDate(detailRecord.release.releaseDate) : "Not released"],
               ]} />
             </div>
-          </aside>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </StagedFormModal>
 
-      {waitingListOpen ? (
-        <div className="module-form-overlay" role="dialog" aria-modal="true" aria-labelledby="mortuary-waiting-title">
-          <section className="module-form-panel module-form-modal">
-            <div className="module-form-header">
-              <div>
-                <p className="module-form-kicker">MORTUARY QUEUE</p>
-                <h3 id="mortuary-waiting-title" className="module-form-title">Waiting List</h3>
-              </div>
-              <button type="button" className="module-form-close" onClick={() => setWaitingListOpen(false)} aria-label="Close waiting list">×</button>
-            </div>
-            <div className="module-form-body">
-              <p className="pv-subtitle">Cases currently queued for mortuary reception or clearance.</p>
-              <div className="pv-table-wrap">
-                <table className="pv-table">
-                  <thead><tr><th>Token</th><th>Patient / Deceased</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead>
-                  <tbody>
-                    {waitingListLoading ? (
-                      <tr><td colSpan={5} className="pv-empty">Loading mortuary waiting list...</td></tr>
-                    ) : waitingListRows.length === 0 ? (
-                      <tr><td colSpan={5} className="pv-empty">No cases are waiting in the mortuary queue.</td></tr>
-                    ) : (
-                      waitingListRows.map((row, index) => (
-                        <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}>
-                          <td>{row.tokenNumber || "-"}</td>
-                          <td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed case"}</td>
-                          <td>{row.priority || "ROUTINE"}</td>
-                          <td>{row.issuedAt ? formatDate(row.issuedAt) : "-"}</td>
-                          <td>{row.status || "WAITING"}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div className="module-form-footer">
-              <button type="button" className="form-btn form-btn-cancel" onClick={() => setWaitingListOpen(false)}>Close</button>
-              <button type="button" className="form-btn form-btn-primary" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>Refresh</button>
-            </div>
-          </section>
+      <StagedFormModal
+        open={waitingListOpen}
+        onClose={() => setWaitingListOpen(false)}
+        moduleTitle="Mortuary Queue"
+        moduleSubtitle="Reception & clearance waiting list"
+        stages={[{ key: "waiting", title: "Waiting List", subtitle: `${waitingListRows.length} queued` }]}
+        activeStage="waiting"
+        heading="Mortuary Waiting List"
+        description="Cases currently queued for mortuary reception or clearance."
+        banner={{
+          label: "MORTUARY QUEUE",
+          title: `${waitingListRows.length} Waiting`,
+          line: "Reception & clearance desk",
+          chip: waitingListLoading ? "SYNCING" : waitingListRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: waitingListRows.length > 0 ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <button type="button" className="prf-btn" onClick={() => void loadWaitingList()} disabled={waitingListLoading}>
+            {waitingListLoading ? "Refreshing..." : "Refresh"}
+          </button>
+        }
+      >
+        <div className="pv-table-wrap">
+          <table className="pv-table">
+            <thead><tr><th>Token</th><th>Patient / Deceased</th><th>Priority</th><th>Queued</th><th>Status</th></tr></thead>
+            <tbody>
+              {waitingListLoading ? (
+                <tr><td colSpan={5} className="pv-empty">Loading mortuary waiting list...</td></tr>
+              ) : waitingListRows.length === 0 ? (
+                <tr><td colSpan={5} className="pv-empty">No cases are waiting in the mortuary queue.</td></tr>
+              ) : (
+                waitingListRows.map((row, index) => (
+                  <tr key={row.tokenId || row.id || `${row.patientId}-${index}`}>
+                    <td>{row.tokenNumber || "-"}</td>
+                    <td>{row.patientName || row.name || row.patientCode || row.patientId || "Unnamed case"}</td>
+                    <td>{row.priority || "ROUTINE"}</td>
+                    <td>{row.issuedAt ? formatDate(row.issuedAt) : "-"}</td>
+                    <td>{row.status || "WAITING"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      ) : null}
+      </StagedFormModal>
 
       {notice ? <div className={`module-notice-toast is-${noticeTone(notice)}`}><div><strong>Mortuary</strong><span>{notice}</span></div><button type="button" className="module-notice-close" onClick={() => setNotice("")}>x</button></div> : null}
     </div>

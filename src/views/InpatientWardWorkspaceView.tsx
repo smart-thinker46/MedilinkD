@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Activity, ClipboardList, Stethoscope, TestTube2, CheckCircle2, Calendar } from "lucide-react";
 import { api } from "../lib/api";
+import { useLiveRefresh } from "../lib/liveRefresh";
 import { navigateToPath } from "../lib/navigation";
 import { VitalsForm } from "../components/clinical/VitalsForm";
 import { NursingNoteForm } from "../components/clinical/NursingNoteForm";
@@ -92,6 +93,8 @@ export default function InpatientWardWorkspaceView() {
   useEffect(() => {
     void fetchAdmission();
   }, []);
+
+  useLiveRefresh(() => void fetchAdmission(), { intervalMs: 30000 });
 
   const goBack = () => {
     sessionStorage.removeItem(SELECTED_ADMISSION_KEY);

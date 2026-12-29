@@ -1052,30 +1052,43 @@ export default function DocumentsView() {
       </section>
 
       {/* AUTHORISED DOCUMENT PREVIEW MODAL (PDF / Image / Text + Zoom + Print + Version Switch) */}
-      {modal === "preview" && previewPayload ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => { cleanupBlob(); setModal(""); }}>
-          <div className="documents-modal" style={{ maxWidth: "900px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
-            <header>
-              <div>
-                <span>Authorised Document Viewer · v{previewPayload.version}</span>
-                <h2>{previewPayload.title} ({previewPayload.fileName})</h2>
-              </div>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <button type="button" onClick={() => setPreviewZoom((z) => Math.max(0.5, z - 0.2))} title="Zoom Out"><ZoomOut size={16} /></button>
-                <span style={{ fontSize: "12px" }}>{Math.round(previewZoom * 100)}%</span>
-                <button type="button" onClick={() => setPreviewZoom((z) => Math.min(2.0, z + 0.2))} title="Zoom In"><ZoomIn size={16} /></button>
-                <button type="button" onClick={() => void printDocumentReference()} title="Print Reference"><Printer size={16} /></button>
-                <button type="button" onClick={() => void downloadAuthorizedDocument(selectedDocument, previewVersionSelect)} title="Download"><Archive size={16} /></button>
-                <button type="button" onClick={() => { cleanupBlob(); setModal(""); }}><X size={18} /></button>
-              </div>
-            </header>
-            <div style={{ padding: "12px", background: "#fffbeb", borderBottom: "1px solid #fde68a", fontSize: "12px", color: "#92400e", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <StagedFormModal
+        open={modal === "preview" && Boolean(previewPayload)}
+        onClose={() => { cleanupBlob(); setModal(""); }}
+        moduleTitle="Document Viewer"
+        moduleSubtitle="Authorised preview, zoom & print"
+        stages={[{ key: "preview", title: "Preview", subtitle: previewPayload ? `Version ${previewPayload.version}` : "Authorised copy" }]}
+        activeStage="preview"
+        heading={previewPayload ? `${previewPayload.title} (${previewPayload.fileName})` : "Document Preview"}
+        description={previewPayload ? `Authorised Document Viewer · v${previewPayload.version}` : ""}
+        banner={{
+          label: "DOCUMENT VIEWER",
+          title: previewPayload?.title || "Document",
+          line: previewPayload ? `Zoom: ${Math.round(previewZoom * 100)}%` : "Protected file",
+          chip: previewPayload?.version ? `V${previewPayload.version}` : "LOCKED",
+          chipTone: "ok",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+            <button type="button" className="prf-btn" onClick={() => setPreviewZoom((z) => Math.max(0.5, z - 0.2))} title="Zoom Out"><ZoomOut size={14} /></button>
+            <span style={{ fontSize: "12px", fontWeight: 600 }}>{Math.round(previewZoom * 100)}%</span>
+            <button type="button" className="prf-btn" onClick={() => setPreviewZoom((z) => Math.min(2.0, z + 0.2))} title="Zoom In"><ZoomIn size={14} /></button>
+            <button type="button" className="prf-btn" onClick={() => void printDocumentReference()} title="Print Reference"><Printer size={14} style={{ marginRight: 4 }} /> Print</button>
+            <button type="button" className="prf-btn pri" onClick={() => void downloadAuthorizedDocument(selectedDocument, previewVersionSelect)} title="Download"><Archive size={14} style={{ marginRight: 4 }} /> Download</button>
+          </div>
+        }
+      >
+        {previewPayload ? (
+          <div style={{ display: "grid", gap: "12px" }}>
+            <div style={{ padding: "10px 12px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "7px", fontSize: "12px", color: "#92400e", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
               <span>{previewPayload.printedCopyDisclaimer}</span>
               {(selectedDocument?.versions || []).length > 1 ? (
                 <select
                   value={previewVersionSelect}
                   onChange={(e) => void openAuthorizedPreview(selectedDocument, e.target.value)}
-                  style={{ padding: "4px 8px", border: "1px solid #cbd5e1", borderRadius: "0px" }}
+                  style={{ padding: "4px 8px", border: "1px solid #cbd5e1", borderRadius: "6px" }}
                 >
                   {(selectedDocument.versions || []).map((v: any) => (
                     <option key={v.id} value={v.version}>Version {v.version}</option>
@@ -1083,12 +1096,12 @@ export default function DocumentsView() {
                 </select>
               ) : null}
             </div>
-            <div style={{ padding: "16px", maxHeight: "70vh", overflow: "auto", background: "#f1f5f9", textAlign: "center" }}>
+            <div style={{ padding: "12px", maxHeight: "62vh", overflow: "auto", background: "#f1f5f9", borderRadius: "7px", textAlign: "center" }}>
               {previewBlobUrl && previewPayload.mimeType === "application/pdf" ? (
                 <iframe
                   title={previewPayload.title}
                   src={previewBlobUrl}
-                  style={{ width: `${Math.round(100 * previewZoom)}%`, height: "540px", border: "1px solid #cbd5e1", background: "#fff" }}
+                  style={{ width: `${Math.round(100 * previewZoom)}%`, height: "500px", border: "1px solid #cbd5e1", background: "#fff" }}
                 />
               ) : previewBlobUrl && String(previewPayload.mimeType || "").startsWith("image/") ? (
                 <img
@@ -1103,15 +1116,15 @@ export default function DocumentsView() {
               ) : (
                 <div style={{ padding: "32px", background: "#fff", border: "1px solid #cbd5e1" }}>
                   <p>Binary file ({previewPayload.mimeType}) stored securely ({previewPayload.fileSizeBytes || 0} bytes).</p>
-                  <button type="button" className="documents-btn blue" style={{ borderRadius: "0px" }} onClick={() => void downloadAuthorizedDocument(selectedDocument, previewVersionSelect)}>
+                  <button type="button" className="prf-btn pri" onClick={() => void downloadAuthorizedDocument(selectedDocument, previewVersionSelect)}>
                     Download File
                   </button>
                 </div>
               )}
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </StagedFormModal>
 
       {/* UPLOAD / NEW VERSION MODAL */}
       <StagedFormModal

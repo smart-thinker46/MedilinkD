@@ -502,6 +502,7 @@ export default function CallCenterView() {
         dialog={dialog}
         saving={saving}
         onClose={() => setDialog("")}
+        onSelectDialog={setDialog}
         onSubmit={submit}
         call={call}
         setCall={setCall}

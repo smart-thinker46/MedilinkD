@@ -598,6 +598,26 @@ export default function InfectionControlView() {
         </div>
       </StagedFormModal>
 
+      {activeTab === "surveillance" ? (
+        <div className="pv-search-bar infection-filter-bar infection-top-filter-bar">
+          <div className="pv-search-wrap">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input className="pv-search" placeholder="Search patient, organism, ward..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          </div>
+          <select className="nursing-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <option value="ALL">All HAI</option>
+            <option value="OPEN">Open</option>
+            <option value="MDRO">MDRO</option>
+          </select>
+          <select className="nursing-filter-select" value={wardFilter} onChange={(event) => setWardFilter(event.target.value)}>
+            <option value="ALL">All Wards</option>
+            {wardOptions.map((w) => <option key={w} value={w}>{w}</option>)}
+          </select>
+          <input type="date" className="nursing-filter-select" aria-label="From date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+          <input type="date" className="nursing-filter-select" aria-label="To date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+        </div>
+      ) : null}
+
       <div className="pv-stats nursing-stats-grid">
         {statCards.map(({ label, value, color, icon: Icon, action }) => (
           <button key={label} type="button" className="pv-stat-card infection-stat-card" style={{ borderLeftColor: color }} onClick={action}>
@@ -641,26 +661,54 @@ export default function InfectionControlView() {
       </ChartRow>
 
       {activeTab === "surveillance" ? (
+        <section className="nursing-care-panel infection-selected-patient-panel">
+          <div className="nursing-care-header">
+            <div><span>Selected Patient</span><strong>{selectedPatientId ? patientLabel(selectedPatientId) : "No patient selected"}</strong></div>
+            <span className={`pv-badge ${selectedIsolation ? "is-warning" : "is-success"}`}>{selectedIsolation ? selectedIsolation.precautionType : "No isolation"}</span>
+          </div>
+          <div className="infection-action-row">
+            <button type="button" className="infection-action-btn is-danger" onClick={openHai}><Biohazard size={14} /> HAI Report</button>
+            <button type="button" className="infection-action-btn is-warning" onClick={openIsolation}><ShieldAlert size={14} /> Isolation</button>
+            <button type="button" className="infection-action-btn is-info" onClick={() => setModal("hand")}><Hand size={14} /> Hand Audit</button>
+            <button type="button" className="infection-action-btn is-purple" onClick={() => setModal("cycle")}><FlaskConical size={14} /> CSSD Cycle</button>
+            <button type="button" className="infection-action-btn is-teal" onClick={() => setModal("antibiogram")}><Pill size={14} /> Antibiogram</button>
+            <button type="button" className="infection-action-btn is-blue" onClick={() => setModal("outbreak")}><Sparkles size={14} /> Outbreak</button>
+            <button type="button" className="infection-action-btn is-success" onClick={openOutbreakAction}><CheckCircle2 size={14} /> Response</button>
+          </div>
+          <div className="infection-detail-grid">
+            <InfoCard title="Isolation Banner" rows={[["Precaution", selectedIsolation?.precautionType || "-"], ["Status", selectedIsolation?.authorizationStatus || "-"], ["PPE", selectedIsolation?.ppeRequired?.join?.(", ") || "-"]]} />
+            <InfoCard title="HAI Investigation" rows={[["Flags", selectedHai.length], ["Latest class", selectedHai[0]?.classification || "-"], ["MDRO", selectedHai.some((row) => row.isMultiDrugResistant) ? "Yes" : "No"]]} />
+            <InfoCard title="CSSD Validation" rows={[["Cycles", cycles.length], ["Pass rate", `${totals.sterilisationPassRate || 0}%`], ["Failed", totals.failedCycles || 0]]} />
+            <InfoCard title="Stewardship" rows={[["Antibiograms", antibiograms.length], ["Latest organism", antibiograms[0]?.organism || "-"], ["CDSS", antibiograms.length ? "Published" : "-"]]} />
+          </div>
+          {selectedIsolation ? (
+            <div className="infection-isolation-banner">
+              <ShieldAlert size={18} />
+              <strong>{selectedIsolation.precautionType} precautions</strong>
+              <span>{selectedIsolation.ppeRequired?.join?.(", ")} | {selectedIsolation.visitorRestrictions}</span>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => void runAction("cont-isolation", api.patch(`/infection-control/isolations/${selectedIsolation.id}/review`, { decision: "CONTINUE" }), "Isolation clinical review documented.", false)}>Review / Continue</button>
+                <button type="button" onClick={endIsolation} disabled={saving === "end-isolation"}>Discontinue</button>
+              </div>
+            </div>
+          ) : null}
+          <div className="pv-table-wrap infection-table" data-table-expansion-only="true">
+            <table className="pv-table">
+              <thead><tr><th>Area</th><th>Measure</th><th>Status</th><th>Date</th></tr></thead>
+              <tbody>
+                {selectedActivityRows.length === 0 ? <tr><td colSpan={4} className="pv-empty">No recent activity.</td></tr> : selectedActivityRows.map((row) => (
+                  <tr key={`${row.area}-${row.measure}-${row.date}`}><td>{row.area}</td><td>{row.measure}</td><td><span className={`pv-badge ${/PASS|CLEARED|CLOSED|PUBLISHED|ENDED|RESOLVED/.test(row.status) ? "is-success" : /QUARANTINED|BELOW|ACTIVE|OUTBREAK/.test(row.status) ? "is-warning" : "is-info"}`}>{row.status}</span></td><td>{formatDate(row.date)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {activeTab === "surveillance" ? (
         <div className="infection-layout">
           <section className="nursing-worklist">
-            <div className="pv-search-bar infection-filter-bar flex-wrap">
-              <div className="pv-search-wrap">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input className="pv-search" placeholder="Search patient, organism, ward..." value={search} onChange={(event) => setSearch(event.target.value)} />
-              </div>
-              <select className="nursing-filter-select" value={filter} onChange={(event) => setFilter(event.target.value)}>
-                <option value="ALL">All HAI</option>
-                <option value="OPEN">Open</option>
-                <option value="MDRO">MDRO</option>
-              </select>
-              <select className="nursing-filter-select" value={wardFilter} onChange={(e) => setWardFilter(e.target.value)}>
-                <option value="ALL">All Wards</option>
-                {wardOptions.map((w) => <option key={w} value={w}>{w}</option>)}
-              </select>
-              <input type="date" className="nursing-filter-select" aria-label="From date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-              <input type="date" className="nursing-filter-select" aria-label="To date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-            </div>
-            <div className="pv-table-wrap">
+            <div className="pv-table-wrap" data-table-expansion-only="true">
               <table className="pv-table">
                 <thead><tr><th>Patient</th><th>Organism</th><th>Class / Type</th><th>Ward</th><th>Action</th></tr></thead>
                 <tbody>
@@ -681,7 +729,7 @@ export default function InfectionControlView() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-4 pv-table-wrap">
+            <div className="mt-4 pv-table-wrap" data-table-expansion-only="true">
               <div className="flex justify-between items-center px-3 py-2 border-b">
                 <h3 className="text-sm font-semibold">Real-Time Surveillance Alerts ({surveillanceAlerts.filter((a) => a.status === "NEW").length} New)</h3>
                 <button type="button" className="text-xs underline text-blue-700" onClick={() => void runAction("eval-alerts", api.post("/infection-control/surveillance-alerts/evaluate", {}), "Surveillance alerts evaluated (deduplicated).", false)}>Evaluate Alerts</button>
@@ -707,7 +755,7 @@ export default function InfectionControlView() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-4 pv-table-wrap">
+            <div className="mt-4 pv-table-wrap" data-table-expansion-only="true">
               <h3 className="text-sm font-semibold px-3 py-2 border-b">Validated Laboratory Microbiology Signals</h3>
               <table className="pv-table">
                 <thead><tr><th>Patient</th><th>Test / Analyte</th><th>Result</th><th>Critical</th></tr></thead>
@@ -719,14 +767,14 @@ export default function InfectionControlView() {
               </table>
             </div>
             <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="pv-table-wrap p-2">
+              <div className="pv-table-wrap p-2" data-table-expansion-only="true">
                 <h4 className="text-xs font-semibold mb-1">Device-Associated &amp; SSI Surveillance</h4>
                 <p className="text-xs text-slate-600">Device-associated flags: <strong>{deviceSurveillance?.totalDeviceCases ?? 0}</strong> | SSI flags: <strong>{ssiSurveillance?.totalSsiCases ?? 0}</strong> (Theatre ops: {ssiSurveillance?.recentTheatreProcedures?.length ?? 0})</p>
                 {(deviceSurveillance?.summaryByDevice || []).slice(0, 4).map((d: any) => (
                   <div key={d.device} className="text-xs flex justify-between border-t pt-1 mt-1"><span>{d.device}</span><span>{d.cases} cases ({d.totalDeviceDays} device-days)</span></div>
                 ))}
               </div>
-              <div className="pv-table-wrap p-2">
+              <div className="pv-table-wrap p-2" data-table-expansion-only="true">
                 <h4 className="text-xs font-semibold mb-1">Antimicrobial Stewardship (Read-Only Consumer)</h4>
                 <p className="text-xs text-slate-600">Published Antibiograms: <strong>{stewardship?.antibiogramCount ?? antibiograms.length}</strong> | Active Antimicrobial Orders: <strong>{stewardship?.activeAntimicrobialOrdersCount ?? 0}</strong></p>
                 {(stewardship?.activeAntimicrobialOrders || []).slice(0, 4).map((o: any) => (
@@ -736,48 +784,6 @@ export default function InfectionControlView() {
             </div>
           </section>
 
-          <section className="nursing-care-panel">
-            <div className="nursing-care-header">
-              <div><span>Selected Patient</span><strong>{selectedPatientId ? patientLabel(selectedPatientId) : "No patient selected"}</strong></div>
-              <span className={`pv-badge ${selectedIsolation ? "is-warning" : "is-success"}`}>{selectedIsolation ? selectedIsolation.precautionType : "No isolation"}</span>
-            </div>
-            <div className="infection-action-row">
-              <button type="button" className="infection-action-btn is-danger" onClick={openHai}><Biohazard size={14} /> HAI Report</button>
-              <button type="button" className="infection-action-btn is-warning" onClick={openIsolation}><ShieldAlert size={14} /> Isolation</button>
-              <button type="button" className="infection-action-btn is-info" onClick={() => setModal("hand")}><Hand size={14} /> Hand Audit</button>
-              <button type="button" className="infection-action-btn is-purple" onClick={() => setModal("cycle")}><FlaskConical size={14} /> CSSD Cycle</button>
-              <button type="button" className="infection-action-btn is-teal" onClick={() => setModal("antibiogram")}><Pill size={14} /> Antibiogram</button>
-              <button type="button" className="infection-action-btn is-blue" onClick={() => setModal("outbreak")}><Sparkles size={14} /> Outbreak</button>
-              <button type="button" className="infection-action-btn is-success" onClick={openOutbreakAction}><CheckCircle2 size={14} /> Response</button>
-            </div>
-            <div className="infection-detail-grid">
-              <InfoCard title="Isolation Banner" rows={[["Precaution", selectedIsolation?.precautionType || "-"], ["Status", selectedIsolation?.authorizationStatus || "-"], ["PPE", selectedIsolation?.ppeRequired?.join?.(", ") || "-"]]} />
-              <InfoCard title="HAI Investigation" rows={[["Flags", selectedHai.length], ["Latest class", selectedHai[0]?.classification || "-"], ["MDRO", selectedHai.some((row) => row.isMultiDrugResistant) ? "Yes" : "No"]]} />
-              <InfoCard title="CSSD Validation" rows={[["Cycles", cycles.length], ["Pass rate", `${totals.sterilisationPassRate || 0}%`], ["Failed", totals.failedCycles || 0]]} />
-              <InfoCard title="Stewardship" rows={[["Antibiograms", antibiograms.length], ["Latest organism", antibiograms[0]?.organism || "-"], ["CDSS", antibiograms.length ? "Published" : "-"]]} />
-            </div>
-            {selectedIsolation ? (
-              <div className="infection-isolation-banner">
-                <ShieldAlert size={18} />
-                <strong>{selectedIsolation.precautionType} precautions</strong>
-                <span>{selectedIsolation.ppeRequired?.join?.(", ")} | {selectedIsolation.visitorRestrictions}</span>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => void runAction("cont-isolation", api.patch(`/infection-control/isolations/${selectedIsolation.id}/review`, { decision: "CONTINUE" }), "Isolation clinical review documented.", false)}>Review / Continue</button>
-                  <button type="button" onClick={endIsolation} disabled={saving === "end-isolation"}>Discontinue</button>
-                </div>
-              </div>
-            ) : null}
-            <div className="pv-table-wrap infection-table">
-              <table className="pv-table">
-                <thead><tr><th>Area</th><th>Measure</th><th>Status</th><th>Date</th></tr></thead>
-                <tbody>
-                  {selectedActivityRows.length === 0 ? <tr><td colSpan={4} className="pv-empty">No recent activity.</td></tr> : selectedActivityRows.map((row) => (
-                    <tr key={`${row.area}-${row.measure}-${row.date}`}><td>{row.area}</td><td>{row.measure}</td><td><span className={`pv-badge ${/PASS|CLEARED|CLOSED|PUBLISHED|ENDED|RESOLVED/.test(row.status) ? "is-success" : /QUARANTINED|BELOW|ACTIVE|OUTBREAK/.test(row.status) ? "is-warning" : "is-info"}`}>{row.status}</span></td><td>{formatDate(row.date)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
         </div>
       ) : null}
 

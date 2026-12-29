@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { parseApiFailure, WorkspaceErrorBanner } from "../components/workspace/WorkspaceUi";
 import { useWorkspaceSectionSync } from "../lib/workspaceNavigation";
-import { FormDialog } from "../components/workspace/FormDialog";
+import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import {
   EmergencyWorkflowFormsModal,
   type EmergencyModalKey,
@@ -1496,22 +1496,35 @@ export default function EmergencyView() {
         </div>
       )}
 
-      <FormDialog
+      <StagedFormModal
         open={waitingListOpen}
         onClose={() => setWaitingListOpen(false)}
-        title="Emergency Waiting List"
-        subtitle="Queued patients awaiting Emergency Department triage or bay assignment."
-        size="md"
-        hideFooter
+        moduleTitle="Emergency Queue"
+        moduleSubtitle="A&E triage & bay intake waiting list"
+        stages={[{ key: "waiting", title: "Waiting List", subtitle: `${waitingListRows.length} queued` }]}
+        activeStage="waiting"
+        heading="Emergency Waiting List"
+        description="Queued patients awaiting Emergency Department triage or bay assignment."
+        banner={{
+          label: "EMERGENCY QUEUE",
+          title: `${waitingListRows.length} Waiting`,
+          line: "A&E triage intake desk",
+          chip: waitingListLoading ? "SYNCING" : waitingListRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: waitingListRows.length > 0 ? "bad" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+        footerExtra={
+          <button type="button" className="prf-btn pri" onClick={() => { setWaitingListOpen(false); setRegisterModal(true); }}>
+            + Register Case
+          </button>
+        }
       >
         {waitingListLoading ? (
           <p className="py-4 text-sm text-slate-600">Loading emergency waiting list...</p>
         ) : waitingListRows.length === 0 ? (
-          <div className="py-4 text-sm text-slate-600 flex items-center justify-between gap-3">
-            <span>No queued patients waiting for Emergency Department intake.</span>
-            <button type="button" className="ml-btn ml-btn-primary" onClick={() => { setWaitingListOpen(false); setRegisterModal(true); }}>
-              + Register Case
-            </button>
+          <div className="py-4 text-sm text-slate-600">
+            No queued patients waiting for Emergency Department intake.
           </div>
         ) : (
           <div className="space-y-2">
@@ -1536,7 +1549,7 @@ export default function EmergencyView() {
             ))}
           </div>
         )}
-      </FormDialog>
+      </StagedFormModal>
     </>
   );
 }

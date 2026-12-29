@@ -775,20 +775,27 @@ export default function QualityAssuranceView() {
             </div>
           </section>
 
-          {selectedIncident ? (
-          <div className="qa-case-backdrop" onClick={() => { setSelectedIncidentId(""); setChronology(null); }}>
-          <section className="nursing-care-panel qa-case-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="nursing-care-header">
-              <div>
-                <span>Selected Patient Safety Case</span>
-                <strong>{selectedIncident ? `${selectedIncident.incidentNumber} | ${selectedIncident.categoryCode || selectedIncident.incidentType}` : "No incident selected"}</strong>
-              </div>
-              <span className={`pv-badge ${selectedIncident?.status === "CLOSED" ? "is-success" : "is-info"}`}>{selectedIncident?.status || "NONE"}</span>
-              <button type="button" className="qa-case-close" onClick={() => { setSelectedIncidentId(""); setChronology(null); }} aria-label="Close incident details" title="Close incident details"><X size={16} /></button>
-            </div>
-
+          <StagedFormModal
+            open={Boolean(selectedIncident)}
+            onClose={() => { setSelectedIncidentId(""); setChronology(null); }}
+            moduleTitle="Patient Safety Case"
+            moduleSubtitle="Incident triage, RCA & governance"
+            stages={[{ key: "case", title: "Case Details", subtitle: selectedIncident?.status || "Review" }]}
+            activeStage="case"
+            heading={selectedIncident ? `${selectedIncident.incidentNumber} | ${selectedIncident.categoryCode || selectedIncident.incidentType}` : "Patient Safety Case"}
+            description={selectedIncident ? `Status: ${selectedIncident.status} · Risk Score: ${selectedIncident.riskScore ?? "-"}` : ""}
+            banner={{
+              label: "SAFETY CASE",
+              title: selectedIncident?.incidentNumber || "Incident",
+              line: selectedIncident?.categoryCode || selectedIncident?.incidentType || "",
+              chip: selectedIncident?.status || "OPEN",
+              chipTone: selectedIncident?.seriousIncident ? "bad" : selectedIncident?.status === "CLOSED" ? "ok" : "warn",
+            }}
+            cancelLabel="Close"
+            hidePrevNext
+          >
             {selectedIncident ? (
-              <>
+              <div style={{ display: "grid", gap: "14px" }}>
                 <div className="qa-action-row">
                   <button type="button" className="qa-action-btn is-warning" onClick={() => { setClassifyForm({ incidentId: selectedIncident.id, categoryCode: selectedIncident.categoryCode || "MEDICATION_SAFETY", severity: String(selectedIncident.severity || "2").replace(/\D/g, "") || "2", actualHarm: selectedIncident.actualHarm || "NONE", potentialHarm: selectedIncident.potentialHarm || "MODERATE", likelihoodScore: String(selectedIncident.likelihoodScore || 2), investigationRequired: true, seriousIncident: Boolean(selectedIncident.seriousIncident), reason: "" }); setModal("classify"); }}>Classify / Triage</button>
                   <button type="button" className="qa-action-btn is-danger" onClick={() => { setEscalateForm({ incidentId: selectedIncident.id, escalationLevel: "EXECUTIVE_GOVERNANCE", reason: "", escalationDeadline: addDays(1) }); setModal("escalate"); }}><ShieldAlert size={14} /> Escalate</button>
@@ -838,11 +845,9 @@ export default function QualityAssuranceView() {
                     )) : <p className="text-slate-500">No monthly trend data yet.</p>}
                   </div>
                 </div>
-              </>
+              </div>
             ) : null}
-          </section>
-          </div>
-          ) : null}
+          </StagedFormModal>
         </div>
       ) : null}
 

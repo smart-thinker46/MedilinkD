@@ -571,18 +571,49 @@ export default function PaediatricsView() {
         {patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}
       </datalist>
 
-      {workflowPopup ? (
-        <div className="paeds-workflow-backdrop" role="presentation" onClick={() => setWorkflowPopup("")}>
-          <section className="paeds-workflow-modal" role="dialog" aria-modal="true" aria-labelledby="paeds-workflow-title" onClick={(event) => event.stopPropagation()}>
-            <header><div><span>PAEDIATRICS WORKSPACE</span><h2 id="paeds-workflow-title">{workflowPopup === "monitor" ? "Monitor patients" : workflowPopup === "waiting" ? "Paediatrics waiting list" : "Queue a patient"}</h2><p>{workflowPopup === "monitor" ? "Open a child-health workflow from the current system records." : workflowPopup === "waiting" ? "Review patients routed from other clinical services and check them in." : "Route a registered patient to the Paediatrics queue."}</p></div><button type="button" aria-label="Close workspace" onClick={() => setWorkflowPopup("")}><X size={17} /></button></header>
-            <div className="paeds-workflow-body">
-              {workflowPopup === "monitor" ? <div className="paeds-workflow-list">{growth.slice(0, 100).map((row) => <button key={row.id || `${row.patientId}-${row.measurementDate}`} type="button" onClick={() => { setSearch(row.patientId || ""); setWorkflowPopup(""); }}><strong>{patientLabel(row.patientId, patients)}</strong><span>Growth record · {fmtDate(row.measurementDate)} · {pretty(row.nutritionalStatus || "Normal")}</span></button>)}{!growth.length ? <p className="paeds-workflow-note">No paediatric records are currently available to monitor.</p> : null}</div> : null}
-              {workflowPopup === "waiting" ? <div><label className="paeds-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>{workflowLoading ? <p className="paeds-workflow-note">Loading waiting list...</p> : waitingRows.length ? <div className="paeds-workflow-list">{waitingRows.map((row, index) => <div className="paeds-workflow-list-item" key={row.id || row.tokenId || row.tokenNumber || index}><button type="button" onClick={() => { setSearch(row.patientId || ""); setWorkflowPopup(""); }}><strong>{row.patientName || row.patientCode || patientLabel(row.patientId, patients)}</strong><span>Token {row.tokenNumber || row.token || "-"} · {row.status || "WAITING"} · From {row.sourceModule || row.departmentName || row.departmentId || "another service"}</span></button><button type="button" className="paeds-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}</div> : <p className="paeds-workflow-note">No patients are currently waiting for Paediatrics.</p>}</div> : null}
-              {workflowPopup === "queue" ? <form className="paeds-workflow-form" onSubmit={queueSelectedPatient}><label><span>Registered patient</span><select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}><option value="">Select a patient</option>{patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}</select></label><footer><button type="button" className="paeds-btn is-muted" onClick={() => setWorkflowPopup("")}>Cancel</button><button type="submit" className="paeds-btn is-blue" disabled={saving === "queue-patient"}><Send size={15} /> {saving === "queue-patient" ? "Queueing..." : "Queue Patient"}</button></footer></form> : null}
+      <StagedFormModal
+        open={Boolean(workflowPopup)}
+        onClose={() => setWorkflowPopup("")}
+        moduleTitle="Paediatrics Workspace"
+        moduleSubtitle="Child health workflow"
+        stages={[
+          { key: "monitor", title: "Monitor Patients", subtitle: "Child health records" },
+          { key: "waiting", title: "Waiting List", subtitle: `${waitingRows.length} queued` },
+          { key: "queue", title: "Queue Patient", subtitle: "Route to Paediatrics" },
+        ]}
+        activeStage={workflowPopup || "monitor"}
+        onStageChange={(stage) => setWorkflowPopup(stage as "monitor" | "waiting" | "queue")}
+        heading={workflowPopup === "monitor" ? "Monitor Patients" : workflowPopup === "waiting" ? "Paediatrics Waiting List" : "Queue a Patient"}
+        description={workflowPopup === "monitor" ? "Open a child-health workflow from the current system records." : workflowPopup === "waiting" ? "Review patients routed from other clinical services and check them in." : "Route a registered patient to the Paediatrics queue."}
+        banner={{
+          label: "PAEDIATRICS WORKSPACE",
+          title: workflowPopup === "waiting" ? `${waitingRows.length} Waiting` : workflowPopup === "queue" ? "Queue Intake" : `${growth.length} Records`,
+          line: "Paediatrics service point",
+          chip: workflowLoading ? "SYNCING" : "ACTIVE",
+          chipTone: "ok",
+        }}
+        onSubmit={workflowPopup === "queue" ? queueSelectedPatient : undefined}
+        submitLabel={saving === "queue-patient" ? "Queueing..." : "Queue Patient"}
+        saving={saving === "queue-patient"}
+        cancelLabel={workflowPopup === "queue" ? "Cancel" : "Close"}
+        hidePrevNext
+      >
+        <div className="paeds-workflow-body" style={{ padding: 0 }}>
+          {workflowPopup === "monitor" ? <div className="paeds-workflow-list">{growth.slice(0, 100).map((row) => <button key={row.id || `${row.patientId}-${row.measurementDate}`} type="button" onClick={() => { setSearch(row.patientId || ""); setWorkflowPopup(""); }}><strong>{patientLabel(row.patientId, patients)}</strong><span>Growth record · {fmtDate(row.measurementDate)} · {pretty(row.nutritionalStatus || "Normal")}</span></button>)}{!growth.length ? <p className="paeds-workflow-note">No paediatric records are currently available to monitor.</p> : null}</div> : null}
+          {workflowPopup === "waiting" ? <div><label className="paeds-workflow-date"><span>Check-in date</span><input type="date" value={waitingCheckInDate} onChange={(event) => setWaitingCheckInDate(event.target.value)} /></label>{workflowLoading ? <p className="paeds-workflow-note">Loading waiting list...</p> : waitingRows.length ? <div className="paeds-workflow-list">{waitingRows.map((row, index) => <div className="paeds-workflow-list-item" key={row.id || row.tokenId || row.tokenNumber || index}><button type="button" onClick={() => { setSearch(row.patientId || ""); setWorkflowPopup(""); }}><strong>{row.patientName || row.patientCode || patientLabel(row.patientId, patients)}</strong><span>Token {row.tokenNumber || row.token || "-"} · {row.status || "WAITING"} · From {row.sourceModule || row.departmentName || row.departmentId || "another service"}</span></button><button type="button" className="paeds-workflow-checkin" disabled={saving === "check-in"} onClick={() => void checkInQueuedPatient(row)}>{saving === "check-in" ? "Updating..." : String(row.status || "").toUpperCase() === "IN_SERVICE" ? "Check Out" : "Check In"}</button></div>)}</div> : <p className="paeds-workflow-note">No patients are currently waiting for Paediatrics.</p>}</div> : null}
+          {workflowPopup === "queue" ? (
+            <div className="module-form-grid">
+              <label className="module-form-field">
+                <span>Registered patient *</span>
+                <select required value={queuePatientId} onChange={(event) => setQueuePatientId(event.target.value)}>
+                  <option value="">Select a patient</option>
+                  {patients.map((patient) => <option key={patient.id} value={patient.id}>{patientName(patient)} | {patient.patientCode || patient.mrn || "No MRN"}</option>)}
+                </select>
+              </label>
             </div>
-          </section>
+          ) : null}
         </div>
-      ) : null}
+      </StagedFormModal>
 
       <section className="paeds-stats">
         {stats.map((item) => {

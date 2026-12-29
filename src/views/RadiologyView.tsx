@@ -682,25 +682,38 @@ export default function RadiologyView() {
           />
         </section>
 
-        {selected ? <div className="radiology-study-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
-        <section className="nursing-care-panel radiology-selected-study-panel" role="dialog" aria-modal="true" aria-label="Selected radiology study" onMouseDown={(event) => event.stopPropagation()}>
-          <div className="nursing-care-header">
-            <div><span>Selected Study</span><strong>{selected ? `${patientName(selected)} | ${selected.procedureName}` : "No study selected"}</strong></div>
-            <div className="radiology-study-header-meta"><span className="pv-badge">{modalityLabel(selected)}</span><button type="button" className="radiology-study-close" onClick={() => setSelected(null)} aria-label="Close selected study"><X size={16} /></button></div>
-          </div>
-          <div className="nursing-tabs radiology-tabs">
-            <button type="button" className="rad-tab-action is-perform" disabled={!selected || isQueueOnlyPatient} onClick={() => selected && markPerformed(selected)}><Camera size={15} /> Performed</button>
-            <button type="button" className="rad-tab-action is-schedule" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("schedule")}><CalendarClock size={15} /> Schedule</button>
-            <button type="button" className="rad-tab-action is-pacs" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("study")}><MonitorUp size={15} /> PACS Study</button>
-            <button type="button" className="rad-tab-action is-view" disabled={!selected || !selectedStudy} onClick={viewImages}><Eye size={15} /> View Images</button>
-            <button type="button" className="rad-tab-action is-report" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("report")}><FileSignature size={15} /> Report</button>
-            <button type="button" className="rad-tab-action is-dose" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("dose")}><Radiation size={15} /> Dose</button>
-            <button type="button" className="rad-tab-action is-complete" disabled={!selected || isQueueOnlyPatient} onClick={() => selected && setRequestStatus(selected, "COMPLETED", "Radiology request completed.")}><CheckCircle2 size={15} /> Complete</button>
-            <button type="button" className="rad-tab-action is-danger" disabled={!selected || isQueueOnlyPatient} onClick={() => selected && setRequestStatus(selected, "CANCELLED", "Radiology request cancelled.")}><XCircle size={15} /> Cancel</button>
-          </div>
-          <div className="nursing-workspace">
-            {selected ? (
-              <div className="nursing-clinical-card">
+        <StagedFormModal
+          open={Boolean(selected)}
+          onClose={() => setSelected(null)}
+          moduleTitle="Radiology Study"
+          moduleSubtitle="DICOM worklist, PACS & reporting"
+          stages={[{ key: "study", title: "Study Detail", subtitle: selected ? modalityLabel(selected) : "Inspect study" }]}
+          activeStage="study"
+          heading={selected ? `${patientName(selected)} | ${selected.procedureName}` : "Radiology Study"}
+          description={selected ? `Modality: ${modalityLabel(selected)} · Ordering clinician: ${doctorName(selected)}` : ""}
+          banner={{
+            label: "RADIOLOGY STUDY",
+            title: selected?.procedureName || selected?.imagingType || "Study",
+            line: selectedStudy?.pacsStudyUid ? `UID: ${selectedStudy.pacsStudyUid}` : "PACS pending",
+            chip: selected ? modalityLabel(selected) : "IDLE",
+            chipTone: doseSummary?.thresholdExceeded ? "warn" : "ok",
+          }}
+          cancelLabel="Close"
+          hidePrevNext
+        >
+          {selected ? (
+            <div style={{ display: "grid", gap: "14px" }}>
+              <div className="nursing-tabs radiology-tabs" style={{ margin: 0 }}>
+                <button type="button" className="rad-tab-action is-perform" disabled={!selected || isQueueOnlyPatient} onClick={() => selected && markPerformed(selected)}><Camera size={15} /> Performed</button>
+                <button type="button" className="rad-tab-action is-schedule" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("schedule")}><CalendarClock size={15} /> Schedule</button>
+                <button type="button" className="rad-tab-action is-pacs" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("study")}><MonitorUp size={15} /> PACS Study</button>
+                <button type="button" className="rad-tab-action is-view" disabled={!selected || !selectedStudy} onClick={viewImages}><Eye size={15} /> View Images</button>
+                <button type="button" className="rad-tab-action is-report" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("report")}><FileSignature size={15} /> Report</button>
+                <button type="button" className="rad-tab-action is-dose" disabled={!selected || isQueueOnlyPatient} onClick={() => openModal("dose")}><Radiation size={15} /> Dose</button>
+                <button type="button" className="rad-tab-action is-complete" disabled={!selected || isQueueOnlyPatient} onClick={() => selected && setRequestStatus(selected, "COMPLETED", "Radiology request completed.")}><CheckCircle2 size={15} /> Complete</button>
+                <button type="button" className="rad-tab-action is-danger" disabled={!selected || isQueueOnlyPatient} onClick={() => selected && setRequestStatus(selected, "CANCELLED", "Radiology request cancelled.")}><XCircle size={15} /> Cancel</button>
+              </div>
+              <div className="nursing-clinical-card" style={{ border: 0, padding: 0, boxShadow: "none" }}>
                 <h3 className="form-title"><MonitorUp size={18} /> DICOM Modality Worklist</h3>
                 <div className="radiology-detail-grid">
                   <span><strong>Patient</strong>{patientName(selected)} ({patientCode(selected)})</span>
@@ -712,10 +725,9 @@ export default function RadiologyView() {
                 </div>
                 {doseSummary?.thresholdExceeded ? <div className="nursing-risk-alert"><AlertTriangle size={16} /> Cumulative dose {doseSummary.cumulativeEffectiveDoseMs} mSv exceeds threshold {doseSummary.thresholdMs} mSv. Confirm justification before next dose-intensive study.</div> : null}
               </div>
-            ) : null}
-          </div>
-        </section>
-        </div> : null}
+            </div>
+          ) : null}
+        </StagedFormModal>
       </div>
 
       <div className="radiology-bottom-grid">

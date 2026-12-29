@@ -143,7 +143,6 @@ describe("Medilink Desktop — Clinical Documentation, Records & Nursing UI + AP
     assert.ok(html.includes("Workspace Tools"));
     assert.ok(html.includes("My Assigned Patients"));
     assert.ok(html.includes("Unassigned Queue"));
-    assert.ok(html.includes("Record Assessment"));
     assert.ok(html.includes("Patient &amp; MRN"));
     assert.ok(html.includes("Assigned RN"));
     assert.ok(html.includes("Priority &amp; Status"));

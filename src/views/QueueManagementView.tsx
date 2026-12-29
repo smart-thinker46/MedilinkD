@@ -4,7 +4,6 @@ import { api } from "../lib/api";
 import { useLiveRefresh } from "../lib/liveRefresh";
 import { UsersRound, Bell, Calendar, Search, Monitor, Settings } from "lucide-react";
 import { hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
-import { FormDialog } from "../components/workspace/FormDialog";
 import { StagedFormModal } from "../components/workspace/StagedFormModal";
 import { StatusBadge } from "../components/workspace/WorkspaceUi";
 import { QueuePublicDisplayBoard } from "../components/queue/QueuePublicDisplayBoard";
@@ -522,14 +521,24 @@ export default function QueueManagementView() {
         ) : null}
       </StagedFormModal>
 
-      <FormDialog
+      <StagedFormModal
         open={waitingListOpen}
         onClose={() => setWaitingListOpen(false)}
-        kicker="Queue Management"
-        title="Department Waiting List"
-        subtitle={`Active waiting tokens for ${selectedDept || "OPD"} (${queueRows.length} total)`}
-        size="lg"
-        hideFooter
+        moduleTitle="Queue Management"
+        moduleSubtitle="Department waiting list & live tokens"
+        stages={[{ key: "waiting", title: "Waiting List", subtitle: `${queueRows.length} active` }]}
+        activeStage="waiting"
+        heading="Department Waiting List"
+        description={`Active waiting tokens for ${selectedDept || "OPD"} (${queueRows.length} total)`}
+        banner={{
+          label: "LIVE QUEUE",
+          title: `${queueRows.length} Tokens`,
+          line: selectedDept || "OPD",
+          chip: queueRows.length > 0 ? "ACTIVE" : "EMPTY",
+          chipTone: queueRows.length > 0 ? "ok" : "mid",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <input
@@ -570,7 +579,7 @@ export default function QueueManagementView() {
             </table>
           )}
         </div>
-      </FormDialog>
+      </StagedFormModal>
     </div>
   );
 }

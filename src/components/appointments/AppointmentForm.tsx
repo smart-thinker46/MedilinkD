@@ -1,7 +1,6 @@
 // Ported from Medilink-Frontend/src/components/appointments/AppointmentForm.tsx for desktop parity.
 import { useEffect, useMemo, useState } from "react";
 import {
-  X,
   Calendar as CalendarIcon,
   Clock,
   User,
@@ -11,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useAppStore } from "../../store/appStore";
+import { StagedFormModal } from "../workspace/StagedFormModal";
 
 interface AppointmentFormProps {
   isOpen: boolean;
@@ -354,7 +354,6 @@ export function AppointmentForm({
       panelClass: "appointment-mode-cancel",
     },
   }[mode];
-  const HeaderIcon = modeConfig.icon;
   const selectedDoctorName =
     doctors.find((doctor) => doctor.id === formData.doctorId)
       ? `Dr. ${doctors.find((doctor) => doctor.id === formData.doctorId)?.firstName || ""} ${doctors.find((doctor) => doctor.id === formData.doctorId)?.lastName || ""}`.trim()
@@ -547,107 +546,47 @@ export function AppointmentForm({
     }
   };
 
-  const modeColor = mode === "cancel" ? "#dc2626" : mode === "slots" ? "#7c3aed" : "#2563eb";
+  const activeSubmit = mode === "booking" ? handleBookingSubmit : mode === "slots" ? handleSlotSubmit : handleCancelSubmit;
+  const activeSubmitLabel = mode === "booking"
+    ? (initialData ? "Update Appointment" : "Schedule")
+    : mode === "slots"
+      ? "Save Slots"
+      : "Cancel Appointment";
+  const selectedPatientLabel = searchPatient || (checkedInPatient?.patientName || checkedInPatient?.name || "Appointments Terminal");
 
   return (
-    <div className="module-form-overlay appointment-form-overlay" role="dialog" aria-modal="true" onClick={onClose}>
-      <div
-        className={`module-form-panel has-rail appointment-form-panel ${modeConfig.panelClass}`}
-        style={{
-          "--module-form-accent": modeColor,
-          "--module-form-accent-dark": `${modeColor}cc`,
-          "--module-form-accent-soft": `${modeColor}22`,
-        } as any}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Left Rail / Sidebar: Black to mode color gradient */}
-        <aside
-          className="module-form-rail"
-          style={{
-            background: `linear-gradient(180deg, #070a0f 0%, #0d1522 35%, ${modeColor}44 70%, ${modeColor} 100%)`,
-          }}
-        >
-          <div className="module-form-rail-mark">
-            <div className="module-form-rail-icon">
-              <HeaderIcon className="w-5 h-5" />
-            </div>
-            <div>
-              <b>Medilink HMIS</b>
-              <small>Appointments & Schedules</small>
-            </div>
-          </div>
-
-          <div className="module-form-rail-rule" />
-
-          <div className="module-form-rail-steps">
-            <button
-              type="button"
-              onClick={() => setMode("booking")}
-              className={`module-form-rail-step ${mode === "booking" ? "active" : ""}`}
-            >
-              <span className="module-form-rail-step-num">1</span>
-              <div>
-                <b>Booking</b>
-                <small>Visit workflow</small>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("slots")}
-              className={`module-form-rail-step ${mode === "slots" ? "active" : ""}`}
-            >
-              <span className="module-form-rail-step-num">2</span>
-              <div>
-                <b>Slots</b>
-                <small>Schedule setup</small>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("cancel")}
-              className={`module-form-rail-step ${mode === "cancel" ? "active" : ""}`}
-            >
-              <span className="module-form-rail-step-num">3</span>
-              <div>
-                <b>Cancel</b>
-                <small>Cancellation</small>
-              </div>
-            </button>
-          </div>
-
-          <div className="module-form-rail-banner">
-            <small>Active Mode</small>
-            <div className="module-form-rail-bname">{initialData ? "Edit Appointment" : modeConfig.title}</div>
-            <div className="module-form-rail-bmeta">
-              {checkedInPatient ? (checkedInPatient.name || "Patient Selected") : "Appointments Terminal"}
-            </div>
-            <span className="module-form-rail-chip ok">
-              {mode.toUpperCase()}
-            </span>
-          </div>
-        </aside>
-
-        {/* Right Main Area */}
-        <div className="module-form-main">
-          <header className="module-form-head">
-            <div>
-              <small className="module-form-kicker">Appointments & Schedules · {mode.toUpperCase()}</small>
-              <h2 className="module-form-title">{initialData ? "Edit Appointment" : modeConfig.title}</h2>
-              <p className="module-form-desc">{modeConfig.note}</p>
-            </div>
-            <button onClick={onClose} className="module-form-x-btn" aria-label="Close">
-              ✕
-            </button>
-          </header>
-
-          <div className="module-form-body-scroll">
-            {formError ? (
-              <div className="ml-form-error" role="alert" style={{ margin: "12px 22px 0" }}>
-                <span>{formError}</span>
-              </div>
-            ) : null}
-            {mode === "booking" ? (
-          <form onSubmit={handleBookingSubmit} className="appointment-form-body">
+    <StagedFormModal
+      open={isOpen}
+      onClose={onClose}
+      moduleTitle="Appointments & Schedules"
+      moduleSubtitle="Structured visit booking workflow"
+      stages={[
+        { key: "booking", title: "Booking", subtitle: "Visit & slot workflow" },
+        { key: "slots", title: "Slots", subtitle: "Schedule setup" },
+        { key: "cancel", title: "Cancel", subtitle: "Cancellation" },
+      ]}
+      activeStage={mode}
+      onStageChange={(stage) => {
+        setFormError("");
+        setMode(stage);
+      }}
+      heading={initialData && mode === "booking" ? "Edit Appointment" : modeConfig.title}
+      description={modeConfig.note}
+      banner={{
+        label: "ACTIVE MODE",
+        title: initialData && mode === "booking" ? "Edit Appointment" : modeConfig.title,
+        line: selectedPatientLabel,
+        chip: mode.toUpperCase(),
+        chipTone: mode === "cancel" ? "bad" : mode === "slots" ? "mid" : "ok",
+      }}
+      onSubmit={activeSubmit}
+      submitLabel={activeSubmitLabel}
+      saving={loading}
+      error={formError || null}
+    >
+      <div className="appointment-form-staged-inner">
+        {mode === "booking" ? (
+          <div className="appointment-form-body">
             <div className="appointment-form-section-heading appointment-field-full">
               <strong>Patient and visit</strong>
               <span>Identify the patient and define the consultation being scheduled.</span>
@@ -1075,25 +1014,9 @@ export function AppointmentForm({
               </div>
             )}
 
-            <div className="module-form-footer">
-              <button type="button" onClick={onClose} className="form-btn form-btn-cancel">
-                Cancel
-              </button>
-              <button
-                disabled={loading}
-                type="submit"
-                className="form-btn form-btn-primary disabled:opacity-70"
-              >
-                {loading
-                  ? "Saving..."
-                  : initialData
-                    ? "Update Appointment"
-                    : "Schedule"}
-              </button>
-            </div>
-          </form>
+          </div>
         ) : mode === "slots" ? (
-          <form onSubmit={handleSlotSubmit} className="appointment-form-body">
+          <div className="appointment-form-body">
             <div className="appointment-form-section-heading appointment-field-full">
               <strong>Provider availability</strong>
               <span>Choose who is available and where the appointment session will take place.</span>
@@ -1232,21 +1155,9 @@ export function AppointmentForm({
               </div>
             </div>
 
-            <div className="module-form-footer">
-              <button type="button" onClick={onClose} className="form-btn form-btn-cancel">
-                Cancel
-              </button>
-              <button
-                disabled={loading}
-                type="submit"
-                className="form-btn form-btn-primary disabled:opacity-70"
-              >
-                {loading ? "Saving..." : "Save Slots"}
-              </button>
-            </div>
-          </form>
+          </div>
         ) : (
-          <form onSubmit={handleCancelSubmit} className="appointment-form-body">
+          <div className="appointment-form-body">
             <div className="appointment-form-section-heading appointment-field-full">
               <strong>Cancellation details</strong>
               <span>Select the appointment, record why it is being cancelled, and choose the follow-up action.</span>
@@ -1328,23 +1239,9 @@ export function AppointmentForm({
               </label>
             </div>
 
-            <div className="module-form-footer">
-              <button type="button" onClick={onClose} className="form-btn form-btn-cancel">
-                Cancel
-              </button>
-              <button
-                disabled={loading}
-                type="submit"
-                className="form-btn form-btn-primary disabled:opacity-70"
-              >
-                {loading ? "Saving..." : "Cancel Appointment"}
-              </button>
-            </div>
-          </form>
-        )}
           </div>
-        </div>
+        )}
       </div>
-    </div>
+    </StagedFormModal>
   );
 }

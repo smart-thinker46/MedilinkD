@@ -163,7 +163,7 @@ export default function SignupView() {
         </div>
         <div className="auth-link-row">
           Don't have a license key?{" "}
-          <a href={pricingUrl} target="_blank" rel="noreferrer">
+          <a href={pricingUrl} target="_blank" rel="noopener noreferrer">
             Obtain One
           </a>
         </div>

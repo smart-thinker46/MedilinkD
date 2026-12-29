@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { hmisConfirm, hmisPrompt } from "../components/workspace/ConfirmDialogProvider";
 import { useWorkspaceSectionSync, useWorkspaceShell } from "../lib/workspaceNavigation";
-import { StagedFormPanel } from "../components/workspace/StagedFormModal";
+import { useLiveRefresh } from "../lib/liveRefresh";
+import { StagedFormModal, StagedFormPanel } from "../components/workspace/StagedFormModal";
 
 import {
   Activity,
@@ -289,6 +290,8 @@ function EhrPatientDetail({
   useEffect(() => {
     if (patientId) void fetchPatientData();
   }, [patientId]);
+
+  useLiveRefresh(() => void fetchPatientData(), { enabled: Boolean(patientId), intervalMs: 30000 });
 
   const currentVisitId = activeVisitId || timeline[0]?.id || "";
 
@@ -1392,26 +1395,44 @@ function EhrPatientDetail({
       </div>
 
       {/* Inline Patient Document Preview Overlay */}
-      {previewDoc ? (
-        <div className="documents-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setPreviewDoc(null)}>
-          <div className="documents-modal" style={{ maxWidth: "820px", borderRadius: "0px" }} onClick={(e) => e.stopPropagation()}>
-            <header>
-              <div><span>Authorised Medical Record Document · v{previewDoc.version}</span><h2>{previewDoc.title}</h2></div>
-              <button type="button" onClick={() => setPreviewDoc(null)}><X size={18} /></button>
-            </header>
-            <div style={{ padding: "12px", background: "#fffbeb", fontSize: "12px", borderBottom: "1px solid #fde68a" }}>{previewDoc.printedCopyDisclaimer}</div>
-            <div style={{ padding: "16px", maxHeight: "70vh", overflow: "auto" }}>
+      <StagedFormModal
+        open={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+        moduleTitle="EMR Document Viewer"
+        moduleSubtitle="Authorized medical record preview"
+        stages={[{ key: "preview", title: "Document Preview", subtitle: previewDoc ? `Version ${previewDoc.version}` : "Protected record" }]}
+        activeStage="preview"
+        heading={previewDoc?.title || "Document Preview"}
+        description={previewDoc ? `Authorised Medical Record Document · v${previewDoc.version}` : ""}
+        banner={{
+          label: "MEDICAL RECORD",
+          title: previewDoc?.title || "Document",
+          line: previewDoc?.mimeType || "Authorised attachment",
+          chip: previewDoc?.version ? `V${previewDoc.version}` : "LOCKED",
+          chipTone: "ok",
+        }}
+        cancelLabel="Close"
+        hidePrevNext
+      >
+        {previewDoc ? (
+          <div style={{ display: "grid", gap: "12px" }}>
+            {previewDoc.printedCopyDisclaimer ? (
+              <div style={{ padding: "10px 12px", background: "#fffbeb", fontSize: "12px", border: "1px solid #fde68a", borderRadius: "7px", color: "#92400e" }}>
+                {previewDoc.printedCopyDisclaimer}
+              </div>
+            ) : null}
+            <div style={{ maxHeight: "65vh", overflow: "auto" }}>
               {previewUrl && previewDoc.mimeType === "application/pdf" ? (
-                <iframe title={previewDoc.title} src={previewUrl} style={{ width: "100%", height: "500px", border: "1px solid #cbd5e1" }} />
+                <iframe title={previewDoc.title} src={previewUrl} style={{ width: "100%", height: "500px", border: "1px solid #cbd5e1", borderRadius: "6px" }} />
               ) : previewUrl && String(previewDoc.mimeType || "").startsWith("image/") ? (
-                <img src={previewUrl} alt={previewDoc.title} style={{ maxWidth: "100%" }} />
+                <img src={previewUrl} alt={previewDoc.title} style={{ maxWidth: "100%", borderRadius: "6px" }} />
               ) : (
-                <pre style={{ whiteSpace: "pre-wrap" }}>{previewDoc.contentText || previewDoc.ocrText || "Binary attachment stored safely."}</pre>
+                <pre style={{ whiteSpace: "pre-wrap", fontSize: "13px" }}>{previewDoc.contentText || previewDoc.ocrText || "Binary attachment stored safely."}</pre>
               )}
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </StagedFormModal>
     </div>
   );
 }
@@ -1510,33 +1531,36 @@ function EhrIndexList({ onSelectPatient }: { onSelectPatient: (id: string) => vo
     return date ? date.toLocaleDateString() : "N/A";
   };
 
-  useEffect(() => {
-    const loadPatients = async () => {
-      setLoading(true);
-      setLoadError("");
-      try {
-        const [tenantList, legacyList] = await Promise.allSettled([api.get("/tenant/patients"), api.get("/patients")]);
-        const rows = mergePatientRows(
-          tenantList.status === "fulfilled" ? extractPatientRows(tenantList.value.data) : [],
-          legacyList.status === "fulfilled" ? extractPatientRows(legacyList.value.data) : [],
-        );
-        setPatients(rows);
+  const loadPatients = async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const [tenantList, legacyList] = await Promise.allSettled([api.get("/tenant/patients"), api.get("/patients")]);
+      const rows = mergePatientRows(
+        tenantList.status === "fulfilled" ? extractPatientRows(tenantList.value.data) : [],
+        legacyList.status === "fulfilled" ? extractPatientRows(legacyList.value.data) : [],
+      );
+      setPatients(rows);
 
-        const statuses = [responseStatus(tenantList), responseStatus(legacyList)].filter(Boolean);
-        if (rows.length === 0 && statuses.every((status) => status === 401)) {
-          setLoadError("Your session has expired. Please login again to view EMR patient records.");
-        } else if (rows.length === 0 && statuses.length > 0) {
-          setLoadError("Patient records could not be loaded from the backend. Check the backend service and retry.");
-        }
-      } catch {
-        setPatients([]);
+      const statuses = [responseStatus(tenantList), responseStatus(legacyList)].filter(Boolean);
+      if (rows.length === 0 && statuses.every((status) => status === 401)) {
+        setLoadError("Your session has expired. Please login again to view EMR patient records.");
+      } else if (rows.length === 0 && statuses.length > 0) {
         setLoadError("Patient records could not be loaded from the backend. Check the backend service and retry.");
-      } finally {
-        setLoading(false);
       }
-    };
+    } catch {
+      setPatients([]);
+      setLoadError("Patient records could not be loaded from the backend. Check the backend service and retry.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     void loadPatients();
   }, []);
+
+  useLiveRefresh(() => void loadPatients(), { intervalMs: 30000 });
 
   const summary = useMemo(
     () => ({

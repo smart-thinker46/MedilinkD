@@ -620,7 +620,7 @@ describe("Medilink Desktop — Unified Module Workspace Architecture & UX Redesi
     // Emergency sidebar includes organized clinical & operational destinations
     const edCfg = wsCfgMod.getModuleWorkspaceConfig(25);
     assert.ok(edCfg);
-    for (const expected of ["Bay Tracker Board", "Emergency Arrival", "Triage & Care Hub", "Orders Worklist", "ED Rules & SLA", "Waiting List"]) {
+    for (const expected of ["Bay Tracker Board", "Emergency Arrival", "Triage & Vitals", "Clinical Note", "Orders Worklist", "ED Rules & SLA", "Waiting List"]) {
       assert.equal(edCfg.items.some((i) => i.label === expected), true, `Emergency missing '${expected}'`);
     }
 
@@ -904,13 +904,13 @@ describe("Medilink Desktop — Unified Module Workspace Architecture & UX Redesi
     }
   });
 
-  it("renders IpdWorkflowFormsModal using PatientRegistrationForm prf-* design across all 7 IPD forms", async () => {
+  it("renders IpdWorkflowFormsModal using PatientRegistrationForm prf-* design across all 8 IPD forms", async () => {
     const { IpdWorkflowFormsModal, IPD_FORM_STAGES } = await compileAndRequire(
       "src/components/ipd/IpdWorkflowFormsModal.tsx",
       "ipdWorkflowFormsModal.cjs",
     );
 
-    assert.equal(IPD_FORM_STAGES.length, 7);
+    assert.equal(IPD_FORM_STAGES.length, 8);
 
     const baseProps = {
       onClose: () => {},

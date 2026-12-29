@@ -16,8 +16,8 @@ import {
   ShieldAlert,
   ShieldCheck,
   Users,
-  X,
 } from "lucide-react";
+import { StagedFormModal, type StagedFormStage } from "../workspace/StagedFormModal";
 
 export type CallCenterDialogType =
   | ""
@@ -41,6 +41,7 @@ export interface CallCenterFormModalProps {
   dialog: CallCenterDialogType;
   saving: string;
   onClose: () => void;
+  onSelectDialog?: (next: CallCenterDialogType) => void;
   onSubmit: (event: FormEvent, type: CallCenterDialogType) => void;
   call: {
     recipient: string;
@@ -361,6 +362,7 @@ export default function CallCenterFormModal(props: CallCenterFormModalProps) {
     dialog,
     saving,
     onClose,
+    onSelectDialog,
     onSubmit,
     call,
     setCall,
@@ -393,70 +395,65 @@ export default function CallCenterFormModal(props: CallCenterFormModalProps) {
   if (!dialog) return null;
 
   const meta = DIALOG_META[dialog];
-  const Icon = meta.icon;
+
+  const stagesByGroup: ReadonlyArray<StagedFormStage<Exclude<CallCenterDialogType, "">>> =
+    dialog === "call" || dialog === "followup" || dialog === "campaign"
+      ? [
+          { key: "call", title: "Outbound Call", subtitle: "Dial & dispatch" },
+          { key: "followup", title: "Follow-Up", subtitle: "Care outreach" },
+          { key: "campaign", title: "Campaign", subtitle: "Population queue" },
+        ]
+      : dialog === "transfer" || dialog === "note"
+        ? [
+            { key: "transfer", title: "Transfer Call", subtitle: "Route live leg" },
+            { key: "note", title: "Call Outcome", subtitle: "Notes & escalation" },
+          ]
+        : dialog === "settings" || dialog === "emergency"
+          ? [
+              { key: "settings", title: "Telephony Config", subtitle: "Carrier & policy" },
+              { key: "emergency", title: "Emergency Alert", subtitle: "Broadcast dispatch" },
+            ]
+          : [
+              { key: "queue", title: "Call Queue", subtitle: "Inbound routing" },
+              { key: "agent", title: "Agent", subtitle: "Staff extension" },
+              { key: "number", title: "DID Line", subtitle: "Phone numbers" },
+              { key: "device", title: "SIP Device", subtitle: "Endpoint setup" },
+              { key: "ring_group", title: "Ring Group", subtitle: "Dept hunting" },
+              { key: "conference", title: "Conference", subtitle: "Audio bridge" },
+            ];
 
   return (
-    <div
-      className="cc-form-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cc-form-modal-title"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <StagedFormModal
+      open={Boolean(dialog)}
+      onClose={onClose}
+      moduleTitle="Call Center & Telephony"
+      moduleSubtitle={meta.kicker}
+      stages={stagesByGroup}
+      activeStage={dialog}
+      onStageChange={onSelectDialog ? (next) => onSelectDialog(next) : undefined}
+      heading={meta.title}
+      description={meta.subtitle}
+      banner={{
+        label: "SERVICE INVARIANTS",
+        title: meta.title,
+        line: meta.invariants[0] || "Central Core API · Facility-Scoped & Audited",
+        chip: meta.tone === "danger" ? "CRITICAL" : meta.tone === "blue" ? "ACTIVE" : "READY",
+        chipTone: meta.tone === "danger" ? "bad" : meta.tone === "blue" ? "mid" : "ok",
       }}
+      onSubmit={(event) => onSubmit(event, dialog)}
+      submitLabel={meta.submitLabel}
+      saving={Boolean(saving)}
+      hidePrevNext={!onSelectDialog}
     >
-      <section className={`cc-form-modal is-${meta.tone} no-auto-desc`} data-manual-descriptions="true">
-        <aside className="cc-form-rail">
-          <div className="cc-form-rail-brand">
-            <span>MEDILINK HMIS</span>
-            <small>Call Center &amp; Telephony</small>
-          </div>
-
-          <div className="cc-form-rail-hero">
-            <div className="cc-form-rail-icon">
-              <Icon size={20} />
-            </div>
-            <span className="cc-form-rail-kicker">{meta.kicker}</span>
-            <h2 id="cc-form-modal-title">{meta.title}</h2>
-            <p>{meta.subtitle}</p>
-          </div>
-
-          <div className="cc-form-rail-invariants">
-            <span className="cc-form-rail-label">SERVICE INVARIANTS</span>
-            <ul>
-              {meta.invariants.map((item) => (
-                <li key={item}>
-                  <ShieldCheck size={14} />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="cc-form-rail-foot">
-            <CheckSquare size={14} />
-            <span>Requests are validated by the central telephony service.</span>
-          </div>
-        </aside>
-
-        <div className="cc-form-main">
-          <header className="cc-form-topbar">
-            <div>
-              <span>{meta.kicker}</span>
-              <h3>{meta.title}</h3>
-            </div>
-            <button
-              type="button"
-              className="cc-form-close"
-              aria-label="Close dialog"
-              onClick={onClose}
-            >
-              <X size={18} />
-            </button>
-          </header>
-
-          <form className="cc-form-body" onSubmit={(event) => onSubmit(event, dialog)}>
-            <div className="cc-form-scroll">
+      <div className={`cc-staged-form-body is-${meta.tone}`}>
+        <div className="cc-invariants-strip" style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", padding: "10px 12px", marginBottom: "14px", borderRadius: "8px", background: "rgba(15, 118, 110, 0.06)", border: "1px solid rgba(15, 118, 110, 0.16)", fontSize: "12px" }}>
+          {meta.invariants.map((item) => (
+            <span key={item} style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+              <ShieldCheck size={13} />
+              {item}
+            </span>
+          ))}
+        </div>
               {dialog === "settings" ? (
                 <>
                   <SectionBlock
@@ -1218,28 +1215,11 @@ export default function CallCenterFormModal(props: CallCenterFormModalProps) {
                   </SectionBlock>
                 </>
               ) : null}
-            </div>
-
-            <footer className="cc-form-footer">
-              <span className="cc-form-footer-meta">
-                Central Core API · Facility-Scoped &amp; Audited
-              </span>
-              <div className="cc-form-footer-actions">
-                <button type="button" className="cc-btn-cancel" onClick={onClose}>
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`cc-btn-submit ${meta.tone === "danger" ? "is-danger" : ""}`}
-                  disabled={Boolean(saving)}
-                >
-                  {saving ? "Processing…" : meta.submitLabel}
-                </button>
-              </div>
-            </footer>
-          </form>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "14px", fontSize: "12px", opacity: 0.72 }}>
+          <CheckSquare size={13} />
+          <span>Central Core API · Facility-Scoped &amp; Audited</span>
         </div>
-      </section>
-    </div>
+      </div>
+    </StagedFormModal>
   );
 }
